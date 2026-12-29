@@ -5,26 +5,11 @@ namespace Aml.Tests.Unit.PublicTextReading;
 [Unit(typeof(WordClasses))]
 public sealed class WordClassesTests
 {
-    [Theory]
-    [InlineData("被告", 9)]
-    [InlineData("證人", 10)]
-    [InlineData("駁回", 11)]
-    [InlineData("聲請", 12)]
-    [InlineData("前科", 13)]
-    [InlineData("本案", 14)]
-    [InlineData("共同", 15)]
-    [InlineData("以及", 16)]
-    [InlineData("他們", 17)]
-    [InlineData("至於", 18)]
-    [InlineData("，", 19)]
-    [InlineData("遭", 20)]
-    [InlineData("判決", 21)]
-    [InlineData("隨後", 22)]
-    [InlineData("屬於", 23)]
-    public void A_lexical_group_is_its_class(string word, int expected)
+    [Fact]
+    public void A_lexical_group_is_its_class()
     {
-        var words = WordClasses.Of(word, []).Where(w => w.Class > WordClasses.Boundary).ToList();
+        string[] oneOfEachGroup = ["被告", "證人", "駁回", "聲請", "前科", "本案", "共同", "以及", "他們", "至於", "，", "遭", "判決", "隨後", "屬於"];
 
-        Assert.Equal([new Word(0, expected, -1)], words);
+        Assert.Equal(oneOfEachGroup.Select((_, i) => new Word(0, 9 + i, -1)), oneOfEachGroup.SelectMany(w => WordClasses.Of(w, []).Where(c => c.Class > WordClasses.Boundary)));
     }
 }

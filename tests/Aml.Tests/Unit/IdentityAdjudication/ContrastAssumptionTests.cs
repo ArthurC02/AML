@@ -8,7 +8,7 @@ using Aml.Core.SharedKernel.Dates;
 
 namespace Aml.Tests.Unit.IdentityAdjudication;
 
-[Unit(typeof(DecisionContrast), typeof(IdentityDecisionPolicy))]
+[Unit(typeof(DecisionContrast), typeof(IdentityDecisionPolicy), Rule = "case-and-explanation.md#what-would-change-the-decision")]
 public class ContrastAssumptionTests
 {
     private static readonly ScreenedSubject Undated = PairInputs.Customer() with { DateOfBirth = null };

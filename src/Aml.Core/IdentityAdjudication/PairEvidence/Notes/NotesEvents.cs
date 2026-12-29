@@ -14,7 +14,6 @@ public static partial class NotesEvents
         + "|" + Month + ",? " + Year + "|" + Year + "[-/](?<n>[0-9]{1,2})[-/](?<d>[0-9]{1,2})";
 
     private static readonly string[] YearGroups = ["y", "y2"];
-    private static readonly string[] Months = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
 
     public sealed record Event(PartialDate On, string Act, string Location);
 
@@ -102,7 +101,7 @@ public static partial class NotesEvents
 
     private static IEnumerable<PartialDate> DatesOf(Match date)
     {
-        var month = date.Groups["m"].Success ? Array.IndexOf(Months, date.Groups["m"].Value[..3].ToUpperInvariant()) + 1 : Number(date, "n");
+        var month = date.Groups["m"].Success ? DateTime.ParseExact(date.Groups["m"].ValueSpan[..3], "MMM", CultureInfo.InvariantCulture).Month : Number(date, "n");
         var day = month is null ? null : Number(date, "d");
         var monthAndDay = string.Concat(new[] { month, day }.OfType<int>().Select(part => $"-{part}"));
         return YearGroups.Where(g => date.Groups[g].Success).Select(g => PartialDate.Parse(date.Groups[g].Value + monthAndDay)).OfType<PartialDate>();

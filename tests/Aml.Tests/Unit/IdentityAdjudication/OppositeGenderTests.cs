@@ -12,7 +12,7 @@ using static Aml.Tests.PairInputs;
 
 namespace Aml.Tests.Unit.IdentityAdjudication;
 
-[Unit(typeof(HardConflictGate))]
+[Unit(typeof(HardConflictGate), Rule = "identity-rules.md#opposite-genders")]
 public class OppositeGenderTests
 {
     private static readonly SourceProfile Woman = Listed() with { Gender = Gender.Female };

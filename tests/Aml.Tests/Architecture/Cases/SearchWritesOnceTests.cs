@@ -31,8 +31,8 @@ public sealed class SearchWritesOnceTests : SearchJobTestBase
 
     private async Task<Dictionary<string, string>> InputAsync(CaseId caseId) => new((await _cases.LatestInputAsync(caseId, Ct))!);
 
-    private async Task<int> ReanalyseWithoutFoundFilesAsync(CaseId caseId) =>
-        await ReanalyseAsync(caseId, (await InputAsync(caseId)).Where(f => !DocumentSnapshots.IsFound(f.Key)).ToDictionary());
+    private async Task<int> ReanalyseWithoutTheSearchAsync(CaseId caseId) =>
+        await ReanalyseAsync(caseId, (await InputAsync(caseId)).Where(f => !DocumentSnapshots.IsFound(f.Key) && f.Key != Aml.Contracts.Cases.CaseFiles.LatestSearch.FileName).ToDictionary());
 
     private async Task ChangeDocumentAsync()
     {
@@ -142,7 +142,7 @@ public sealed class SearchWritesOnceTests : SearchJobTestBase
         var run = (await searches.SubmitAsync(caseId, Ct))!;
         Assert.Equal(2, await RunAsync(searches, run));
         await StoppedBeforeCompletionAsync(run);
-        for (var n = 1; n <= replaced; n++) Assert.Equal(2 + n, await ReanalyseWithoutFoundFilesAsync(caseId));
+        for (var n = 1; n <= replaced; n++) Assert.Equal(2 + n, await ReanalyseWithoutTheSearchAsync(caseId));
         if (documentChanged) await ChangeDocumentAsync();
 
         Assert.Equal(2, await RunAsync(searches, run));

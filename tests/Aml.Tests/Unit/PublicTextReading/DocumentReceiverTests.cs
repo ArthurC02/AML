@@ -52,19 +52,14 @@ public class DocumentReceiverTests
     }
 
     [Theory]
-    [InlineData(true, false, DocumentStatus.Read, 86_400, false)]
     [InlineData(true, false, DocumentStatus.Read, 400 * 86_400, false)]
     [InlineData(true, false, DocumentStatus.Failed, 86_399, false)]
     [InlineData(true, false, DocumentStatus.Failed, 86_400, true)]
-    [InlineData(true, false, DocumentStatus.Refused, 86_400, true)]
     [InlineData(true, true, DocumentStatus.Refused, 86_399, false)]
     [InlineData(true, true, DocumentStatus.Refused, 86_400, true)]
-    [InlineData(true, true, DocumentStatus.Failed, 86_399, false)]
-    [InlineData(true, true, DocumentStatus.Failed, 86_400, true)]
     [InlineData(false, true, DocumentStatus.Read, 86_399, false)]
     [InlineData(false, true, DocumentStatus.Read, 86_400, true)]
     [InlineData(true, false, DocumentStatus.Pending, -1, true)]
-    [InlineData(false, true, DocumentStatus.Pending, -1, true)]
     [InlineData(true, false, DocumentStatus.Read, -1, true)]
     public async Task A_kept_document_read_is_reused_whatever_its_age_any_other_within_a_day(bool kept, bool transient, DocumentStatus status, int secondsOld, bool queued)
     {

@@ -8,7 +8,7 @@ using Aml.Core.SharedKernel.Dates;
 
 namespace Aml.Tests.Integration.IdentityAdjudication;
 
-[Integration(typeof(IdentityDecisionPolicy))]
+[Integration(typeof(IdentityDecisionPolicy), Rule = "identity-rules.md#birth-date-stated-in-the-profile-notes")]
 public class NotesBirthSweepTests
 {
     private static readonly PartyIdentification Id = new("TW_NATIONAL_ID", "A123456789", "TW");

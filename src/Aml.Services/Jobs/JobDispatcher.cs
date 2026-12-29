@@ -150,7 +150,13 @@ public sealed class JobDispatcher
 
     private bool IsLast(ClaimedJob job) => job.AttemptCount >= _options.MaxAttempts;
 
-    private static bool IsCancellation(Exception? e) => e is not null && (e is OperationCanceledException || IsCancellation(e.InnerException));
+    private static bool IsCancellation(Exception? e) => e switch
+    {
+        null => false,
+        OperationCanceledException => true,
+        AggregateException { InnerExceptions: { Count: > 0 } inner } => inner.All(IsCancellation),
+        _ => IsCancellation(e.InnerException),
+    };
 
     private static JobOutcome Fault(Exception e) => e switch
     {

@@ -7,7 +7,7 @@ using static Aml.Tests.EntityInputs;
 
 namespace Aml.Tests.Unit.IdentityAdjudication;
 
-[Unit(typeof(EntityDecision))]
+[Unit(typeof(EntityDecision), Rule = "identity-rules.md#direct-entity-identifier-match")]
 public class VesselDecisionTests
 {
     private const string OtherShip = "船舶 IMO 號碼相同，但名單 DJ:9另載其他 IMO 號碼，可能不是同一艘船；未自動判定，請覆核";

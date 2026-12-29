@@ -115,7 +115,6 @@ public class ProfileMergeTests
     }
 
     [Theory]
-    [InlineData("PASSPORT", "-", "TW", null)]
     [InlineData("PASSPORT", "A12", "TW", null)]
     [InlineData("PASSPORT", "00000000", "TW", null)]
     [InlineData("PASSPORT", "P12345678", null, null)]

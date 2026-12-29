@@ -13,7 +13,7 @@ using static Aml.Tests.PairInputs;
 
 namespace Aml.Tests.Unit.IdentityAdjudication;
 
-[Unit(typeof(EvidenceBuilder), typeof(RealDates))]
+[Unit(typeof(EvidenceBuilder), typeof(RealDates), Rule = "identity-rules.md#birth-date-tolerance")]
 public class BirthDateRuleTests
 {
     private const string FullDobConflict = "FULL_DOB_CONFLICT";

@@ -6,7 +6,7 @@ using static Aml.Tests.MatchWeightInputs;
 
 namespace Aml.Tests.Unit.IdentityAdjudication;
 
-[Unit(typeof(FellegiSunterParameters))]
+[Unit(typeof(FellegiSunterParameters), Rule = "identity-rules.md#safe-bounds-of-the-parameter-set")]
 public class MatchWeightParameterTests
 {
     private const string NoLevel = "A Fellegi-Sunter parameter set with a threshold needs at least one level: with every level unweighted the rule would be its guards alone.";

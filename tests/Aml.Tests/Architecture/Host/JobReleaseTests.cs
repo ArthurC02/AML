@@ -97,6 +97,8 @@ public sealed class JobReleaseTests : ServiceTestBase
     {
         "cancel" => new OperationCanceledException(stopping),
         "wrapped" => new InvalidOperationException("store", new TaskCanceledException()),
+        "two cancellations" => new AggregateException(new OperationCanceledException(stopping), new TaskCanceledException()),
+        "a cancellation, then a bug" => new AggregateException(new OperationCanceledException(stopping), new InvalidOperationException("bug")),
         "provider" => new WebSearchProviderFaultException("refused"),
         "other" => new InvalidOperationException("bug"),
         _ => null,
@@ -105,6 +107,8 @@ public sealed class JobReleaseTests : ServiceTestBase
     [Theory]
     [InlineData("cancel", false, JobStatus.Pending, null, 0)]
     [InlineData("wrapped", false, JobStatus.Pending, null, 0)]
+    [InlineData("two cancellations", false, JobStatus.Pending, null, 0)]
+    [InlineData("a cancellation, then a bug", false, JobStatus.Pending, "EXCEPTION:OperationCanceledException", 1)]
     [InlineData("provider", false, JobStatus.Pending, "SEARCH_PROVIDER_FAULT", 1)]
     [InlineData("other", false, JobStatus.Pending, "EXCEPTION:InvalidOperationException", 1)]
     [InlineData("", true, JobStatus.Running, null, 1)]

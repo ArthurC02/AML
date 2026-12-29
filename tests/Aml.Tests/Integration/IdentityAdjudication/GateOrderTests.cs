@@ -9,7 +9,7 @@ using Aml.Core.SharedKernel.Dates;
 
 namespace Aml.Tests.Integration.IdentityAdjudication;
 
-[Integration(typeof(HardConflictGate))]
+[Integration(typeof(HardConflictGate), Rule = "identity-rules.md#hard-conflict-gate")]
 public class GateOrderTests
 {
     private static readonly DateOnly AsOf = new(2026, 12, 3);

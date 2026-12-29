@@ -8,7 +8,7 @@ using Aml.Core.SharedKernel.Dates;
 
 namespace Aml.Tests.Integration.IdentityAdjudication;
 
-[Integration(typeof(IdentityDecisionPolicy))]
+[Integration(typeof(IdentityDecisionPolicy), Rule = "identity-rules.md#outcomes")]
 public class EvidenceOrderTests
 {
     private static readonly string[] Names = ["same", "similar", "other"];

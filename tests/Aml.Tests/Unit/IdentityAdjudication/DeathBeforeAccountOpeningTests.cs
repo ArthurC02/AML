@@ -9,7 +9,7 @@ using static Aml.Tests.PairInputs;
 
 namespace Aml.Tests.Unit.IdentityAdjudication;
 
-[Unit(typeof(IdentityDecisionPolicy))]
+[Unit(typeof(IdentityDecisionPolicy), Rule = "identity-rules.md#death-before-account-opening")]
 public class DeathBeforeAccountOpeningTests
 {
     private static readonly PartialDate Opened = new(2015, 3, 2);

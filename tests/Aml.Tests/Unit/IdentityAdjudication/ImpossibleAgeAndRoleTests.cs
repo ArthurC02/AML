@@ -11,7 +11,7 @@ using static Aml.Tests.PairInputs;
 
 namespace Aml.Tests.Unit.IdentityAdjudication;
 
-[Unit(typeof(HardConflictGate), typeof(TemporalConsistency))]
+[Unit(typeof(HardConflictGate), typeof(TemporalConsistency), Rule = "identity-rules.md#hard-conflict-gate")]
 public class ImpossibleAgeAndRoleTests
 {
     private static SourceProfile Serving(string title, PartialDate from, string organization = Org) => Listed() with { Roles = [new ProfileRole(title, organization, from)] };

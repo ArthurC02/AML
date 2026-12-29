@@ -11,7 +11,7 @@ using static Aml.Tests.PairInputs;
 
 namespace Aml.Tests.Unit.IdentityAdjudication;
 
-[Unit(typeof(HardConflictGate))]
+[Unit(typeof(HardConflictGate), Rule = "identity-rules.md#two-year-conflict-on-stated-values")]
 public class StatedValueConflictTests
 {
     private const string Page = "WEB:P1-1";

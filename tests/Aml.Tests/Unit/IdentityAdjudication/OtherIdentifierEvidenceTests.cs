@@ -4,7 +4,7 @@ using Aml.Core.SharedKernel;
 
 namespace Aml.Tests.Unit.IdentityAdjudication;
 
-[Unit(typeof(EvidenceBuilder))]
+[Unit(typeof(EvidenceBuilder), Rule = "identity-rules.md#comparison-rules")]
 public class OtherIdentifierEvidenceTests
 {
     [Fact]

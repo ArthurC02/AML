@@ -55,7 +55,6 @@ public class SimplifiedTextTests
     [Theory]
     [InlineData("由江苏省南京市中级人民法院判处被告人张文华死刑，缓期二年执行，剥夺政治权利终身，并处没收个人全部财产。", "Confiscation江苏省南京市中级人民法院|Conviction江苏省南京市中级人民法院死刑，缓期二年执行，剥夺政治权利终身，并处没收个人全部财产")]
     [InlineData("北京市第一中级人民法院判处被告人张文华有期徒刑十四年，并处罚金人民币四百万元。", "Conviction北京市第一中级人民法院有期徒刑十四年，并处罚金人民币四百万元|Fine北京市第一中级人民法院")]
-    [InlineData("被告人张文华被判处死刑。", "Conviction死刑")]
     [InlineData("被告人张文华一审获刑十年。", "Conviction十年")]
     [InlineData("被告人张文华被判处死刑、缓期2年。", "Conviction死刑、缓期2年")]
     [InlineData("重庆市第五中级人民法院判处张文华拘役十日。", "Conviction重庆市第五中级人民法院拘役十日")]

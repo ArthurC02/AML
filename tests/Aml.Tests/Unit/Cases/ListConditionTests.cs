@@ -41,16 +41,10 @@ public class ListConditionTests
     [InlineData("Cousin", true)]
     [InlineData("堂兄弟", true)]
     [InlineData("叔叔", true)]
-    [InlineData("姑媽", true)]
-    [InlineData("舅母", true)]
-    [InlineData("表姨", true)]
-    [InlineData("表哥", true)]
     [InlineData("小叔, 表舅", true)]
     [InlineData("大舅媽", true)]
-    [InlineData("大姑丈", true)]
     [InlineData("小叔", false)]
     [InlineData("大舅子", false)]
-    [InlineData("小姨子", false)]
     public void A_relation_outside_the_statutory_family_is_flagged_and_still_hit(string sub, bool outside)
     {
         var rca = Assert.Single(Analyze(Profile("Relative or Close Associate (RCA)", sub)).Conditions);

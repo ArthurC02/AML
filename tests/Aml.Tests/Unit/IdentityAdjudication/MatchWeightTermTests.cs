@@ -9,7 +9,7 @@ using static Aml.Tests.MatchWeightInputs;
 
 namespace Aml.Tests.Unit.IdentityAdjudication;
 
-[Unit(typeof(FellegiSunter))]
+[Unit(typeof(FellegiSunter), Rule = "identity-rules.md#match-weight")]
 public class MatchWeightTermTests
 {
     private const Direction Prerequisite = Direction.Prerequisite;

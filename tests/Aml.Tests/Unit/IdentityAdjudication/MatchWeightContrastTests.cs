@@ -11,7 +11,7 @@ using static Aml.Tests.PairInputs;
 
 namespace Aml.Tests.Unit.IdentityAdjudication;
 
-[Unit(typeof(DecisionContrast))]
+[Unit(typeof(DecisionContrast), Rule = "case-and-explanation.md#what-would-change-the-decision")]
 public class MatchWeightContrastTests
 {
     private const string NearName = "Chang Wen-huai";

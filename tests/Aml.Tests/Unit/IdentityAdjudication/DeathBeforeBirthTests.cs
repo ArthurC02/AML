@@ -11,7 +11,7 @@ using static Aml.Tests.PairInputs;
 
 namespace Aml.Tests.Unit.IdentityAdjudication;
 
-[Unit(typeof(HardConflictGate))]
+[Unit(typeof(HardConflictGate), Rule = "identity-rules.md#hard-conflict-gate")]
 public class DeathBeforeBirthTests
 {
     [Theory]

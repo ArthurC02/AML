@@ -8,7 +8,7 @@ using static Aml.Tests.IdentityResults;
 
 namespace Aml.Tests.Unit.IdentityAdjudication;
 
-[Unit(typeof(IdentityResult))]
+[Unit(typeof(IdentityResult), Rule = "identity-rules.md#outcomes")]
 public class IdentityResultTests
 {
     private static readonly Dictionary<string, Func<IdentityResult>> Ways = new()

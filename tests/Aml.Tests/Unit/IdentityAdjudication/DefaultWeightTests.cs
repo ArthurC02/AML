@@ -9,7 +9,7 @@ using static Aml.Tests.PairInputs;
 
 namespace Aml.Tests.Unit.IdentityAdjudication;
 
-[Unit(typeof(FellegiSunter))]
+[Unit(typeof(FellegiSunter), Rule = "identity-rules.md#match-weight")]
 public class DefaultWeightTests
 {
     private const Gender Male = Core.SharedKernel.Gender.Male;

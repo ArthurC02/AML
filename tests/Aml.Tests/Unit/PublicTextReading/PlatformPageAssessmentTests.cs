@@ -37,7 +37,6 @@ public class PlatformPageAssessmentTests
     [InlineData("""{"status":"ASSESSED","organised":false,"tier":"KEY","parties":[]}""", "pageAssessment.category")]
     [InlineData("""{"status":"ASSESSED","category":"CRIME","organised":false,"parties":[]}""", "pageAssessment.tier")]
     [InlineData("""{"status":"ASSESSED","category":"CRIME","organised":false,"tier":"REFERENCE","parties":[]}""", "pageAssessment.tier")]
-    [InlineData("""{"status":"ASSESSED","category":"SCAM_CLAIM","organised":true,"tier":"REFERENCE","parties":[]}""", "pageAssessment.tier")]
     [InlineData("""{"status":"ASSESSED","category":"CRIME","organised":true,"tier":"KEY","parties":[]}""", "pageAssessment.organised")]
     [InlineData("""{"status":"ASSESSED","category":"NONE","organised":false,"tier":"NOT_NEGATIVE","parties":[{wang}]}""", "pageAssessment.parties")]
     [InlineData("""{"status":"ASSESSED","category":"CRIME","organised":false,"tier":"KEY","parties":[{wang31}]}""", "pageAssessment.parties")]

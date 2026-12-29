@@ -15,71 +15,33 @@ public class FactRowsTests
     private static void Holds(FactRow row, string column, string expected) =>
         Assert.Equal(expected, JsonDocument.Parse(row.Json).RootElement.GetProperty(column).GetRawText());
 
-    private static string Quoted(string expected) => expected.Replace('\'', '"').Replace("$document", Document, StringComparison.Ordinal).Replace("$extraction", Extraction, StringComparison.Ordinal);
+    private static string Quoted(string expected) => expected.Replace('\'', '"').Replace("$document", Document, StringComparison.Ordinal)
+        .Replace("$extraction", Extraction, StringComparison.Ordinal).Replace("$hash", $"\"{FactDocuments.Hash}\"", StringComparison.Ordinal);
+
+    private const string OfTheReading = "{'extraction_id':$extraction,'document_key':$document,'read_at':'2026-12-04T01:30:05.000000Z',";
 
     [Theory]
-    [InlineData(0, "document_key", "$document")]
-    [InlineData(0, "url", "'https://news.example.test/a'")]
-    [InlineData(0, "final_url", "'https://news.example.test/b'")]
-    [InlineData(0, "title", "'詐欺案'")]
-    [InlineData(0, "fetched_at", "'2026-12-04T01:30:00.000000Z'")]
-    [InlineData(0, "content_hash", "'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'")]
-    [InlineData(0, "published_on", "'2026-12'")]
-    [InlineData(0, "published_on_precision", "'MONTH'")]
-    [InlineData(0, "published_on_source", "'UPDATE_DATE'")]
-    [InlineData(0, "status", "'READ'")]
-    [InlineData(0, "problem", "null")]
-    [InlineData(1, "extraction_id", "$extraction")]
-    [InlineData(1, "document_key", "$document")]
-    [InlineData(1, "read_at", "'2026-12-04T01:30:05.000000Z'")]
-    [InlineData(1, "person_n", "1")]
-    [InlineData(1, "name", "'張文華'")]
-    [InlineData(1, "forms", "['張文華','張男']")]
-    [InlineData(1, "roles", "['被告']")]
-    [InlineData(1, "party", "'SUSPECT'")]
-    [InlineData(1, "read_by", "'RULE_READ'")]
-    [InlineData(1, "stated_age", "45")]
-    [InlineData(1, "stated_birth_dates", "[{'value':'1981-05','precision':'MONTH'}]")]
-    [InlineData(1, "stated_gender", "'MALE'")]
-    [InlineData(1, "identifiers", "[{'kind':'RESIDENCE','value':'臺北市'},{'kind':'ID_NUMBER','value':'A12****789'},{'kind':'OCCUPATION','value':'會計'}]")]
-    [InlineData(1, "residence", "['臺北市']")]
-    [InlineData(1, "occupation", "['會計']")]
-    [InlineData(1, "stage", "'INDICTED'")]
-    [InlineData(1, "stage_basis", "'STAGE_KEYWORD'")]
-    [InlineData(1, "evidence", "[{'field':'name','offset':2,'length':3},{'field':'name','offset':20,'length':2},{'field':'identifiers','offset':9,'length':3},{'field':'identifiers','offset':14,'length':2}]")]
-    [InlineData(3, "extraction_id", "$extraction")]
-    [InlineData(3, "document_key", "$document")]
-    [InlineData(3, "read_at", "'2026-12-04T01:30:05.000000Z'")]
-    [InlineData(3, "event_n", "1")]
-    [InlineData(3, "person_n", "1")]
-    [InlineData(3, "step", "'INDICTMENT'")]
-    [InlineData(3, "offence_category", "['FRAUD']")]
-    [InlineData(3, "dates", "[{'text':'12月3日','value':'2026-12-03','precision':'DAY'}]")]
-    [InlineData(3, "certainty", "'STATED'")]
-    [InlineData(3, "quote", "'遭起訴。'")]
-    [InlineData(3, "offset", "17")]
-    [InlineData(6, "extraction_id", "$extraction")]
-    [InlineData(6, "document_key", "$document")]
-    [InlineData(6, "content_hash", "'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'")]
-    [InlineData(6, "schema_version", "1")]
-    [InlineData(6, "read_at", "'2026-12-04T01:30:05.000000Z'")]
-    public void A_column_holds_what_the_contract_says(int row, string column, string expected) => Holds(Rows(FactDocuments.Full())[row], column, Quoted(expected));
+    [InlineData(0, "{'document_key':$document,'url':'https://news.example.test/a','final_url':'https://news.example.test/b','title':'詐欺案',"
+        + "'fetched_at':'2026-12-04T01:30:00.000000Z','content_hash':$hash,'published_on':'2026-12','published_on_precision':'MONTH',"
+        + "'published_on_source':'UPDATE_DATE','status':'READ','problem':null}")]
+    [InlineData(1, OfTheReading + "'person_n':1,'name':'張文華','forms':['張文華','張男'],'roles':['被告'],'party':'SUSPECT','read_by':'RULE_READ',"
+        + "'stated_age':45,'stated_birth_dates':[{'value':'1981-05','precision':'MONTH'}],'stated_gender':'MALE',"
+        + "'identifiers':[{'kind':'RESIDENCE','value':'臺北市'},{'kind':'ID_NUMBER','value':'A12****789'},{'kind':'OCCUPATION','value':'會計'}],"
+        + "'residence':['臺北市'],'occupation':['會計'],'stage':'INDICTED','stage_basis':'STAGE_KEYWORD',"
+        + "'evidence':[{'field':'name','offset':2,'length':3},{'field':'name','offset':20,'length':2},"
+        + "{'field':'identifiers','offset':9,'length':3},{'field':'identifiers','offset':14,'length':2}]}")]
+    [InlineData(3, OfTheReading + "'event_n':1,'person_n':1,'step':'INDICTMENT','offence_category':['FRAUD'],"
+        + "'dates':[{'text':'12月3日','value':'2026-12-03','precision':'DAY'}],'certainty':'STATED','quote':'遭起訴。','offset':17}")]
+    [InlineData(6, "{'extraction_id':$extraction,'document_key':$document,'content_hash':$hash,'schema_version':1,'read_at':'2026-12-04T01:30:05.000000Z'}")]
+    public void A_row_holds_what_the_contract_says(int row, string expected) => Assert.Equal(Quoted(expected), Rows(FactDocuments.Full())[row].Json);
 
     [Theory]
-    [InlineData(2, "party", "null")]
-    [InlineData(2, "stated_age", "null")]
-    [InlineData(2, "stated_birth_dates", "[]")]
-    [InlineData(2, "stated_gender", "null")]
-    [InlineData(2, "identifiers", "[]")]
-    [InlineData(2, "stage", "'UNKNOWN'")]
-    [InlineData(2, "stage_basis", "null")]
-    [InlineData(2, "evidence", "[]")]
-    [InlineData(4, "person_n", "null")]
-    [InlineData(4, "offset", "null")]
-    [InlineData(4, "dates", "[{'text':'日前','value':null,'precision':null}]")]
-    [InlineData(5, "event_n", "3")]
-    [InlineData(5, "dates", "[]")]
-    public void A_value_not_read_stays_missing(int row, string column, string expected) => Holds(Rows(FactDocuments.Full())[row], column, Quoted(expected));
+    [InlineData(2, OfTheReading + "'person_n':2,'name':'林雅婷','forms':['林雅婷'],'roles':[],'party':null,'read_by':'MODEL_READ','stated_age':null,'stated_birth_dates':[],"
+        + "'stated_gender':null,'identifiers':[],'residence':[],'occupation':[],'stage':'UNKNOWN','stage_basis':null,'evidence':[]}")]
+    [InlineData(4, OfTheReading + "'event_n':2,'person_n':null,'step':'SEARCH','offence_category':['FRAUD'],"
+        + "'dates':[{'text':'日前','value':null,'precision':null}],'certainty':'STATED','quote':'檢方搜索。','offset':null}")]
+    [InlineData(5, OfTheReading + "'event_n':3,'person_n':null,'step':'APPEAL','offence_category':['FRAUD'],'dates':[],'certainty':'STATED','quote':'提起上訴。','offset':40}")]
+    public void A_value_not_read_stays_missing(int row, string expected) => Assert.Equal(Quoted(expected), Rows(FactDocuments.Full())[row].Json);
 
     [Fact]
     public void A_document_with_no_publication_date_says_so()

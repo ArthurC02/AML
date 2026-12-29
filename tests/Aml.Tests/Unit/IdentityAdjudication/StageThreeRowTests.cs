@@ -14,7 +14,7 @@ using static Aml.Tests.PairInputs;
 
 namespace Aml.Tests.Unit.IdentityAdjudication;
 
-[Unit(typeof(IdentityDecisionPolicy), typeof(Stage3Table))]
+[Unit(typeof(IdentityDecisionPolicy), typeof(Stage3Table), Rule = "identity-rules.md#stage-3-table")]
 public class StageThreeRowTests
 {
     private const int Row4 = Stage3Rows.ConsistentAtPrecision;

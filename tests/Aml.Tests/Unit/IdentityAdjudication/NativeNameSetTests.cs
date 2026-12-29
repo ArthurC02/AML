@@ -4,7 +4,7 @@ using static Aml.Tests.PairInputs;
 
 namespace Aml.Tests.Unit.IdentityAdjudication;
 
-[Unit(typeof(IdentityDecisionPolicy))]
+[Unit(typeof(IdentityDecisionPolicy), Rule = "identity-rules.md#native-script-name-conflict")]
 public class NativeNameSetTests
 {
     private sealed record Probe(string Kind, bool Same, bool Folded, string Customer, string Profile);

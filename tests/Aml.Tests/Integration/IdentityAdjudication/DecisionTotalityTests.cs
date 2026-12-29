@@ -9,7 +9,7 @@ using Aml.Core.SharedKernel.Dates;
 
 namespace Aml.Tests.Integration.IdentityAdjudication;
 
-[Integration(typeof(IdentityDecisionPolicy))]
+[Integration(typeof(IdentityDecisionPolicy), Rule = "identity-rules.md#outcomes")]
 public class DecisionTotalityTests
 {
     private enum Kind { PersonAndPersonRecord, LegalPersonAndEntityRecord, PersonAndEntityRecord, LegalPersonAndPersonRecord }

@@ -19,6 +19,8 @@ public abstract class TestTagAttribute : Attribute, ITraitAttribute
 
     public IReadOnlyList<Type> Objects { get; }
 
+    public string? Rule { get; init; }
+
     public IReadOnlyCollection<KeyValuePair<string, string>> GetTraits() =>
         [new("Kind", Kind), new("Module", Module), .. Objects.Select(o => new KeyValuePair<string, string>("Object", TestModules.ObjectName(o)))];
 }

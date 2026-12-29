@@ -13,7 +13,7 @@ using static Aml.Tests.PairInputs;
 
 namespace Aml.Tests.Unit.IdentityAdjudication;
 
-[Unit(typeof(DirectDocumentBirthMatch))]
+[Unit(typeof(DirectDocumentBirthMatch), Rule = "identity-rules.md#direct-identification-and-birth-match")]
 public class DirectDocumentBirthMatchTests
 {
     private const string Rule = DirectDocumentBirthMatch.Reason;

@@ -10,7 +10,7 @@ using static Aml.Tests.PairInputs;
 
 namespace Aml.Tests.Unit.IdentityAdjudication;
 
-[Unit(typeof(HardConflictGate))]
+[Unit(typeof(HardConflictGate), Rule = "identity-rules.md#two-year-conflict-on-stated-values")]
 public class StatedValueNameTests
 {
     private static readonly (string Name, string Other)[] TwoWritings =
@@ -104,6 +104,18 @@ public class StatedValueNameTests
     [InlineData("張文華，男，生於1956年8月（左右），已退休。", Review)]
     [InlineData("張文華（男，1956年8月生）或（1980年5月生），已退休。", Review)]
     [InlineData("張文華（男，1956年8月生），已退休。", NoMatch)]
+    [InlineData("張文華（男，1956年8月生）前後擔任兩屆董事。", NoMatch)]
+    [InlineData("張文華（男，1956年8月生）尚未接受調查。", NoMatch)]
+    [InlineData("張文華（男，1956年8月生）尚未確定是否上訴。", NoMatch)]
+    [InlineData("張文華（男，1956年8月生）下落不明。", NoMatch)]
+    [InlineData("張文華（男，1956年8月生），一審判決尚未確定。", NoMatch)]
+    [InlineData("張文華（男，1956年8月生），疑有錯誤。", Review)]
+    [InlineData("張文華（男，1956年8月生），尚未核對。", Review)]
+    [InlineData("張文華（男，1956年8月生）左右，已退休。", Review)]
+    [InlineData("張文華（男，1956年8月生），可能有誤。", Review)]
+    [InlineData("張文華（男，1956年8月生），有誤尚待查證。", Review)]
+    [InlineData("張文華（男，1956年8月生），尚未經有關單位證實。", Review)]
+    [InlineData("張文華（男，1956年8月生）尚待進一步釐清。", Review)]
     [InlineData("張文華，男，生於1956年8月（或1980年5月），曾任教。", Review)]
     [InlineData("張文華，男，1956年8月生，曾任董事長。", NoMatch)]
     [InlineData("被告李小明、被告張文華生於1956年，兩人均已退休。", Review)]
@@ -142,6 +154,9 @@ public class StatedValueNameTests
     [InlineData("张文华，男，汉族，69年5月20日生。")]
     [InlineData("张文华，男，汉族，生于1980年5月20日（前后），曾任董事长。")]
     [InlineData("張文華，男，生於1980年5月20日（左右），已退休。")]
+    [InlineData("張文華（1980年5月20日生）左右，已退休。")]
+    [InlineData("張文華（1980年5月20日生），有誤。")]
+    [InlineData("张文华（1980年5月20日生）尚未经证实。")]
     [InlineData("張文華（生於1980年5月20日）的出生日期尚未經證實。")]
     [InlineData("张文华生于1980年5月20日，河北人，出生日期有误。")]
     [InlineData("張文華生於1980年5月20日，曾任董事長但出生日期不實。")]

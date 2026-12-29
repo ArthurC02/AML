@@ -8,6 +8,9 @@ internal static partial class BirthDateAfterName
 {
     private const int MaxAfter = 200, MaxBefore = 24;
     private const string JoinsNames = "、與及和跟同";
+    private const string SameClause = @"[^。！？!?\n，,、；;]";
+    private const string Unchecked = "待[查考]|(?:待|未|無[從法])" + SameClause + "{0,12}(?:查[明證]|考證|證實|確認|釐清|核[實對])";
+    private const string Doubt = "(?:左右|上下|前後|(?:可能|疑似|恐)?不[詳明實]|尚?未確定|" + SameClause + "{0,12}(?:有[誤疑]|有?錯誤|存疑|" + Unchecked + @"))(?!\p{IsCJKUnifiedIdeographs})";
     private static readonly char[] Marks = [.. TextCharacters.CjkSentenceOrLineEnds, '，', ',', '、', '；', ';', '（', '(', '）', ')'];
 
     internal static Match Told(string text, int after) => RightAfter().Match(text, after);
@@ -50,7 +53,7 @@ internal static partial class BirthDateAfterName
     [GeneratedRegex(IdentifierItem.BornIn + @"|\d{2,4}\s?年(?:\s?\d{1,2}\s?月(?:\s?\d{1,2}\s?日)?)?\s?出?生|\d{2,3}\s?年次")]
     private static partial Regex FirstDate();
 
-    [GeneratedRegex(@"^[^\S\n]*(?:$|[。！？!?]|\n(?!\s*[的之至或還])|[）)](?![\s，,、]*(?:[（(]|[亦抑]?或|還是)))")]
+    [GeneratedRegex(@"^[^\S\n]*(?:$|[。！？!?]|\n(?!\s*[的之至或還])|[）)](?![\s，,、]*(?:[（(]|[亦抑]?或|還是|" + Doubt + ")))")]
     private static partial Regex Ends();
 
     [GeneratedRegex(@"^[^。！？!?\n]*(?:日期|生日|生年|年份|出生(?!地)|年[齡紀]|身[分份](?!證)|資料|資訊)")]

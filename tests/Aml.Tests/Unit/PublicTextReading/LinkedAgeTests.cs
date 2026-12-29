@@ -110,16 +110,13 @@ public class LinkedAgeTests
     public void Numbers_of_every_accepted_form_link_and_a_year_links_nothing(string name, string text, string ages, bool complete) =>
         AgesAre(name, text, ages, complete);
 
-    public static readonly TheoryData<string> Links =
-    [
-        "-", "‐", "‑", "‒", "–", "—", "―", "−", "－", "～", "〜", "~", "/", "／", "&", "＆", ",", "，", "、",
-        "至", "到", "和", "或", "及", "與", "跟", "to", "or", "and", "through", "thru",
-    ];
-
     [Theory]
-    [MemberData(nameof(Links))]
-    public void Two_numbers_are_uncertain_with_every_link(string link) =>
-        Assert.All([link, $" {link} ", $", {link} "], spaced => Assert.All(["45{0}60-year-old Chang Wen-hua", "45{0}60歲的張文華"], form => BothUncertain(form, spaced, ",")));
+    [InlineData("- ‐ ‑ ‒ – — ― − － ～ 〜 ~ / ／ & ＆ , ， 、")]
+    [InlineData("至 到 和 或 及 與 跟")]
+    [InlineData("to or and through thru")]
+    public void Two_numbers_are_uncertain_with_every_link(string links) =>
+        Assert.All(links.Split(' ').SelectMany(link => new[] { link, $" {link} ", $", {link} " }),
+            spaced => Assert.All(["45{0}60-year-old Chang Wen-hua", "45{0}60歲的張文華"], form => BothUncertain(form, spaced, ",")));
 
     [Theory]
     [InlineData("45{0}60-year-old Chang Wen-hua")]

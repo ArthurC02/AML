@@ -10,7 +10,7 @@ using static Aml.Tests.PairInputs;
 
 namespace Aml.Tests.Unit.IdentityAdjudication;
 
-[Unit(typeof(StatedAgeCheck))]
+[Unit(typeof(StatedAgeCheck), Rule = "identity-rules.md#age-stated-in-a-source")]
 public class StatedAgeDecisionTests
 {
     [Theory]

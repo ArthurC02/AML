@@ -10,7 +10,7 @@ using static Aml.Tests.PairInputs;
 
 namespace Aml.Tests.Unit.IdentityAdjudication;
 
-[Unit(typeof(DecisionContrast), typeof(IdentityDecisionPolicy))]
+[Unit(typeof(DecisionContrast), typeof(IdentityDecisionPolicy), Rule = "case-and-explanation.md#what-would-change-the-decision")]
 public class ContrastTests
 {
     private static ScreenedSubject Subject(PartialDate? dob = null, PartyIdentification? identification = null, IReadOnlyList<Employment>? jobs = null) =>

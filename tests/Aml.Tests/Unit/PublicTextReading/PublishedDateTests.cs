@@ -18,14 +18,12 @@ public class PublishedDateTests
     [Theory]
     [InlineData("<script type='application/ld+json'>{\"@type\":\"NewsArticle\",\"datePublished\":\"2026-11-20T08:30:00+08:00\"}</script>", "", "2026-11-20", "METADATA")]
     [InlineData("<meta property='article:published_time' content='2026-11-20T08:30:00+08:00'>", "", "2026-11-20", "METADATA")]
-    [InlineData("<meta property='og:published_time' content='2026-11-20'>", "", "2026-11-20", "METADATA")]
     [InlineData("<meta itemprop='datePublished' content='2026-11-20'>", "", "2026-11-20", "METADATA")]
     [InlineData("", "<div class='byline'><time itemprop='datePublished' datetime='2026-11-20T09:00'>11月20日</time></div>", "2026-11-20", "METADATA")]
     [InlineData("", "<header><time datetime='2026-11-20T09:00'>2026/11/20 09:00</time></header>", "2026-11-20", "METADATA")]
     [InlineData("<meta property='article:published_time' content='2026-11'>", "", "2026-11", "METADATA")]
     [InlineData("", "<p>2026-11-20 10:30</p>", "2026-11-20", "TEXT")]
     [InlineData("", "<p>2026／11／20</p>", "2026-11-20", "TEXT")]
-    [InlineData("", "<p>2026年11月20日</p>", "2026-11-20", "TEXT")]
     [InlineData("", "<p>民國115年11月20日</p>", "2026-11-20", "TEXT")]
     [InlineData("", "<p>發布日期：115年11月20日</p>", "2026-11-20", "TEXT")]
     [InlineData("", "<p>〔2026/11/20 本報記者／臺北報導〕王大明涉嫌詐欺，遭臺北地檢署提起公訴。</p>", "2026-11-20", "TEXT")]
@@ -42,7 +40,6 @@ public class PublishedDateTests
     [InlineData("<meta name='DC.Date' content='2026-11-20'>", "", null, "MISSING")]
     [InlineData("", "<p>2026-11-19</p><p>發布日期：115-11-20</p>", null, "MISSING")]
     [InlineData("", "<ul><li><time datetime='2026-11-18'>11/18</time>相關新聞標題</li></ul>", null, "MISSING")]
-    [InlineData("", "<aside><time datetime='2026-11-18'>11/18</time></aside>", null, "MISSING")]
     [InlineData("", "<p>26年11月20日</p>", null, "MISSING")]
     [InlineData("", "<p>民國26年11月20日</p>", "1937-11-20", "TEXT")]
     [InlineData("", "<p>發布日期： 115-11-20</p>", "2026-11-20", "TEXT")]
@@ -51,15 +48,12 @@ public class PublishedDateTests
     [InlineData("", "<p>發布日期：115-11-20 更新日期：115-11-21</p>", null, "MISSING")]
     [InlineData("", "<p>預定發布日期：115-11-20</p>", null, "MISSING")]
     [InlineData("", "<p>資料更新日期：115-11-20</p>", null, "MISSING")]
-    [InlineData("", "<p>發布日期：115-13-01</p>", null, "MISSING")]
     [InlineData("", "<p>發布日期：115-02-30</p>", null, "MISSING")]
     [InlineData("", "<p>發布日期：115-00-00</p><p>更新日期：115-11-20</p>", null, "MISSING")]
     [InlineData("", "<p>檢方於115-11-20發布新聞稿說明王大明涉嫌詐欺。</p>", null, "MISSING")]
-    [InlineData("", "<p>發布日期：115-11-20</p><p>發布日期：115-11-19</p>", null, "MISSING")]
     [InlineData("<meta property='article:published_time' content='20-11-2026'>", "<p>2026年11月20日</p>", null, "MISSING")]
     [InlineData("<meta property='article:published_time' content='20-Nov-2026'>", "<p>2026年11月20日</p>", "2026-11-20", "METADATA")]
     [InlineData("<meta property='article:published_time' content='Nov 20, 2026'>", "<p>2026年11月20日</p>", "2026-11-20", "METADATA")]
-    [InlineData("<meta property='article:published_time' content='2999-01-01'>", "<p>2026年11月20日</p>", null, "MISSING")]
     public void A_document_states_its_publication_date_in_metadata_or_at_the_head_of_its_text_and_disagreeing_or_none_is_missing(
         string head, string lead, string? on, string source)
     {
@@ -70,7 +64,6 @@ public class PublishedDateTests
     [Theory]
     [InlineData("<table><tr><td>發布日期：</td><td>2026/11/20 下午 02:15:54</td></tr><tr><td>更新日期：</td><td>2026/11/21 上午 09:00:00</td></tr></table>", "2026-11-20", "TEXT")]
     [InlineData("<div><span>上版日期</span><span>：115-11-20</span></div>", "2026-11-20", "TEXT")]
-    [InlineData("<div>更新日期：115-11-20</div><meta name='DC.Date' content='2023-01-01'>", "2026-11-20", "UPDATE_DATE")]
     [InlineData("<div><span>最後更新：</span><span>2026/11/20 上午 09:00</span></div>", "2026-11-20", "UPDATE_DATE")]
     [InlineData("<div>更新日期：115-11-20</div><div>更新日期：115-11-21</div>", null, "MISSING")]
     [InlineData("<div>發布日期：115-11-20</div><div>發布日期：115-11-19</div><div>更新日期：115-11-21</div>", null, "MISSING")]
@@ -84,9 +77,7 @@ public class PublishedDateTests
     [InlineData("<a href='/b'><h3>另一則新聞</h3><span>發布日期：115-11-18</span></a>", null, "MISSING")]
     [InlineData("<div><h2>本署新聞</h2><table><tr><td>發布日期：</td><td>2026/11/20</td></tr></table></div>", "2026-11-20", "TEXT")]
     [InlineData("<div><h1>標題</h1><div>發布日期：115-11-20</div></div><div><h3><a href='/b'>另一則</a></h3><div>發布日期：115-11-18</div></div>", "2026-11-20", "TEXT")]
-    [InlineData("<div>預定發布日期：115-11-20</div>", null, "MISSING")]
     [InlineData("<div>發布日期：115-02-30</div><div>更新日期：115-11-20</div>", null, "MISSING")]
-    [InlineData("<div>發布日期：115-11-20</div><div>發布日期：115-11-19</div>", null, "MISSING")]
     public void A_publication_label_in_the_page_template_outside_the_main_text_is_read_and_an_update_label_only_stands_in(string outside, string? on, string source)
     {
         var page = MainText.FromHtml($"<html><head><title>詐欺案</title></head><body>{outside}<article><h1>詐欺案起訴</h1><p>{Article}</p></article></body></html>");

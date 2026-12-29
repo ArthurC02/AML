@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using Aml.Analyzers;
@@ -66,6 +67,19 @@ public class RepositoryFilesTests
         Assert.Empty(job.SelectMany(s => tables.Where(t => t != "job" && Regex.IsMatch((string)s.Element(ns + "sql")!, $@"\b{t}\b", RegexOptions.IgnoreCase))
             .Select(t => $"{s.Attribute("id")}: {t}")));
     }
+
+    [Fact]
+    public void The_rule_a_test_class_names_is_a_section_of_a_domain_document()
+    {
+        var rules = typeof(TestTagAttribute).Assembly.GetTypes().Select(t => t.GetCustomAttribute<TestTagAttribute>()?.Rule).OfType<string>().Distinct().ToList();
+        var sections = Files("docs/domain/", "*.md").SelectMany(f => File.ReadLines(Full(f)).Where(l => l.StartsWith('#')).Select(l => f["docs/domain/".Length..] + "#" + AnchorOf(l))).ToHashSet();
+
+        Assert.NotEmpty(rules);
+        Assert.Equal([], rules.Except(sections));
+    }
+
+    private static string AnchorOf(string heading) =>
+        Regex.Replace(heading.TrimStart('#').Trim().ToLowerInvariant(), @"[^\w\- ]", "").Replace(' ', '-');
 
     private static IEnumerable<string> Files(string under, string pattern) =>
         Directory.EnumerateFiles(Full(under), pattern, SearchOption.AllDirectories)

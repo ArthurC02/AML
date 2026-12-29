@@ -10,7 +10,7 @@ using static Aml.Tests.PairInputs;
 
 namespace Aml.Tests.Unit.IdentityAdjudication;
 
-[Unit(typeof(NewsStatedCheck))]
+[Unit(typeof(NewsStatedCheck), Rule = "identity-rules.md#values-stated-in-a-source")]
 public class NewsStatedCheckTests
 {
     private static NewsItem Undated(string text) => News(text) with { PublishedOn = null };

@@ -13,7 +13,7 @@ using static Aml.Tests.PairInputs;
 
 namespace Aml.Tests.Unit.IdentityAdjudication;
 
-[Unit(typeof(IdentityDecisionPolicy), typeof(NotesEvents))]
+[Unit(typeof(IdentityDecisionPolicy), typeof(NotesEvents), Rule = "identity-rules.md#birth-date-stated-in-the-profile-notes")]
 public class NotesBirthBlockTests
 {
     private const int Row2 = Stage3Rows.UniqueIdentifier;

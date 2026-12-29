@@ -7,7 +7,7 @@ using static Aml.Tests.PairInputs;
 
 namespace Aml.Tests.Unit.IdentityAdjudication;
 
-[Unit(typeof(NativeNames))]
+[Unit(typeof(NativeNames), Rule = "identity-rules.md#native-script-name-conflict")]
 public class NativeNameTests
 {
     private const string Roman = "Chang Wen-Hua";
@@ -34,14 +34,11 @@ public class NativeNameTests
     }
 
     [Theory]
-    [InlineData("杰傑"), InlineData("万萬"), InlineData("团團"), InlineData("勋勳"), InlineData("广廣"), InlineData("愿願")]
-    [InlineData("艳豔"), InlineData("艳艷"), InlineData("豔艷"), InlineData("涌湧"), InlineData("启啟"), InlineData("启啓"), InlineData("啟啓")]
-    [InlineData("为為"), InlineData("为爲"), InlineData("為爲"), InlineData("裏裡"), InlineData("眞真"), InlineData("衞衛"), InlineData("樑梁")]
-    [InlineData("淩凌"), InlineData("産產"), InlineData("滙匯"), InlineData("敎教"), InlineData("髙高"), InlineData("邨村"), InlineData("沢澤")]
-    [InlineData("広廣"), InlineData("余餘"), InlineData("于於"), InlineData("云雲"), InlineData("范範"), InlineData("沈瀋"), InlineData("姜薑")]
-    [InlineData("游遊"), InlineData("岳嶽"), InlineData("肖蕭"), InlineData("里裡"), InlineData("里裏"), InlineData("后後"), InlineData("松鬆")]
-    [InlineData("谷穀"), InlineData("涂塗")]
-    public void A_possibly_same_character_silences_the_signal(string pair)
+    [InlineData("a variant the name comparison folds", "杰傑")]
+    [InlineData("a pair only the table holds", "涌湧")]
+    [InlineData("two characters that share a third", "豔艷")]
+    [InlineData("a surname the name comparison keeps apart", "后後")]
+    public void A_possibly_same_character_silences_the_signal(string _, string pair)
     {
         string[] s = [$"林{pair[0]}明", "Lin Chih-Ming"], p = ["Lin Chih-Ming", $"林{pair[1]}明"];
         Assert.Null(NativeNames.Find(s, p, Name(ComparisonStatus.Exact)));

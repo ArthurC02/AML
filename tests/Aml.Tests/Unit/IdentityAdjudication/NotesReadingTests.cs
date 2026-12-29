@@ -1,3 +1,4 @@
+using System.Globalization;
 using Aml.Core.IdentityAdjudication.PairEvidence.Notes;
 using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.SharedKernel.Dates;
@@ -23,13 +24,7 @@ public class NotesReadingTests
     [InlineData("Chang Wen-hua resigned in 2001. He was charged in 2005.", "2005:charged:2")]
     [InlineData("Chang Wen-hua resigned;; he was charged in 2005.", "2005:charged:2")]
     [InlineData("Chang Wen-hua met Mr. Lin. He was charged in 2005.", "2005:charged:2")]
-    [InlineData("Chang Wen-hua met Mrs. Lin. He was charged in 2005.", "2005:charged:2")]
-    [InlineData("Chang Wen-hua met Ms. Lin. He was charged in 2005.", "2005:charged:2")]
-    [InlineData("Chang Wen-hua met Dr. Lin. He was charged in 2005.", "2005:charged:2")]
-    [InlineData("Chang Wen-hua met Prof. Lin. He was charged in 2005.", "2005:charged:2")]
     [InlineData("Chang Wen-hua met Lin Jr. Yesterday he was charged in 2005.", "2005:charged:1")]
-    [InlineData("Chang Wen-hua met Lin Sr. Yesterday he was charged in 2005.", "2005:charged:1")]
-    [InlineData("Chang Wen-hua met St. Lin. He was charged in 2005.", "2005:charged:2")]
     [InlineData("Chang Wen-hua was\ncharged in 2005.", "2005:charged:1")]
     [InlineData("Chang Wen-hua was charged in 2005, as noted.", "2005:charged:1")]
     [InlineData("Chang Wen-hua defrauded investors between 2003 and 2006.", "2003:defrauded:1,2006:defrauded:1")]
@@ -39,24 +34,10 @@ public class NotesReadingTests
         Assert.Equal(events.Split(','), Shown(reading.Events));
     }
 
-    [Theory]
-    [InlineData("January", 1)]
-    [InlineData("February", 2)]
-    [InlineData("March", 3)]
-    [InlineData("April", 4)]
-    [InlineData("May", 5)]
-    [InlineData("June", 6)]
-    [InlineData("July", 7)]
-    [InlineData("August", 8)]
-    [InlineData("September", 9)]
-    [InlineData("October", 10)]
-    [InlineData("November", 11)]
-    [InlineData("December", 12)]
-    public void Each_month_name_gives_its_month(string month, int number)
-    {
-        Assert.Equal([new NotesEvents.Event(new PartialDate(2005, number, 12), "charged", "名單資料_1.txt:20 Profile 第 1 句")],
-            Read($"Chang Wen-hua was charged on 12 {month} 2005.").Events);
-    }
+    [Fact]
+    public void Each_month_name_gives_its_month() => Assert.All(Enumerable.Range(1, 12), month =>
+        Assert.Equal([new NotesEvents.Event(new PartialDate(2005, month, 12), "charged", "名單資料_1.txt:20 Profile 第 1 句")],
+            Read($"Chang Wen-hua was charged on 12 {CultureInfo.InvariantCulture.DateTimeFormat.GetMonthName(month)} 2005.").Events));
 
     [Fact]
     public void A_three_letter_token_refers_to_the_person()

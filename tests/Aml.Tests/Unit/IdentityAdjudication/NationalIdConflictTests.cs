@@ -13,7 +13,7 @@ using static Aml.Tests.PairInputs;
 
 namespace Aml.Tests.Unit.IdentityAdjudication;
 
-[Unit(typeof(NationalIds))]
+[Unit(typeof(NationalIds), Rule = "identity-rules.md#hard-conflict-gate")]
 public class NationalIdConflictTests
 {
     private const int Row1 = Stage3Rows.Conflict;

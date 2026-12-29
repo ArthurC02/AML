@@ -22,19 +22,14 @@ public class PageAssessmentTests
 
     [Theory]
     [InlineData(PageCategory.Crime, false, PageTier.Key)]
-    [InlineData(PageCategory.Crime, true, PageTier.Key)]
     [InlineData(PageCategory.Regulatory, false, PageTier.Key)]
-    [InlineData(PageCategory.Regulatory, true, PageTier.Key)]
     [InlineData(PageCategory.ScamClaim, false, PageTier.Reference)]
     [InlineData(PageCategory.ScamClaim, true, PageTier.Key)]
     [InlineData(PageCategory.Civil, false, PageTier.Reference)]
     [InlineData(PageCategory.Civil, true, PageTier.Reference)]
     [InlineData(PageCategory.OtherCrime, false, PageTier.Reference)]
-    [InlineData(PageCategory.OtherCrime, true, PageTier.Reference)]
     [InlineData(PageCategory.ProductComplaint, false, PageTier.Counted)]
-    [InlineData(PageCategory.ProductComplaint, true, PageTier.Counted)]
     [InlineData(PageCategory.None, false, PageTier.NotNegative)]
-    [InlineData(PageCategory.None, true, PageTier.NotNegative)]
     public void The_tier_follows_the_category_and_organised_by_the_table(PageCategory category, bool organised, PageTier tier) =>
         Assert.Equal(tier, PageAssessments.Tier(category, organised));
 

@@ -725,6 +725,10 @@ Test cases are derived with the ISTQB techniques that fit each rule:
 | State transitions | Case revisions (create, concurrent create, accepted, late, failed, re-analysis) and jobs (pending, running, succeeded, retry with backoff, dead letter, lease lost or expired, re-run) |
 | Error guessing | duplicate files in one upload, a corrupt byte, two workers claiming one job, a duplicated Profile key |
 
+**Each data row earns its place** (user, 2026-12-29). A row stays when it can fail alone: another branch, the other side of a boundary, another partition, or a mistake that really happened. Of rows that only repeat a branch with another word, one stays; the entries of a vocabulary or table in the product are not copied into rows. Many rows are first a question to the product code: hand-written logic a standard type or one table replaces needs few. "Never failed so far" is no reason to delete a test: of the methods that caught 38 past bugs put back on 2026-12-29, more than half had never failed before.
+
+**A failing test points to its rule.** The tag attribute of a class that checks a domain rule names the section (`Rule = "identity-rules.md#hard-conflict-gate"`); on a failure `RuleOnFailure` prints it, so that the rule is read before an expected value is changed. `RepositoryFilesTests` holds that the section exists.
+
 An invariant the domain states over a small finite space is checked over the whole space, an `Integration` sweep with the expected result taken from the domain document; example rows check it only where the space is unbounded. Each sweep states one invariant, links its anchor, and on failure names the first violating combination, what it got and what the document expects:
 
 | Sweep | Invariant |

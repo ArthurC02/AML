@@ -27,20 +27,24 @@ public class SearchedTextTests
         return $"{string.Join(",", stated.Identifiers.Select(i => i.Kind).Order())}/{stated.Ages.Count}/{stated.FullFormBirthDates.Count}/{LegalStageReading.FromNews(judgment, [name]).Stage}/{NewsDigests.ReadDigest(new(text), [name]).People.Count(p => p.Match == NewsMatch.ProfileName)}";
     }
 
-    public static TheoryData<string> ReadAsOneKeptApart() =>
-        [.. Characters.GroupBy(c => WrittenText.ForCues($"{c}")).SelectMany(g => g.SelectMany(a => g.Where(b => a < b && !SameName($"張文{a}", $"張文{b}")).Select(b => $"{a}{b}")))];
+    private static readonly List<(char Written, char Named)> ReadAsOneKeptApart =
+        [.. Characters.Zip(WrittenText.ForCues(new string(Characters))).GroupBy(c => c.Second, c => c.First).SelectMany(g => g.SelectMany(a => g.Where(b => a != b && !SameName($"張文{a}", $"張文{b}")).Select(b => (a, b))))];
 
     [Fact]
     public void The_reading_table_joins_characters_names_keep_apart() =>
-        Assert.Equal(100, ReadAsOneKeptApart().Count);
+        Assert.Equal(200, ReadAsOneKeptApart.Count);
+
+    [Fact]
+    public void A_name_the_comparison_keeps_apart_is_no_mention()
+    {
+        var names = ReadAsOneKeptApart.SelectMany(c => new[] { (Written: $"{c.Written}文華", Name: $"{c.Named}文華"), (Written: $"張文{c.Written}", Name: $"張文{c.Named}") });
+        Assert.Equal([], names.Where(n => SearchedText.Of(n.Written + Beside, [n.Name]).NamesAny()));
+    }
 
     [Theory]
-    [MemberData(nameof(ReadAsOneKeptApart))]
-    public void A_name_the_comparison_keeps_apart_is_no_mention(string pair)
-    {
-        foreach (var (a, b) in new[] { (pair[0], pair[1]), (pair[1], pair[0]) })
-            Assert.Equal(["/0/0/Unknown/0", "/0/0/Unknown/0"], [Read($"{a}文華", $"{b}文華"), Read($"張文{a}", $"張文{b}")]);
-    }
+    [InlineData("后文華", "後文華")]
+    [InlineData("張文後", "張文后")]
+    public void No_reader_takes_a_name_the_comparison_keeps_apart(string written, string name) => Assert.Equal("/0/0/Unknown/0", Read(written, name));
 
     [Theory]
     [InlineData("王志傑", "王志杰")]

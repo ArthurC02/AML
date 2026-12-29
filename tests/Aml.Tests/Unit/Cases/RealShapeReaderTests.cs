@@ -144,7 +144,7 @@ public class RealShapeReaderTests
         var explanation = Assert.Single(ExplanationBuilder.Build(input, analysis, asOf: BeforeTheListedDate).Alerts);
         Assert.Contains("DATE_AFTER_ANALYSIS_DATE:datesOfBirth", explanation.DataQualityFindings);
         Assert.Null(Assert.Single(explanation.Comparison, row => row.Field == "年齡（出生日期）").ProfileValue);
-        Assert.DoesNotContain("2026-12-31", explanation.Summary.ExternalData, StringComparison.Ordinal);
+        Assert.DoesNotContain("2026-12-31", explanation.Summary.ProfileData, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -162,7 +162,7 @@ public class RealShapeReaderTests
     public void Each_candidate_rows_decision_and_reason_are_imported_never_evidence()
     {
         var input = Read();
-        Assert.Equal([("是否符合名單", "未符合", Pid, false), ("理由", "年齡不符", Pid, false)], input.ImportedDecisions.Select(d => (d.Field, d.Value, d.ProfileId!.Value, d.IndependentlyVerified)));
+        Assert.Equal([("是否符合名單", "未符合", Pid), ("理由", "年齡不符", Pid)], input.ImportedDecisions.Select(d => (d.Field, d.Value, d.ProfileId!.Value)));
         Assert.All(input.Rows, r => Assert.Equal(("未符合", "年齡不符"), (r.LegacyDecision!, r.LegacyReason!)));
     }
 

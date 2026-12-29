@@ -27,15 +27,15 @@ public sealed record PartyRelationship(
     [property: Description("名單記載的關係人名單編號")] ProfileId? ProfileId = null);
 
 public sealed record ExplanationSummary(
-    [property: Description("內部資料：受檢對象的姓名、出生日期、國籍、性別與證件是否提供")][property: Sensitivity(Sensitivity.Personal)] string InternalData,
-    [property: Description("外部資料：名單類別、條件、出生日期、國籍、性別與新聞，[S#] 引用來源")][property: Sensitivity(Sensitivity.Personal)] string ExternalData,
+    [property: Description("受檢對象資料（銀行內部）：姓名、出生日期、國籍、性別與證件是否提供")][property: Sensitivity(Sensitivity.Personal)] string ScreenedSubjectData,
+    [property: Description("名單資料：名單類別、條件、出生日期、國籍、性別與新聞，[S#] 引用來源")][property: Sensitivity(Sensitivity.Personal)] string ProfileData,
     [property: Description("相符、不一致與無法比對的項目")] string AgreementsAndDifferences,
     [property: Description("關鍵佐證或缺口")] string KeyEvidenceOrGaps,
     [property: Description("結論：身分判斷、對外結果、理由碼與第 22 條建議")] string Conclusion);
 
 public sealed record AlertExplanation(
     [property: Description("警示編號，從 1 開始")] int AlertNumber,
-    [property: Description("受檢對象：客戶或關聯人（關係）與姓名")][property: Sensitivity(Sensitivity.Personal)] string ScreenedSubject,
+    [property: Description("受檢對象：客戶或關聯人（關係）與姓名")][property: Sensitivity(Sensitivity.Personal)] string SubjectLabel,
     [property: Description("名單鍵（DJ:<名單編號>；/api/v1/profiles 路由使用）")] ProfileKey ProfileKey,
     [property: Description("名單主要姓名")][property: Sensitivity(Sensitivity.Personal)] string? ProfileName,
     [property: Description("疑似名單表中命中的姓名")][property: Sensitivity(Sensitivity.Personal)] IReadOnlyList<string> MatchedNames,

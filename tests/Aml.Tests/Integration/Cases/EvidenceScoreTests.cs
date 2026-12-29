@@ -22,7 +22,7 @@ public class EvidenceScoreTests
         var alert = Assert.Single(e.Alerts);
         var score = alert.EvidenceScore;
 
-        Assert.Equal((ScoringPolicy.Note, 8m), (score.Note, score.Identity.Total));
+        Assert.Equal(8m, score.Identity.Total);
         Assert.Equal(a.Alerts[0].Identity.Evidence.Count, score.Identity.Items.Count);
         Assert.Equal(("SCORE_DOB_YEAR", 8m), score.Identity.Items.Where(i => i.Code is not null).Select(i => (i.Code!, i.Points)).Single());
         Assert.Equal(score.Identity.Total, score.Identity.Items.Sum(i => i.Points));

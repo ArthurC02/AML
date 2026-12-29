@@ -44,7 +44,7 @@ public static class ExplanationBuilder
             alert.PairResult, alert.ReviewPriority, alert.PairReasonCodes, alert.Leaning, alert.Disposition,
             identity.ReasonCodes, pair.DataQualityFindings(), pair.Sources, pair.Summary(), digests)
         {
-            EvidenceScore = new(ScoringPolicy.Note, ScoringRule.Identity(identity, !profile.IsPersonRecord, ScoringRule.RecordSource(key)), [.. alert.Conditions.Select(ScoringRule.Condition)]),
+            EvidenceScore = new(ScoringRule.Identity(identity, !profile.IsPersonRecord, ScoringRule.RecordSource(key)), [.. alert.Conditions.Select(ScoringRule.Condition)]),
             ScreensRelatedParty = input.Subject.Role == SubjectRole.RelatedParty,
             NewsModelStanding = pair.NewsModelStanding,
         };

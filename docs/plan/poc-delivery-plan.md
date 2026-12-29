@@ -123,7 +123,7 @@ Synthetic: [samples/golden/GC-02](../../samples/golden/GC-02/expected.yaml).
 
 - source condition: `conditionType: ADVERSE_MEDIA`, `HIT`, `riskCategories: [FRAUD, TAX_EVASION]`;
 - system identity decision: `REVIEW`;
-- imported decision: `NO_MATCH`, `independentlyVerified=false`;
+- imported decision: `NO_MATCH`;
 - the documented human outcome (NO_MATCH) is a label for measurement; the system result stays REVIEW.
 
 **Regression assertions.**

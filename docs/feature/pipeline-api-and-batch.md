@@ -37,7 +37,7 @@ NOT_EVALUATED > HIT > REVIEW > NO_HIT > NOT_APPLICABLE
 
 ### Decision records
 
-The rules: [case and explanation: decision records](../domain/case-and-explanation.md#decision-records). An imported decision (`ImportedDecision`) is read from the input files with its verification status (`independentlyVerified`); there is no endpoint to submit decisions ([decisions: identity and identification](../decisions.md#identity-and-identification)).
+The rules: [case and explanation: decision records](../domain/case-and-explanation.md#decision-records). An imported decision (`ImportedDecision`) is read from the input files; there is no endpoint to submit decisions ([decisions: identity and identification](../decisions.md#identity-and-identification)).
 
 ## AnalyzeCase flow
 
@@ -311,7 +311,7 @@ A tax ID shorter than eight characters is none. An address keeps its raw and nor
 What an alert's explanation holds: [case and explanation](../domain/case-and-explanation.md#what-an-alerts-explanation-holds). What the record adds to the rule:
 
 - `wouldChangeIf`: an agreeing identification that would be a direct identification match, a full birth date more than two years off, or a different valid national identity number where the gate would close it, has no `stage3Row`, since stage 1 concludes ([contrastive explanation](identity-adjudication.md#contrastive-explanation)).
-- `evidenceScore` ([scoring rule](scoring-rule.md#explanation)): one row per evidence group and per source condition, the notes by code, the sums and the score's own note; the policy version is the lineage's `scorePolicyVersion`.
+- `evidenceScore` ([scoring rule](scoring-rule.md#explanation)): one row per evidence group and per source condition, the notes by code and the sums; the policy version is the lineage's `scorePolicyVersion`.
 - The Profile's related people past the first five are in `relationships` (`SUBJECT` from the bank data, `PROFILE`).
 - `reviewPriority`, on a REVIEW pair only: HIGH for a MATCH whose source condition is UNKNOWN, a raised Sanction condition or a PROBABLE_MATCH; NORMAL for stage 3 row 5, and for a PROBABLE_MATCH whose attached news [disagrees with the Profile](identity-adjudication.md#birth-date-and-gender-stated-in-a-source), unless a raised Sanction condition takes precedence; LOW otherwise.
 - `pairReasonCodes` on every pair, among them `SOURCE_CONDITION_UNKNOWN`, `ATTACHED_NEWS_DISAGREES_WITH_PROFILE`, the [leaning's](../domain/screening-and-sources.md#leaning-of-a-review) and `SUBJECT_KEY_DATA_MISSING` ([insufficient data](../domain/screening-and-sources.md#insufficient-data-of-a-review); the fields in the identity result's `missingKeyFields`).

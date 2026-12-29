@@ -119,7 +119,7 @@ public class DocumentPersonAlertTests
         Assert.Equal(((PartialDate?)null, (PartialDate?)new PartialDate(2026, 11, 20)), (news.PublishedOn, news.UpdatedOn));
         var e = Assert.Single(ExplanationBuilder.Build(input, analysis).Alerts);
         Assert.Null(Assert.Single(e.Sources).PublishedOn);
-        Assert.Contains("網頁未載發布日期，只載更新日期 2026-11-20（UPDATE_DATE），不作報導日期，所載年齡不比對", e.Summary.ExternalData, StringComparison.Ordinal);
+        Assert.Contains("網頁未載發布日期，只載更新日期 2026-11-20（UPDATE_DATE），不作報導日期，所載年齡不比對", e.Summary.ProfileData, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -164,7 +164,7 @@ public class DocumentPersonAlertTests
 
         var explanation = ExplanationBuilder.Build(analysed, CaseNews.Digests(input, analysed.Analysis));
 
-        Assert.EndsWith($"；此人由新聞模型讀出（MODEL_READ）{said}。", Assert.Single(explanation.Alerts).Summary.ExternalData, StringComparison.Ordinal);
+        Assert.EndsWith($"；此人由新聞模型讀出（MODEL_READ）{said}。", Assert.Single(explanation.Alerts).Summary.ProfileData, StringComparison.Ordinal);
         var page = Assert.Single(CaseReport.Of(ReportedCase.Record(), CaseRevisions.First(analysed.Analysis, explanation)).Candidates);
         Assert.Equal($"網頁 1 筆（news.example.test：詐欺案起訴）；此人由新聞模型讀出{said}；已比對 1 份網頁或裁判書所載的人物或公司。", page.Said("P34"));
     }
@@ -178,7 +178,7 @@ public class DocumentPersonAlertTests
         var source = Assert.Single(e.Sources);
         Assert.Equal(("S1", DocumentId.ToString(), "news.example.test：詐欺案起訴", Url, "2026-11-20", SourceUse.LegalStage), (source.Ref, source.Id, source.Name, source.Url, source.RetrievedOn, source.UsedFor));
         Assert.Equal(($"WEB:{DocumentId}-1", true), (e.ProfileKey.ToString(), e.AttachedNews));
-        Assert.StartsWith($"收到網頁的人物 WEB:{DocumentId}-1[S1]判定為 ", e.Summary.ExternalData, StringComparison.Ordinal);
+        Assert.StartsWith($"收到網頁的人物 WEB:{DocumentId}-1[S1]判定為 ", e.Summary.ProfileData, StringComparison.Ordinal);
         Assert.Equal("王大明", Assert.Single(Assert.Single(e.NewsDigests).People).Name);
     }
 }

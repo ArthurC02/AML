@@ -28,9 +28,9 @@ public class DocumentFirmComparisonTests
         var e = ExplanationBuilder.Build(input, analysis, asOf: AsOf).Alerts[0];
 
         Assert.StartsWith($"收到網頁的公司 {Key(1)}[S1]由網頁判斷的模型列為負面事件的當事人（網頁類別 CRIME，層級 KEY），判定為 ADVERSE_MEDIA（條件狀態 UNKNOWN，",
-            e.Summary.ExternalData, StringComparison.Ordinal);
-        Assert.EndsWith("；網頁沒有此公司的識別碼或其他欄位，只比對名稱；模型列出的當事人只是候選，不是此事件屬於此公司的證據。", e.Summary.ExternalData, StringComparison.Ordinal);
-        Assert.DoesNotContain("性別", e.Summary.ExternalData, StringComparison.Ordinal);
+            e.Summary.ProfileData, StringComparison.Ordinal);
+        Assert.EndsWith("；網頁沒有此公司的識別碼或其他欄位，只比對名稱；模型列出的當事人只是候選，不是此事件屬於此公司的證據。", e.Summary.ProfileData, StringComparison.Ordinal);
+        Assert.DoesNotContain("性別", e.Summary.ProfileData, StringComparison.Ordinal);
         var name = Assert.Single(e.Comparison, r => r.Field == "中文姓名");
         Assert.Equal((ComparisonStatus.Partial, EvidenceDetails.OrgNameStem), (name.Status, name.Difference));
         Assert.True(e.NewsDigests is [{ People.Count: 0, Events.Count: 0 }]);

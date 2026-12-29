@@ -76,7 +76,7 @@ public class SeveralNewsItemsTests
         Assert.Equal([("S1", "DJ:1#news", "2026-05-20"), ("S2", "DOC2", "2026-08-01")], h.Sources.Select(s => (s.Ref, s.Id, s.PublishedOn)));
         Assert.True(h.AttachedNews);
         Assert.Equal(["某報（2026-05-20）報導「標題」[S1]。", "某報（2026-08-01）報導「標題」[S2]。"], h.NewsDigests.Select(d => d.Summary[0]));
-        Assert.EndsWith("附加新聞有[S1][S2]。", h.Summary.ExternalData, StringComparison.Ordinal);
-        Assert.Contains("ADVERSE_MEDIA（FRAUD；各則附加新聞的法律階段不同（STAGE_NEWS_ITEMS_DIFFER））", h.Summary.ExternalData, StringComparison.Ordinal);
+        Assert.EndsWith("附加新聞有[S1][S2]。", h.Summary.ProfileData, StringComparison.Ordinal);
+        Assert.Contains("ADVERSE_MEDIA（FRAUD；各則附加新聞的法律階段不同（STAGE_NEWS_ITEMS_DIFFER））", h.Summary.ProfileData, StringComparison.Ordinal);
     }
 }

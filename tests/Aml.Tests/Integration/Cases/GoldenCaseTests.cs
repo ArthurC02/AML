@@ -59,7 +59,7 @@ public class GoldenCaseTests
         AssertPlausibleAndUnidentified(alert.Identity);
         Assert.Equal(ScreeningAssessment.Review, alert.PairResult);
 
-        Assert.Contains(input.ImportedDecisions, d => d.Value == "確認後不符合" && !d.IndependentlyVerified);
+        Assert.Contains(input.ImportedDecisions, d => d.Value == "確認後不符合");
     }
 
     private static void AssertPlausibleAndUnidentified(IdentityResult id)
@@ -122,7 +122,7 @@ public class GoldenCaseTests
         AssertEvidence(id, EvidenceGroup.IdentityDocument, ProfileMissing);
         Assert.Equal(ScreeningAssessment.Review, alert.PairResult);
 
-        Assert.Contains(input.ImportedDecisions, d => d.Value == "確認後符合" && !d.IndependentlyVerified);
+        Assert.Contains(input.ImportedDecisions, d => d.Value == "確認後符合");
     }
 
     private static void AssertCustomerOfGc11(ScreenedSubject s)

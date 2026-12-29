@@ -62,7 +62,7 @@ internal sealed class ExplainedPair
             .Concat(_profile.Findings.Select(f => f.ToString())).Concat(_identity.Findings ?? []).Distinct()];
 
     public ExplanationSummary Summary() =>
-        new(InternalData(), _profile.ProfileKey.IsDocumentFirm ? FirmOnPage() : ExternalData(), string.Concat(Remarks().Select(Sentence)) + AgreementsAndDifferences(),
+        new(ScreenedSubjectData(), _profile.ProfileKey.IsDocumentFirm ? FirmOnPage() : ProfileData(), string.Concat(Remarks().Select(Sentence)) + AgreementsAndDifferences(),
             WeightConclusion() + KeyEvidence(), DecidedIdentity() + Conclusion() + Disposition());
 
     private IEnumerable<ExplanationSource> ProfileSources() =>
@@ -78,10 +78,10 @@ internal sealed class ExplainedPair
     private IEnumerable<ExplanationSource> NotesSource() =>
         _profile.Notes is null ? [] : [new(CaseNews.SourceRef(_profile, News.Count), NewsItem.NotesSourceId(_profile.ProfileKey), SummarySentences.ProfileNotes, null, null, null, SourceUse.ProfileRecord, true)];
 
-    private string InternalData()
+    private string ScreenedSubjectData()
     {
         var subject = _kept.Subject;
-        return SummarySentences.InternalData(SubjectLabel, PersonalData(OrMissing(subject.DateOfBirth?.ToString()), OrMissing(Join(subject.Nationalities)), OrMissing(GenderName(subject.Gender))),
+        return SummarySentences.ScreenedSubjectData(SubjectLabel, PersonalData(OrMissing(subject.DateOfBirth?.ToString()), OrMissing(Join(subject.Nationalities)), OrMissing(GenderName(subject.Gender))),
             subject.Identification is null ? NotProvided : Provided);
     }
 
@@ -93,7 +93,7 @@ internal sealed class ExplainedPair
         return DocumentFirm(_profile.ProfileKey, Cite(Sources)) + AssessedParty(_profile.ProfileKey, category, tier) + JudgedConditions() + DocumentFirmLimits(_profile.ProfileKey);
     }
 
-    private string ExternalData()
+    private string ProfileData()
     {
         var (key, news) = (_profile.ProfileKey, _kept.News);
         if (key.IsOfDocument)

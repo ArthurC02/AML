@@ -82,7 +82,7 @@ What a Case is, how its analyses are kept, who may change it, and what its answe
 
 ## Decision records
 
-- An imported decision (an external or legacy decision read from the input files, earlier manual results in the input included) is kept with whether it was independently verified, and is never used as evidence.
+- An imported decision (an external or legacy decision read from the input files, earlier manual results in the input included) is kept as not independently verified, and is never used as evidence.
 - Imported decisions never masquerade as system output: they never become system decisions.
 - A system decision is produced by a named policy version.
 - System decisions never rewrite source attributes.
@@ -104,7 +104,7 @@ Per pair:
 - the evidence, conflicts, unknown fields and reason codes;
 - [what would change the decision](#what-would-change-the-decision);
 - the source conditions, the Article 22 recommendation and the pending verifications;
-- a [summary](#the-summary) in five parts: internal data, external data, agreements and differences, key evidence or gaps, conclusion;
+- a [summary](#the-summary) in five parts: the screened subject's data, the Profile's data, agreements and differences, key evidence or gaps, conclusion;
 - the [evidence score](#the-evidence-score).
 
 ### The comparison table
@@ -133,8 +133,8 @@ The nine fields of the bank's screening specification, in its order and wording:
 - The summary only restates recorded facts; it adds none.
 - Its conclusion and key-evidence parts say each decision in words first and keep the code after it in brackets.
 - Reason codes, Article 22 codes and pending verifications take their name from the code catalog.
-- Nothing is left out: the external-data part names every reason code of every source condition, HIT or not.
-- The sources are listed, each with its reference (`S1`, `S2`, …), id, name, URL, retrieval date, where it was used and whether it is attached to the Profile; the external-data part cites them as `[S1]`.
+- Nothing is left out: the Profile-data part names every reason code of every source condition, HIT or not.
+- The sources are listed, each with its reference (`S1`, `S2`, …), id, name, URL, retrieval date, where it was used and whether it is attached to the Profile; the Profile-data part cites them as `[S1]`.
 - Nothing is dropped to shorten the response.
 
 ### What would change the decision
@@ -158,7 +158,7 @@ The nine fields of the bank's screening specification, in its order and wording:
 - Each alert's explanation carries the score beside the rules' decision and reason codes.
 - It is built from the same identity result and source conditions the decision used, never from a second reading.
 - It changes no decision, reason code or summary sentence: the alert's conclusion sentence, decision and reason codes are the rules'.
-- Its own text says that the points describe the evidence and the rules decide.
+- The contract's description of the score says that its points are proposed, not approved, and that the rules decide.
 - An approval of the points would let no point decide anything.
 - **Complete.** An item of evidence the deciding rule did not need still appears with its points.
 - **Complete.** Every evidence group the pair has is a row; a group missing on a side is a row at 0 points with its status, never left out.

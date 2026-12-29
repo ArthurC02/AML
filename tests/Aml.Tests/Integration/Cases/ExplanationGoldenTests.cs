@@ -56,7 +56,7 @@ public class ExplanationGoldenTests
     {
         var alert = Alert("GC-12");
 
-        Assert.Equal("關聯人（帳戶持有人的法定代理人） 陳志明", alert.ScreenedSubject);
+        Assert.Equal("關聯人（帳戶持有人的法定代理人） 陳志明", alert.SubjectLabel);
         Assert.Empty(alert.Support);
         Assert.Equal(SubjectMissing, Row(alert, "性別").Status);
         Assert.Equal(ProfileMissing, Row(alert, "年齡（出生日期）").Status);
@@ -66,7 +66,7 @@ public class ExplanationGoldenTests
         Assert.Contains(Findings.PostalCodeOnly, alert.DataQualityFindings);
         Assert.Contains(Findings.DuplicatedAddressLine, alert.DataQualityFindings);
         Assert.Contains("沒有任何佐證", alert.Summary.KeyEvidenceOrGaps, StringComparison.Ordinal);
-        Assert.Contains("判定為 ADVERSE_MEDIA（FINANCIAL_CRIME、TAX_CRIME；法律階段 INDICTED（依據：階段關鍵詞（STAGE_KEYWORD））", alert.Summary.ExternalData, StringComparison.Ordinal);
+        Assert.Contains("判定為 ADVERSE_MEDIA（FINANCIAL_CRIME、TAX_CRIME；法律階段 INDICTED（依據：階段關鍵詞（STAGE_KEYWORD））", alert.Summary.ProfileData, StringComparison.Ordinal);
         Assert.Contains("身分判斷：無法確定是否同一人（REVIEW，第三階段第 6 列）", alert.Summary.Conclusion, StringComparison.Ordinal);
 
         AssertSourcesOfGc12(alert);
@@ -108,7 +108,7 @@ public class ExplanationGoldenTests
         Assert.All([alert, Alert("GC-01", 1)], x =>
         {
             Assert.Equal((false, 0), (x.AttachedNews, x.NewsDigests.Count));
-            Assert.Contains("判定為 ADVERSE_MEDIA", x.Summary.ExternalData, StringComparison.Ordinal);
+            Assert.Contains("判定為 ADVERSE_MEDIA", x.Summary.ProfileData, StringComparison.Ordinal);
         });
     }
 
@@ -124,7 +124,7 @@ public class ExplanationGoldenTests
         Assert.Equal("Thôn Example, Xã An Hòa, Tỉnh Example（VN）", address.ProfileValue);
         Assert.Equal("SOFT_DIFFERENCE", address.Difference);
         Assert.Equal((false, 0), (alert.AttachedNews, alert.NewsDigests.Count));
-        Assert.Contains("判定為 OFFICIAL_WANTED_LIST（法律階段 WANTED（依據：官方通緝名單（STAGE_OFFICIAL_WANTED_LIST）））", alert.Summary.ExternalData, StringComparison.Ordinal);
+        Assert.Contains("判定為 OFFICIAL_WANTED_LIST（法律階段 WANTED（依據：官方通緝名單（STAGE_OFFICIAL_WANTED_LIST）））", alert.Summary.ProfileData, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -152,8 +152,8 @@ public class ExplanationGoldenTests
 
         Assert.Contains(alert.ProfileName!, Row(alert, "中文姓名").ProfileValue + Row(alert, "英文姓名").ProfileValue, StringComparison.Ordinal);
         Assert.Equal(["S1", "S2", "S3"], alert.Sources.Select(s => s.Ref));
-        Assert.Contains("）[S1][S3]判定為", alert.Summary.ExternalData, StringComparison.Ordinal);
-        Assert.EndsWith("附加新聞有[S2]。", alert.Summary.ExternalData, StringComparison.Ordinal);
+        Assert.Contains("）[S1][S3]判定為", alert.Summary.ProfileData, StringComparison.Ordinal);
+        Assert.EndsWith("附加新聞有[S2]。", alert.Summary.ProfileData, StringComparison.Ordinal);
         Assert.Contains(alert.Relationships, r => r is { Side: "PROFILE", Relation: "Employer" });
     }
 

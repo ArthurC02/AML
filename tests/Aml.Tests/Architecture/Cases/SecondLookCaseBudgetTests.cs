@@ -149,7 +149,7 @@ public sealed class SecondLookCaseBudgetTests : ServiceTestBase
 
     private static void TheSummaryTellsTheOutcome(AnalysisRecord revision, string outcome)
     {
-        var summary = Assert.Single(revision.Explanation!.Alerts).Summary.ExternalData;
+        var summary = Assert.Single(revision.Explanation!.Alerts).Summary.ProfileData;
         Assert.Contains(outcome switch
         {
             "CONFIRMED" => "second-look CONVICTED",

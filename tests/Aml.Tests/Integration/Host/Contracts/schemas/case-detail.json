@@ -1426,11 +1426,6 @@
                     "type": "string",
                     "x-sensitivity": "PERSONAL"
                   },
-                  "independentlyVerified": {
-                    "description": "是否經獨立驗證；舊決定永遠不是系統判斷",
-                    "type": "boolean",
-                    "default": false
-                  },
                   "profileId": {
                     "description": "疑似名單表中此列的名單編號；整案的舊決定為 null",
                     "type": [
@@ -2055,7 +2050,7 @@
                     ],
                     "pattern": "^-?(?:0|[1-9]\\d*)$"
                   },
-                  "screenedSubject": {
+                  "subjectLabel": {
                     "description": "受檢對象：客戶或關聯人（關係）與姓名",
                     "type": "string",
                     "x-sensitivity": "PERSONAL"
@@ -2494,13 +2489,13 @@
                     "description": "五段式摘要",
                     "type": "object",
                     "properties": {
-                      "internalData": {
-                        "description": "內部資料：受檢對象的姓名、出生日期、國籍、性別與證件是否提供",
+                      "screenedSubjectData": {
+                        "description": "受檢對象資料（銀行內部）：姓名、出生日期、國籍、性別與證件是否提供",
                         "type": "string",
                         "x-sensitivity": "PERSONAL"
                       },
-                      "externalData": {
-                        "description": "外部資料：名單類別、條件、出生日期、國籍、性別與新聞，[S#] 引用來源",
+                      "profileData": {
+                        "description": "名單資料：名單類別、條件、出生日期、國籍、性別與新聞，[S#] 引用來源",
                         "type": "string",
                         "x-sensitivity": "PERSONAL"
                       },
@@ -2518,8 +2513,8 @@
                       }
                     },
                     "required": [
-                      "internalData",
-                      "externalData",
+                      "screenedSubjectData",
+                      "profileData",
                       "agreementsAndDifferences",
                       "keyEvidenceOrGaps",
                       "conclusion"
@@ -3115,10 +3110,6 @@
                     "description": "證據分數：此組合全部證據的完整說明，每個證據群組與名單條件一列與其分數（評分規則提案版，未核准）；分數不判定，身分與名單條件由規則判定",
                     "type": "object",
                     "properties": {
-                      "note": {
-                        "description": "說明：分數只說明證據，判定由規則作成",
-                        "type": "string"
-                      },
                       "identity": {
                         "description": "身分的證據分數",
                         "type": "object",
@@ -3308,7 +3299,6 @@
                       }
                     },
                     "required": [
-                      "note",
                       "identity",
                       "conditions"
                     ]
@@ -3329,7 +3319,7 @@
                 },
                 "required": [
                   "alertNumber",
-                  "screenedSubject",
+                  "subjectLabel",
                   "profileKey",
                   "matchedNames",
                   "isRca",

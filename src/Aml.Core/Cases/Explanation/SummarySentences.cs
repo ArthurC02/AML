@@ -35,7 +35,7 @@ internal static class SummarySentences
 
     public static string PersonalData(string datesOfBirth, string nationalities, string gender) => $"出生日期 {datesOfBirth}；國籍 {nationalities}；性別 {gender}；";
 
-    public static string InternalData(string subject, string personalData, string document) => $"受檢對象為{subject}；{personalData}證件 {document}。";
+    public static string ScreenedSubjectData(string subject, string personalData, string document) => $"受檢對象為{subject}；{personalData}證件 {document}。";
 
     public static string Judged(string conditions) => $"判定為 {conditions}；";
 

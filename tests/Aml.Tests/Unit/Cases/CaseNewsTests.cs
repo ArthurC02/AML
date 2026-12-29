@@ -82,7 +82,7 @@ public sealed class CaseNewsTests
         var source = ReviewedNews.Answers(report, "C｜");
         Assert.Equal(($"原文已附於案件，{words}，本報告沒有引用其內文。", $"原文{words}，未能確認是否提到名單人物，請看原文。"), (source["P19"], source["P20"]));
         Assert.Contains(said, ReviewedNews.Answers(report, "E｜")["P34"], StringComparison.Ordinal);
-        Assert.Contains("附加新聞未判讀（STAGE_NEWS_NOT_READ）", explanation.Alerts[0].Summary.ExternalData, StringComparison.Ordinal);
+        Assert.Contains("附加新聞未判讀（STAGE_NEWS_NOT_READ）", explanation.Alerts[0].Summary.ProfileData, StringComparison.Ordinal);
         Assert.EndsWith(words + "，不代表報導中沒有偵查、起訴、判決等事件。", explanation.Alerts[0].NewsDigests[0].Summary[^1], StringComparison.Ordinal);
     }
 

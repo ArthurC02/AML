@@ -35,15 +35,12 @@ public sealed record ConditionScore(
     [property: Description("各項分數的總和")] decimal Total);
 
 public sealed record EvidenceScore(
-    [property: Description("說明：分數只說明證據，判定由規則作成")] string Note,
     [property: Description("身分的證據分數")] IdentityScore Identity,
     [property: Description("每一個名單條件的分數")] IReadOnlyList<ConditionScore> Conditions);
 
 public static class ScoringPolicy
 {
     public const string Version = "score-proposal-0.4";
-    public const string Note = "分數完整說明這組比對的證據：每個證據群組一列，支持、不一致與無資料（0 分）都列出，並以代碼列出分數未顯示的規則註記（作成結論的規則、否決、上限與暫停）；"
-        + "身分與名單條件由規則判定，結論與理由碼見上方，分數不判定任何結果。評分權重為提案，未經核准。";
     public const decimal Document = 40;
     public const decimal DobDay = 25;
     public const decimal DobMonth = 15;

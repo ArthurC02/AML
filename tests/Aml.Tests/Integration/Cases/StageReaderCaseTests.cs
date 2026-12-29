@@ -42,7 +42,7 @@ public class StageReaderCaseTests : ServiceTestBase
             JsonSerializer.Serialize(after));
         Assert.Equal(JsonSerializer.Serialize(Assert.Single(rulesOnly.Result.Alerts) with { Conditions = [] }), JsonSerializer.Serialize(Assert.Single(voted.Result.Alerts) with { Conditions = [] }));
         Assert.Equal(rulesOnly.CaseResult, voted.CaseResult);
-        Assert.Contains("各讀取者：rules INDICTED、classifier CONVICTED、llm CONVICTED", Assert.Single(voted.Explanation!.Alerts).Summary.ExternalData, StringComparison.Ordinal);
+        Assert.Contains("各讀取者：rules INDICTED、classifier CONVICTED、llm CONVICTED", Assert.Single(voted.Explanation!.Alerts).Summary.ProfileData, StringComparison.Ordinal);
         var json = JsonSerializer.Serialize(voted.Result, AmlJson.Options);
         Assert.Empty(SchemaCheck.Errors(CaseSchemas.Schema(typeof(CaseAnalysis)), JsonNode.Parse(json), "$"));
     }

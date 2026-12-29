@@ -123,7 +123,6 @@ One factor per kind of source, applied to stated identity values and to conditio
 
 Each alert of the explanation carries `evidenceScore`, built by `ScoringRule` in `ExplanationBuilder` ([explanation contents](pipeline-api-and-batch.md#explanation-contents)):
 
-- `note`: the score's own text, in the reviewer's language: the points describe the evidence, the rules decide, and the points are proposed, not approved;
 - `identity`: `items`, one per evidence group: `of` (the group), `code` (null where the proposal gives no points), `points`, `source`, `reliability`, `status`, `level`, `direction` and `sources` (the documents the evidence rests on, as `Evidence.Sources` gives them); `applied`, the notes above by code (the concluding rule first); `total`;
 - `conditions`: one per source condition: `type`, `items`, `applied`, `total`.
 

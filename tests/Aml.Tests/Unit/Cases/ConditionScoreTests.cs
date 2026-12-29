@@ -69,8 +69,6 @@ public class ConditionScoreTests
         Assert.Equal(4.8m, ScoringRule.Identity(Pair(["DobYear"]), entityRecord: false, ScoringRule.RecordSource(ProfileKey.Of($"WEB:{new string('a', 64)}-1"))).Total);
     }
 
-    private const string RulesDecide = "身分與名單條件由規則判定，結論與理由碼見上方，分數不判定任何結果。";
-
     [Theory]
     [InlineData(IdentityDecision.Review)]
     [InlineData(IdentityDecision.Match)]
@@ -79,7 +77,7 @@ public class ConditionScoreTests
     {
         IdentityResult Conclude(IReadOnlyDictionary<EvidenceGroup, Evidence> e) =>
             decision == IdentityDecision.Review ? IdentityResult.HeldForSourceQuality(e, ReasonCodes.GenderConflict) : IdentityResults.Of(decision, evidence: e);
-        var account = new EvidenceScore(ScoringPolicy.Note, ScoringRule.Identity(Pair(["DocAgree", "DobMonth", "OtherId", "NameNative"], Conclude), entityRecord: false),
+        var account = new EvidenceScore(ScoringRule.Identity(Pair(["DocAgree", "DobMonth", "OtherId", "NameNative"], Conclude), entityRecord: false),
             [ScoringRule.Condition(new SourceCondition(ListType.Sanction, ConditionStatus.Hit, ConditionBasis.Flag, [], LegalStage.Unknown, null, []))]);
         var decisionCodes = Enum.GetValues<IdentityDecision>().Select(EnumCodes.Code).Concat(Enum.GetValues<ScreeningAssessment>().Select(EnumCodes.Code))
             .Concat(Enum.GetValues<ConditionStatus>().Select(EnumCodes.Code)).ToHashSet();
@@ -92,8 +90,7 @@ public class ConditionScoreTests
         Assert.NotEmpty(displayNames);
         Assert.All(codes, c => Assert.NotNull(CodeCatalog.Table.Find(c)));
         Assert.DoesNotContain(CodeCatalog.Table.All.Values.Select(e => e.Code), k => k.StartsWith("SCORE_BAND", StringComparison.Ordinal) || k.EndsWith("_BAND", StringComparison.Ordinal));
-        Assert.Contains(RulesDecide, account.Note, StringComparison.Ordinal);
-        var strings = Strings(JsonSerializer.SerializeToElement(account, AmlJson.Options)).Select(s => s.Replace(RulesDecide, "", StringComparison.Ordinal)).ToList();
+        var strings = Strings(JsonSerializer.SerializeToElement(account, AmlJson.Options)).ToList();
         Assert.DoesNotContain(strings, decisionCodes.Contains);
         Assert.All(strings, s => Assert.DoesNotContain(displayNames.Concat(bandWords), w => s.Contains(w, StringComparison.OrdinalIgnoreCase)));
     }

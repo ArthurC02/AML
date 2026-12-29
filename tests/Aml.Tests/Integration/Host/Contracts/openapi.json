@@ -1935,7 +1935,7 @@
       "AlertExplanation": {
         "required": [
           "alertNumber",
-          "screenedSubject",
+          "subjectLabel",
           "profileKey",
           "matchedNames",
           "isRca",
@@ -1972,7 +1972,7 @@
             "description": "警示編號，從 1 開始",
             "format": "int32"
           },
-          "screenedSubject": {
+          "subjectLabel": {
             "type": "string",
             "description": "受檢對象：客戶或關聯人（關係）與姓名"
           },
@@ -3789,16 +3789,11 @@
       },
       "EvidenceScore": {
         "required": [
-          "note",
           "identity",
           "conditions"
         ],
         "type": "object",
         "properties": {
-          "note": {
-            "type": "string",
-            "description": "說明：分數只說明證據，判定由規則作成"
-          },
           "identity": {
             "description": "身分的證據分數",
             "$ref": "#/components/schemas/IdentityScore"
@@ -3874,21 +3869,21 @@
       },
       "ExplanationSummary": {
         "required": [
-          "internalData",
-          "externalData",
+          "screenedSubjectData",
+          "profileData",
           "agreementsAndDifferences",
           "keyEvidenceOrGaps",
           "conclusion"
         ],
         "type": "object",
         "properties": {
-          "internalData": {
+          "screenedSubjectData": {
             "type": "string",
-            "description": "內部資料：受檢對象的姓名、出生日期、國籍、性別與證件是否提供"
+            "description": "受檢對象資料（銀行內部）：姓名、出生日期、國籍、性別與證件是否提供"
           },
-          "externalData": {
+          "profileData": {
             "type": "string",
-            "description": "外部資料：名單類別、條件、出生日期、國籍、性別與新聞，[S#] 引用來源"
+            "description": "名單資料：名單類別、條件、出生日期、國籍、性別與新聞，[S#] 引用來源"
           },
           "agreementsAndDifferences": {
             "type": "string",
@@ -4089,11 +4084,6 @@
           "value": {
             "type": "string",
             "description": "原文內容"
-          },
-          "independentlyVerified": {
-            "type": "boolean",
-            "description": "是否經獨立驗證；舊決定永遠不是系統判斷",
-            "default": false
           },
           "profileId": {
             "type": [

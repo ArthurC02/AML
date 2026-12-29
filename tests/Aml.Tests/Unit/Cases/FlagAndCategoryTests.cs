@@ -9,7 +9,7 @@ using static Aml.Tests.Unit.Cases.ScreenedPair;
 
 namespace Aml.Tests.Unit.Cases;
 
-[Unit(typeof(SourceConditions), typeof(AssessmentPolicy))]
+[Unit(typeof(SourceConditions), typeof(AssessmentPolicy), Rule = "screening-and-sources.md#flags-and-category")]
 public class FlagAndCategoryTests
 {
     private static readonly SourceCategory Fraud = new("Special Interest Person (SIP)", "Fraud");
@@ -115,6 +115,7 @@ public class FlagAndCategoryTests
     [InlineData("Is RCA? = NO only", ListType.Unknown, Unknown, ConditionBasis.Unmapped, SourceConditions.UnmappedCategory, ScreeningAssessment.Review, ScreeningAssessment.NoHit)]
     [InlineData("Is RCA? = NO beside an official entry without a category", ListType.Unknown, Unknown, ConditionBasis.Unmapped, SourceConditions.UnmappedCategory, ScreeningAssessment.Review, ScreeningAssessment.NoHit)]
     [InlineData("Is RCA? = NO beside a readable category", ListType.Pep, Hit, ConditionBasis.CategoryMapping, "", ScreeningAssessment.Review, ScreeningAssessment.NoHit)]
+    [InlineData("Is RCA? unreadable beside an RCA category", ListType.Rca, Hit, ConditionBasis.CategoryMapping, "", ScreeningAssessment.Review, ScreeningAssessment.NoHit)]
     [InlineData("PEP = NO only", ListType.Pep, NotHit, ConditionBasis.Flag, "", ScreeningAssessment.NotApplicable, ScreeningAssessment.NotApplicable)]
     public void A_profile_without_any_decided_condition_is_unknown(string cell, ListType type, ConditionStatus status, ConditionBasis basis, string code,
         ScreeningAssessment inReview, ScreeningAssessment noMatch)
@@ -125,6 +126,7 @@ public class FlagAndCategoryTests
             "Is RCA? = NO only" => (Profile(), Flags(rca: FlagValue.No)),
             "Is RCA? = NO beside an official entry without a category" => (Profile() with { OfficialList = new("OFAC", "SDN Sanctions List", "Active", null) }, Flags(rca: FlagValue.No)),
             "Is RCA? = NO beside a readable category" => (Profile(Pep), Flags(rca: FlagValue.No)),
+            "Is RCA? unreadable beside an RCA category" => (Profile(Spouse), Flags(rca: FlagValue.Unparseable)),
             "PEP = NO only" => (Profile(), Flags(pep: FlagValue.No)),
             _ => throw new ArgumentOutOfRangeException(nameof(cell), cell, null),
         };

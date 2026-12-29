@@ -42,11 +42,13 @@ public class CaseReaderTableTests
         Assert.Empty(CaseAnalyzer.Analyze(input, TestDates.AsOf).NotEvaluatedProfiles);
     }
 
-    [Fact]
-    public void Missing_candidate_section_is_an_input_error()
+    [Theory]
+    [InlineData("疑似符合的名單資料\n", "MISSING_SECTION", "案件資訊 has no 疑似符合的名單資料 section")]
+    [InlineData("\tIs RCA?", "MISSING_COLUMN", "疑似符合的名單資料 has no Is RCA? column")]
+    public void A_missing_candidate_section_or_column_is_an_input_error(string missing, string problem, string message)
     {
-        var e = Assert.Throws<CaseInputException>(() => Read("疑似符合的名單資料\n", ""));
-        Assert.Equal(("疑似符合的名單資料", CaseInputException.MissingSection), (e.Table, e.Problem));
+        var e = Assert.Throws<CaseInputException>(() => Read(missing, ""));
+        Assert.Equal(("疑似符合的名單資料", problem, message), (e.Table, e.Problem, e.Message));
     }
 
     [Theory]

@@ -7,7 +7,7 @@ using static Aml.Tests.Unit.Cases.LeaningPair;
 
 namespace Aml.Tests.Unit.Cases;
 
-[Unit(typeof(AssessmentPolicy))]
+[Unit(typeof(AssessmentPolicy), Rule = "screening-and-sources.md#leaning-of-a-review")]
 public class ReviewLeaningTests
 {
     public enum Note { None, AgainstWithoutSupport }

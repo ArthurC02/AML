@@ -21,6 +21,7 @@ public class NewsDigestPartyTests
     [InlineData("被　告　張文華　選任辯護人　李小華律師", "張文華:Suspect,李小華:Official")]
     [InlineData("被　告　張文華（選任辯護人　李小華）", "張文華:Suspect,李小華:Official")]
     [InlineData("書記官　張文華\n被告張文華犯詐欺罪。", "張文華:Suspect")]
+    [InlineData("書記官　張文華\n證人張文華到庭。", "張文華:Witness")]
     [InlineData("選任辯護人　李小華律師　張文華", "李小華:Official")]
     [InlineData("選任辯護人\n張文華", "")]
     [InlineData("本院書記官　張貼公告於法院", "")]

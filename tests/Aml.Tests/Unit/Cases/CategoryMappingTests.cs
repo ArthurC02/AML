@@ -4,13 +4,14 @@ using static Aml.Tests.Unit.Cases.ScreenedPair;
 
 namespace Aml.Tests.Unit.Cases;
 
-[Unit(typeof(SourceConditions))]
+[Unit(typeof(SourceConditions), Rule = "screening-and-sources.md#category-mapping")]
 public class CategoryMappingTests
 {
     [Theory]
     [InlineData("State Owned Enterprise", null, ListType.Sie)]
     [InlineData("Exclusion List", null, ListType.OtherOfficialList)]
     [InlineData("Special Interest Person (SIP)", "Official List", ListType.OtherOfficialList)]
+    [InlineData("Special Interest Person (SIP)", "Regulatory Enforcement List", ListType.Unknown)]
     [InlineData("Unclassified", null, ListType.Unknown)]
     public void Categories_map_to_list_types(string category, string? sub, ListType type) =>
         Assert.Equal(type, Assert.Single(Determine(Profile(new SourceCategory(category, sub)))).Type);

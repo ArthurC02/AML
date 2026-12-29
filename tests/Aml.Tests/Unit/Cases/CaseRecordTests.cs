@@ -1,9 +1,11 @@
 using Aml.Core.Cases;
 using Aml.Core.Cases.Assessment;
 using Aml.Core.Cases.Conditions;
+using Aml.Core.Cases.JudgmentLookups;
 using Aml.Core.Cases.State;
 using Aml.Core.IdentityAdjudication;
 using Aml.Core.PartiesAndLists.Profiles;
+using Aml.Core.PublicTextReading.Lookups;
 using Aml.Core.PublicTextReading.Stages;
 using Aml.Core.PublicTextReading.Stages.Vote;
 using Aml.Core.Search;
@@ -107,6 +109,13 @@ public sealed class CaseRecordTests
     }
 
     [Theory]
+    [InlineData(new[] { ScreeningAssessment.Review, ScreeningAssessment.Hit, ScreeningAssessment.NoHit }, ScreeningAssessment.Hit)]
+    [InlineData(new[] { ScreeningAssessment.NoHit, ScreeningAssessment.Review, ScreeningAssessment.NotApplicable }, ScreeningAssessment.Review)]
+    [InlineData(new[] { ScreeningAssessment.NotApplicable, ScreeningAssessment.NoHit, ScreeningAssessment.NotApplicable }, ScreeningAssessment.NoHit)]
+    public void The_case_result_is_the_highest_pair_result(ScreeningAssessment[] pairs, ScreeningAssessment expected) =>
+        Assert.Equal(expected, new CaseAnalysis([.. pairs.Select(pair => Pair(pair))], [], []).CaseResult());
+
+    [Theory]
     [InlineData(new[] { 8 }, ScreeningAssessment.NotEvaluated, CaseStatus.Open)]
     [InlineData(new int[0], ScreeningAssessment.NoHit, CaseStatus.Closed)]
     public void An_unread_candidate_row_leaves_the_analysis_incomplete(int[] unread, ScreeningAssessment result, CaseStatus status)
@@ -121,10 +130,11 @@ public sealed class CaseRecordTests
     [InlineData(new[] { "PINNED", "DOCUMENT_NOT_READ" }, 1)]
     [InlineData(new[] { "DOCUMENT_NOT_SETTLED" }, 1)]
     [InlineData(new[] { null, "DOCUMENT_NOT_READ", "PINNED" }, 2)]
-    public void A_page_that_was_not_read_is_counted_and_does_not_keep_the_case_from_closing(string?[] uses, int notRead)
+    public void A_page_not_read_is_counted_and_neither_it_nor_an_incomplete_lookup_or_search_keeps_the_case_from_closing(string?[] uses, int notRead)
     {
         var documents = uses.Select((use, i) => new RequestedDocument(DocumentId.Of($"https://news.example.test/{i}"), null, use is null ? null : EnumCodes.ParseCode<DocumentOutcome>(use))).ToList();
-        var analysis = new CaseAnalysis([Validated()], [], [], RequestedDocuments: documents);
+        var analysis = new CaseAnalysis([Validated()], [], [], RequestedDocuments: documents,
+            JudgmentLookup: JudgmentLookup.Of(new("l"), null, [LookupIncompleteness.JudgmentsNotCollected]), LatestSearch: new(new("s"), 1));
 
         Assert.Equal(notRead, analysis.DocumentsNotRead());
         Assert.Equal((ScreeningAssessment.NoHit, CaseStatus.Closed), (analysis.CaseResult(), After(analysis).Status));

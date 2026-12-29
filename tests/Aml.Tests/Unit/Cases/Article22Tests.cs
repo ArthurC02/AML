@@ -34,7 +34,9 @@ public class Article22Tests
         var missing = Recommend([], ["VN"], IdentityDecision.Review, Condition(ListType.Pep));
         Assert.Null(missing.Recommendation);
         Assert.Equal(DispositionPolicy.ConfirmNationality, missing.PendingVerifications[0]);
-        Assert.Null(Recommend(["VN"], ["MYANMAR (BURMA)"], IdentityDecision.Review, Condition(ListType.Pep)).Recommendation);
+        var ambiguous = Recommend(["VN"], ["MYANMAR (BURMA)"], IdentityDecision.Review, Condition(ListType.Pep));
+        Assert.Null(ambiguous.Recommendation);
+        Assert.Equal(DispositionPolicy.ConfirmNationality, ambiguous.PendingVerifications[0]);
     }
 
     [Fact]
@@ -93,6 +95,10 @@ public class Article22Tests
     }
 
     [Fact]
-    public void Identity_no_match_is_not_on_list() =>
-        Assert.Equal(Recommendation.NotOnList, Recommend(["TW"], ["TW"], IdentityDecision.NoMatch, Condition(ListType.AdverseMedia)).Recommendation);
+    public void Identity_no_match_is_not_on_list()
+    {
+        var d = Recommend(["TW"], ["TW"], IdentityDecision.NoMatch, Condition(ListType.AdverseMedia));
+        Assert.Equal(Recommendation.NotOnList, d.Recommendation);
+        Assert.Equal(["ART22_IDENTITY_NO_MATCH"], d.ReasonCodes);
+    }
 }

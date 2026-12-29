@@ -50,6 +50,7 @@ public class DirectDocumentBirthMatchTests
         ("no Profile document", S, Holding(), Review, Row5, PartialSupportOnly),
         ("documents differ", S, Holding(Passport with { Number = "P00654321" }), Review, Stage3Rows.Conflict, DocumentIdentityConflict),
         ("a household card number", S with { Identification = HouseholdCard }, Holding(HouseholdCard), ProbableMatch, Stage3Rows.StrongSupport, StrongSupportCombination),
+        ("household card numbers differ", S with { Identification = HouseholdCard }, Holding(HouseholdCard with { Number = "F0938272" }), Review, Stage3Rows.Conflict, DocumentIdentityConflict),
         ("passport number P0000000", S with { Identification = Zeros }, Holding(Zeros), Review, Row5, PartialSupportOnly),
     ];
 

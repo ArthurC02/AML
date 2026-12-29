@@ -2,6 +2,7 @@ using Aml.Core.Cases;
 using Aml.Core.Cases.Explanation;
 using Aml.Core.IdentityAdjudication;
 using Aml.Core.IdentityAdjudication.MatchWeights;
+using Aml.Core.PartiesAndLists;
 using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.PartiesAndLists.Retrieval;
 using Aml.Core.PublicTextReading.Documents;
@@ -13,7 +14,7 @@ using Aml.Core.SharedKernel.Dates;
 
 namespace Aml.Tests.Unit.Cases;
 
-[Unit(typeof(CaseInput))]
+[Unit(typeof(CaseInput), Rule = "screening-and-sources.md#attached-urls")]
 public class ProfileNewsPagesTests
 {
     private const string Name = "張文華", Host = "https://news.example.test", Indicted = "被告張文華涉嫌詐欺，遭臺北地檢署提起公訴。";
@@ -65,6 +66,16 @@ public class ProfileNewsPagesTests
 
         Assert.Equal([$"{Host}/shared", $"{Host}/b"], input.NewsUrlsToRead(TestDates.AsOf, IdentityRules.Default));
         Assert.Equal([$"{Host}/a", $"{Host}/shared", $"{Host}/b"], input.ProfileNewsUrls());
+    }
+
+    [Fact]
+    public void The_news_of_a_profile_that_is_the_customer_is_still_asked_for()
+    {
+        var passport = new PartyIdentification("PASSPORT", "P12345678", "TW");
+        var input = Input(Profile("1", $"{Host}/a") with { Identifications = [passport] }) with { Subject = NamedOnDocument.Subject(Name) with { Identification = passport } };
+
+        Assert.Equal(IdentityDecision.Match, Assert.Single(CaseAnalyzer.Analyze(input, TestDates.AsOf).Alerts).Identity.Decision);
+        Assert.Equal([$"{Host}/a"], input.NewsUrlsToRead(TestDates.AsOf, IdentityRules.Default));
     }
 
     [Fact]

@@ -6,7 +6,7 @@ using static Aml.Tests.Unit.Cases.ScreenedPair;
 
 namespace Aml.Tests.Unit.Cases;
 
-[Unit(typeof(PepScope), typeof(DispositionPolicy))]
+[Unit(typeof(PepScope), typeof(DispositionPolicy), Rule = "screening-and-sources.md#former-pep")]
 public class FormerPepTests
 {
     private static SourceProfile Minister(params PartialDate?[] ends) => Profile("Politically Exposed Person") with

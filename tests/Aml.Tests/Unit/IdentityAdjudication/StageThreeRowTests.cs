@@ -71,8 +71,8 @@ public class StageThreeRowTests
         var p = Listed() with { Relationships = [new(new("2"), "許雅婷", "Wife"), new(new("3"), Org, "Shareholder", IsEntity: true)] };
         var r = IdentityDecisionPolicy.Decide(Customer() with { Relatives = [Wife, Firm] }, p);
         Assert.Equal((Strength.Medium, Strength.Low, Row5), (r.Evidence[EvidenceGroup.Relationship].Strength, r.Evidence[EvidenceGroup.CompanyAssociation].Strength, r.Stage3Row));
-        var otherRelation = IdentityDecisionPolicy.Decide(Customer() with { Relatives = [Wife with { Relation = "母親" }] }, p);
-        Assert.Equal(Uncertain, otherRelation.Evidence[EvidenceGroup.Relationship].Status);
+        Assert.All([Wife with { Relation = "母親" }, Wife with { Name = "許雅晴" }], other =>
+            Assert.Equal(Uncertain, IdentityDecisionPolicy.Decide(Customer() with { Relatives = [other] }, p).Evidence[EvidenceGroup.Relationship].Status));
         var person = EvidenceBuilder.Build(Customer() with { Relatives = [Firm] }, Listed() with { Relationships = [new(new("2"), Org, "Shareholder")] });
         Assert.Equal(ProfileMissing, person[EvidenceGroup.CompanyAssociation].Status);
     }

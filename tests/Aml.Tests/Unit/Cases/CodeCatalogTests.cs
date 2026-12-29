@@ -8,7 +8,7 @@ using Aml.Services.Search;
 
 namespace Aml.Tests.Unit.Cases;
 
-[Unit(typeof(CodeCatalog))]
+[Unit(typeof(CodeCatalog), Rule = "case-and-explanation.md#codes")]
 public class CodeCatalogTests
 {
     [Fact]

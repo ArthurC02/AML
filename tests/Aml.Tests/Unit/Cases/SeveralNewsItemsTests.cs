@@ -12,7 +12,7 @@ using Aml.Services.Ports;
 
 namespace Aml.Tests.Unit.Cases;
 
-[Unit(typeof(CaseAnalyzer))]
+[Unit(typeof(CaseAnalyzer), Rule = "screening-and-sources.md#several-news-items")]
 public class SeveralNewsItemsTests
 {
     private static readonly PartialDate Reported = new(2026, 5, 20);

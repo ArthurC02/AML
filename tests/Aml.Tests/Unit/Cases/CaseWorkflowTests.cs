@@ -8,7 +8,7 @@ using Aml.Core.SharedKernel.Dates;
 
 namespace Aml.Tests.Unit.Cases;
 
-[Unit(typeof(CaseWorkflow), typeof(CaseProgress))]
+[Unit(typeof(CaseWorkflow), typeof(CaseProgress), Rule = "screening-and-sources.md#order-of-the-sources")]
 public sealed class CaseWorkflowTests
 {
     private const string Name = "張文華";
@@ -46,8 +46,11 @@ public sealed class CaseWorkflowTests
         Assert.Equal(expected, new CaseWorkflow(looksUp, searches).StepAfter(Revision(Open(lookedUp, searched))));
 
     [Fact]
-    public void A_case_whose_every_pair_is_decided_asks_no_further_source() =>
+    public void A_case_whose_every_pair_is_decided_or_that_has_none_asks_no_further_source()
+    {
         Assert.Equal(CaseStep.Decided, Everything.StepAfter(Revision(OneCandidate(new PartialDate(2001, 2, 3)))));
+        Assert.Equal(CaseStep.Decided, Everything.StepAfter(CaseRevisions.First(CaseRevisions.Complete, new([], null))));
+    }
 
     [Fact]
     public void A_case_with_a_candidate_that_could_not_be_evaluated_is_not_decided() =>

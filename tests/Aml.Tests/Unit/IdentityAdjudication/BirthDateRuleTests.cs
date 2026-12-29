@@ -103,12 +103,13 @@ public class BirthDateRuleTests
     }
 
     [Theory]
-    [InlineData("1970/1/2,1975/1/1", Review)]
-    [InlineData("1970/1/2", NoMatch)]
-    public void A_conflict_with_all_of_scattered_profile_dates_is_downgraded_to_review(string listed, IdentityDecision decision)
+    [InlineData("1970/1/2,1975/1/1", FullDobConflict, Review)]
+    [InlineData("1970/1/2", FullDobConflict, NoMatch)]
+    [InlineData("1970,1975", DobConflict, Review)]
+    public void A_conflict_with_all_of_scattered_profile_dates_is_downgraded_to_review(string listed, string rule, IdentityDecision decision)
     {
         var r = IdentityDecisionPolicy.Decide(Customer(), ListedBorn(Dates(listed)));
-        Assert.Equal((FullDobConflict, decision, decision == Review), (r.HardConflict, r.Decision, r.ReasonCodes.Contains(SourceQualityDowngrade)));
+        Assert.Equal((rule, decision, decision == Review), (r.HardConflict, r.Decision, r.ReasonCodes.Contains(SourceQualityDowngrade)));
     }
 
     [Theory]

@@ -48,6 +48,7 @@ public class DispositionTests
     [InlineData("Pep,Rca", false, false, "Person", "EMPLOYMENT_RELEVANCE")]
     [InlineData("Pep,AdverseMedia", false, false, "Person", "EMPLOYMENT_RELEVANCE,REGION_RELEVANCE,IDENTITY_CHECK,JUDGMENT_PARTY_IDENTITY")]
     [InlineData("AdverseMedia", false, false, "Entity", "REGION_RELEVANCE")]
+    [InlineData("Unknown", false, false, "Person", "EMPLOYMENT_RELEVANCE,REGION_RELEVANCE,JUDGMENT_PARTY_IDENTITY")]
     [InlineData("Sanction", false, true, "Person", "JUDGMENT_PARTY_IDENTITY")]
     [InlineData("Sanction", false, false, "Person", "")]
     public void Pending_verifications_table(string types, bool dob, bool news, string recordType, string expected)

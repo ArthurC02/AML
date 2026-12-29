@@ -2,8 +2,10 @@ using System.Text;
 using Aml.Core.Cases;
 using Aml.Core.Cases.Conditions;
 using Aml.Core.IdentityAdjudication;
+using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.PublicTextReading.Stages;
 using Aml.Core.SharedKernel;
+using Aml.Core.SharedKernel.Normalization;
 using Aml.Infra.Cases.Txt;
 using Aml.Infra.SharedKernel.Html;
 using static Aml.Tests.EditedCase;
@@ -93,7 +95,7 @@ public class CaseReaderHtmlTests
     public void AUG_03_16_html_case_table_reads_flag_checkboxes()
     {
         var (input, a) = EditedCaseAnalysis.Analyse(new EditedCase("GC-03").Without(Table).With("案件資訊.html", FlagTable));
-        Assert.False(Assert.Single(input.Rows).IsRca);
+        Assert.Equal(new ListFlags(FlagValue.Yes, FlagValue.No, FlagValue.No, FlagValue.No), Assert.Single(input.Rows).Flags);
         Assert.Contains(Assert.Single(a.Alerts).Conditions, c => (c.Type, c.Status, c.Basis) == (ListType.Pep, ConditionStatus.Hit, ConditionBasis.Flag));
     }
 

@@ -3,7 +3,7 @@ type: Business Rule
 status: draft
 owner: ArthurC
 sources:
-  - resource: "docs/domain/identity-rules.md#L416-416"
+  - resource: "docs/domain/identity-rules.md#L410-410"
     excerpt_sha256: "sha256:9fffb2e3878a687240f28506203ffaf9d4708f87c1ca9d1aaaf7c88566d93b39"
 ---
 Direct key evidence concludes first: each direct match of a person runs after the hard conflict gate and is MATCH without a stage 3 row.

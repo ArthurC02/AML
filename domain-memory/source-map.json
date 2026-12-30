@@ -536,7 +536,6 @@
         "tests/Aml.Tests/Unit/PartiesAndLists/ProfileIndexCandidateTests.cs",
         "tests/Aml.Tests/Unit/PartiesAndLists/ProfileIndexRecallTests.cs",
         "tests/Aml.Tests/Unit/PartiesAndLists/ProfileIndexTests.cs",
-        "tests/Aml.Tests/Unit/PartiesAndLists/ProfileMergeTests.cs",
         "tests/Aml.Tests/Unit/PartiesAndLists/RetrievalMeasures.cs",
         "tests/Aml.Tests/Unit/PartiesAndLists/ScreenedSubjectTests.cs",
         "tests/Aml.Tests/Unit/PartiesAndLists/SourceProfileTests.cs",
@@ -710,8 +709,8 @@
     "tests"
   ],
   "source_policy_report": {
-    "files": 1372,
-    "total_bytes": 7192206,
+    "files": 1371,
+    "total_bytes": 7154100,
     "oversized_files": [],
     "errors": []
   },
@@ -731,9 +730,9 @@
   },
   "git_state": {
     "tracked_objects": {
-      "docs": "c2b7d94364b6236444a85cddf2827d45098778f3",
-      "src": "7d9fa7e758f19b6d45c08eacaa47620e5099c31b",
-      "tests": "b4da3b95e0653f9f60b9956d5536328e5063becd"
+      "docs": "0a503de88ee36edc25451256041c2eab83756431",
+      "src": "ea62fa3ef3c9e0f3658592337cdebcdef146e241",
+      "tests": "12c341f2672052c80f66e0324464f3252f6e42b7"
     },
     "dirty_sources": []
   },
@@ -741,20 +740,20 @@
     {
       "path": "docs",
       "file_count": 25,
-      "digest": "sha256:bd9fa2bc0452254ea0b300a075b3ab9119852f987fb2c884748a523d5b814564",
+      "digest": "sha256:5ea5545a006d3dd4571918f61328f40aa40316b083e6dc15b578fe74483372e0",
       "listing_sha256": "sha256:f480d7445cf2753990d3ea8251374fa15329b5892ce0c0ab13527a8aac72f279"
     },
     {
       "path": "src",
       "file_count": 721,
-      "digest": "sha256:7e9966e902046b0dc771231fbd72b078a81a91d5354516dc0411a7b5ccf8d971",
-      "listing_sha256": "sha256:bd92fe39541900fc88dad318295cbc7aa5748ef53462b8c3249e0c1bcc5e8e90"
+      "digest": "sha256:d3bd3aefaac7217a7181ba90b1f87bf42ea0c746a035069785cb94617c10595d",
+      "listing_sha256": "sha256:90910049baf32fccda319cf2e398a69f70fb2b4c81135173a4da2ac1b2ccfdd6"
     },
     {
       "path": "tests",
-      "file_count": 626,
-      "digest": "sha256:45ef50277cd20d4c09235bbb624ef487f6004fdc8185d10fe85d86d87ce04191",
-      "listing_sha256": "sha256:8ed0989f3bbe31a00456453a2686c118caaab9d8b8ba50a7773aa9103431b82d"
+      "file_count": 625,
+      "digest": "sha256:34afd406b7d639a2210c9b1700d768f9e43215a86611d1d230d51e5d2b3ddadd",
+      "listing_sha256": "sha256:470bef26db946f2fa74b46300b3a71647a7ac5091814b488d131fcacceed73fb"
     }
   ]
 }

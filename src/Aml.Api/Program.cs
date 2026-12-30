@@ -24,6 +24,7 @@ if (!builder.Services.AddPlatformReadings(builder.Configuration, batchOptions))
 {
     builder.Services.AddNewsModel(builder.Configuration);
     builder.Services.AddStageModels(builder.Configuration, batchOptions);
+    builder.Services.AddSingleton<AttachedNewsReadings>();
     builder.Services.AddSingleton<INewsStageReadings, InProcessNewsStageReadings>();
     builder.Services.AddDocumentReading();
     builder.Services.AddGroundingSearch(builder.Configuration);

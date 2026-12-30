@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using Aml.Core.PublicTextReading.NewsModels.Asking.EvidenceModels;
 
 namespace Aml.Infra.PublicTextReading.Onnx;
 
@@ -19,9 +20,7 @@ internal sealed class BertWordPiece
     public int Classification { get; }
     public int Separator { get; }
 
-    public readonly record struct Token(int Id, int Start, int End);
-
-    public List<Token> Encode(string text)
+    public List<TextToken> Encode(string text)
     {
         var reading = new Reading(this, text);
         var i = 0;
@@ -35,7 +34,7 @@ internal sealed class BertWordPiece
         private readonly StringBuilder word = new();
         private readonly List<int> at = [];
 
-        internal List<Token> Tokens { get; } = [];
+        internal List<TextToken> Tokens { get; } = [];
 
         internal int ReadUnit(int i)
         {
@@ -67,9 +66,9 @@ internal sealed class BertWordPiece
     private static bool IsRemoved(Rune r) =>
         r.Value == 0 || r.Value == 0xFFFD || (r.Value is not ('\t' or '\n' or '\r') && IsControl(r));
 
-    private void Pieces(string word, List<int> at, List<Token> tokens)
+    private void Pieces(string word, List<int> at, List<TextToken> tokens)
     {
-        var unknown = new Token(Unknown, at[0], at[^1] + 1);
+        var unknown = new TextToken(Unknown, at[0], at[^1] + 1);
         if (word.EnumerateRunes().Count() > MaxWordChars) { tokens.Add(unknown); return; }
         var first = tokens.Count;
         var from = 0;

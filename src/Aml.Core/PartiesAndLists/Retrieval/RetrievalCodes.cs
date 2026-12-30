@@ -1,3 +1,4 @@
+using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Codes;
 
 namespace Aml.Core.PartiesAndLists.Retrieval;
@@ -27,6 +28,6 @@ public static class RetrievalCodes
         ("RETRIEVAL_MODE", "SOURCE_PAGE", "案件網址的網頁", "檢索方式：案件以 pageUrls 送來的網址的網頁上的人物或公司。", "DocumentCandidates", Identity + "#retrieval-modes"),
         ("RETRIEVAL_MODE", "SOURCE_SEARCH", "網路搜尋找到的網頁", "檢索方式：網路搜尋找到並固定為案件輸入的網頁上的人物或公司。", "DocumentCandidates", Identity + "#retrieval-modes"),
 
-        ("PROBLEM", "LIST_CHANGING", "名單匯入中", "名單資料庫正在匯入，名單搜尋每次讀取都遇到變動（503，附 Retry-After）；不需修改請求，稍後重送。", "ListService.CurrentIndexAsync", Identity + "#the-list-search-of-a-case"),
+        ("PROBLEM", ProblemCodes.ListChanging, "名單匯入中", "名單資料庫正在匯入，名單搜尋每次讀取都遇到變動（503，附 Retry-After）；不需修改請求，稍後重送。", "ListService.CurrentIndexAsync", Identity + "#the-list-search-of-a-case"),
     ]);
 }

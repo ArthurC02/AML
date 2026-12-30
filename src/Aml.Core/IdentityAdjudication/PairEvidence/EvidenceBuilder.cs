@@ -177,7 +177,7 @@ public static class EvidenceBuilder
 
         if (BirthDateComparison.AgreedPrecision(dob, dobs) is not { } precision)
             return BirthDateComparison.WithinTolerance(dob, dobs) ?? BirthDateComparison.CalendarYearPattern(dob, dobs) ?? BirthDateComparison.Conflict(dob, dobs);
-        var status = precision == DatePrecision.Day ? ComparisonStatus.Exact : ComparisonStatus.Partial;
+        var status = BirthDateComparison.AgreedStatus(precision);
         if (BirthDateComparison.AreScattered(dobs))
             return new(group, Direction.Neutral, status, Strength.None, Findings.ProfileMultipleDob);
         return new(group, Direction.Support, status, BirthDateComparison.SupportStrength(precision),

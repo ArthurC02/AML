@@ -3,6 +3,7 @@ using System.Net;
 using System.Text.Json;
 using Aml.Core.SharedKernel.Ids;
 using Aml.Infra.GoogleCloud;
+using Aml.Infra.SharedKernel;
 
 namespace Aml.Infra.PublicTextReading.GoogleCloud.Facts;
 
@@ -34,10 +35,7 @@ public sealed class PersonIndex(GoogleApi api, FactStoreSettings settings)
     }
 
     private static string? Text(JsonElement row, int column) =>
-        Within(row, "f", JsonValueKind.Array) is { } cells && cells.GetArrayLength() > column && Within(cells[column], "v", JsonValueKind.String) is { } value ? value.GetString() : null;
-
-    private static JsonElement? Within(JsonElement element, string name, JsonValueKind kind) =>
-        element.ValueKind == JsonValueKind.Object && element.TryGetProperty(name, out var value) && value.ValueKind == kind ? value : null;
+        row.Field("f", JsonValueKind.Array) is { } cells && cells.GetArrayLength() > column ? cells[column].Text("v") : null;
 
     private async Task ReadAsync(string table, string fields, Action<JsonElement> take, CancellationToken ct)
     {

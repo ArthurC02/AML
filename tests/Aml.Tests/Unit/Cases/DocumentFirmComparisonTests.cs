@@ -5,6 +5,7 @@ using Aml.Core.Cases.Explanation;
 using Aml.Core.IdentityAdjudication;
 using Aml.Core.IdentityAdjudication.DecisionOrder;
 using Aml.Core.PartiesAndLists.Parties;
+using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.PublicTextReading.Documents;
 using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Dates;
@@ -82,7 +83,7 @@ public class DocumentFirmComparisonTests
     public void A_legal_person_against_a_document_firm_is_review_by_its_name_agreement(string subject, string firm, string status, string? detail, string reason,
         int? row, string priority)
     {
-        var profile = DocumentCandidates.FirmProfile(Key(1), firm.Split('|'));
+        var profile = SourceProfile.OfFirm(Key(1), firm.Split('|'));
         var identity = IdentityDecisionPolicy.Decide(Company() with { Names = subject.Split('|'), TaxId = "53917462" }, profile, [], AsOf);
         var pair = AssessmentPolicy.Assess(SourceConditions.FromPageAssessment(Assessed(PageTier.Key)), identity);
 
@@ -95,7 +96,7 @@ public class DocumentFirmComparisonTests
     [Fact]
     public void A_natural_person_against_a_document_firm_record_is_the_generic_non_person_review_compared_by_person_names()
     {
-        var profile = DocumentCandidates.FirmProfile(Key(1), ["王大明"]);
+        var profile = SourceProfile.OfFirm(Key(1), ["王大明"]);
         var identity = IdentityDecisionPolicy.Decide(Person(), profile, [], AsOf);
         Assert.Equal((IdentityDecision.Review, ReasonCodes.NonPersonSubjectReview, ComparisonStatus.Exact, (string?)null, (double?)null),
             (identity.Decision, Assert.Single(identity.ReasonCodes), identity.Evidence[EvidenceGroup.Name].Status, identity.Evidence[EvidenceGroup.Name].Detail, identity.MatchWeight?.Total));

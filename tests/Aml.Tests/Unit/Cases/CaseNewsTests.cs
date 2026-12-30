@@ -27,7 +27,7 @@ public sealed class CaseNewsTests
     {
         var (input, analysis) = CaseWithNews();
 
-        var digests = CaseNews.Digests(input, analysis);
+        var digests = CaseNews.Digests(input);
         var alerts = ExplanationBuilder.Build(input, analysis, digests: digests).Alerts;
 
         Assert.Equal([2, 0], digests.Select(d => d.Count));
@@ -44,7 +44,7 @@ public sealed class CaseNewsTests
         var (input, analysis) = CaseWithNews(includeDocument: true);
         var model = new CountingModel();
 
-        var digests = CaseNews.Digests(input, analysis, model);
+        var digests = CaseNews.Digests(input, model);
         var explanation = ExplanationBuilder.Build(input, analysis, digests: digests);
 
         Assert.Equal([First, Second, Third], model.Texts);
@@ -60,7 +60,7 @@ public sealed class CaseNewsTests
         var with = input with { NewsByProfileId = items };
         var analysis = CaseAnalyzer.Analyze(with, asOf: new DateOnly(2026, 11, 27));
 
-        Assert.Contains(CaseNews.Digests(with, analysis)[0].SelectMany(d => d.Events), e => e.ActorBlank == NewsActorBlank.Unresolved);
+        Assert.Contains(CaseNews.Digests(with)[0].SelectMany(d => d.Events), e => e.ActorBlank == NewsActorBlank.Unresolved);
         Assert.Equal(Decided(input, plain), Decided(with, analysis));
     }
 
@@ -72,7 +72,7 @@ public sealed class CaseNewsTests
         var input = ReviewedNews.Input([], ReviewedNews.Article("被告張文華涉嫌詐欺，遭臺北地檢署提起公訴。"));
         var made = CaseAnalyzer.NewsReadingRequests(input).ToDictionary(r => r.ReadingKey, r => NewsReading.NotRead(r, state));
         var analysis = CaseAnalyzer.Analyze(input, TestDates.AsOf, made.ToDictionary(r => r.Key, r => r.Value.Stage!), IdentityRules.Default);
-        var explanation = ExplanationBuilder.Build(input, analysis, CaseNews.Digests(input, CaseAnalyzer.AlertProfiles(input), CaseNews.ReadIn(made)));
+        var explanation = ExplanationBuilder.Build(input, analysis, CaseNews.Digests(input, made));
 
         var report = CaseReport.Of(ReportedCase.Record(), CaseRevisions.First(analysis, explanation));
 

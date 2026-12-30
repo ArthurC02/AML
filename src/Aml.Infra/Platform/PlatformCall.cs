@@ -3,6 +3,7 @@ using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
 using Aml.Core.SharedKernel;
+using Aml.Infra.SharedKernel;
 
 namespace Aml.Infra.Platform;
 
@@ -41,8 +42,7 @@ public sealed class PlatformCall(HttpClient http, TimeSpan timeout, TimeProvider
         try
         {
             using var read = JsonDocument.Parse(problem);
-            return read.RootElement.ValueKind == JsonValueKind.Object && read.RootElement.TryGetProperty("type", out var type) && type.ValueKind == JsonValueKind.String
-                ? type.GetString()!.Split('/')[^1] : null;
+            return read.RootElement.Text("type")?.Split('/')[^1];
         }
         catch (JsonException)
         {

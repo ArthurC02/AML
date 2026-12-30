@@ -55,7 +55,7 @@ public class StageModelCaseTests : ServiceTestBase
         var llm = Script(script);
         var models = new StageModels([new FakeStageReader("classifier", LegalStage.Indicted), llm], clock, (_, failure, _) => missing.Add(failure));
 
-        await TestCases.Service(_cases, clock, TestCases.Reading(new InProcessNewsStageReadings(models)))
+        await TestCases.Service(_cases, clock, TestCases.Reading(models))
             .CreateAsync("s-one", new TriggerEventId("e-one"), Input(shape), ct, caseId: new CaseId("c-one"));
 
         Assert.Equal((limits, failures), (string.Join(',', llm.Calls.Select(c => c.Timeout.TotalSeconds)), string.Join(',', missing)));

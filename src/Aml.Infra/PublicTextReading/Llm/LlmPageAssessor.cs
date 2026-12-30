@@ -1,6 +1,8 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Aml.Core.PublicTextReading.Documents;
+using Aml.Infra.Platform;
+using Aml.Infra.SharedKernel;
 
 namespace Aml.Infra.PublicTextReading.Llm;
 
@@ -12,8 +14,8 @@ public sealed class LlmPageAssessor(LlmChat chat, Action<string>? failed = null)
 
     private static readonly string PromptHash = LlmChat.HashOf(Prompt);
 
-    private static readonly Dictionary<string, PageCategory> Categories = Names<PageCategory>();
-    private static readonly Dictionary<string, PagePartyKind> Kinds = Names<PagePartyKind>();
+    private static readonly Dictionary<string, PageCategory> Categories = ExactEnums.Names<PageCategory>();
+    private static readonly Dictionary<string, PagePartyKind> Kinds = ExactEnums.Names<PagePartyKind>();
 
     public string Version { get; } = VersionOf(chat.Model);
 
@@ -64,10 +66,9 @@ public sealed class LlmPageAssessor(LlmChat chat, Action<string>? failed = null)
         using var inner = Json(content);
         if (inner is null) return null;
         var root = inner.RootElement;
-        if (root.ValueKind != JsonValueKind.Object
-            || !root.TryGetProperty("category", out var c) || c.ValueKind != JsonValueKind.String || !Categories.TryGetValue(c.GetString()!, out var category)
+        if (root.Text("category") is not { } c || !Categories.TryGetValue(c, out var category)
             || !root.TryGetProperty("organised", out var o) || o.ValueKind is not (JsonValueKind.True or JsonValueKind.False)
-            || !root.TryGetProperty("parties", out var list) || list.ValueKind != JsonValueKind.Array)
+            || root.Field("parties", JsonValueKind.Array) is not { } list)
             return null;
         var parties = list.EnumerateArray().Select(Party).ToList();
         return parties.Contains(null) ? null : new(category, o.GetBoolean(), parties.ConvertAll(p => p!));
@@ -86,11 +87,5 @@ public sealed class LlmPageAssessor(LlmChat chat, Action<string>? failed = null)
     }
 
     private static PageParty? Party(JsonElement p) =>
-        p.ValueKind != JsonValueKind.Object
-        || !p.TryGetProperty("name", out var name) || name.ValueKind != JsonValueKind.String
-        || !p.TryGetProperty("kind", out var k) || k.ValueKind != JsonValueKind.String || !Kinds.TryGetValue(k.GetString()!, out var kind)
-            ? null : new(name.GetString()!, kind);
-
-    private static Dictionary<string, T> Names<T>() where T : struct, Enum =>
-        Enum.GetValues<T>().ToDictionary(v => JsonNamingPolicy.SnakeCaseUpper.ConvertName(v.ToString()), StringComparer.Ordinal);
+        p.Text("name") is { } name && p.Text("kind") is { } k && Kinds.TryGetValue(k, out var kind) ? new(name, kind) : null;
 }

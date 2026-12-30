@@ -76,7 +76,7 @@ public static partial class NameComparison
     }
 
     private static bool IsKeyCharacter(Rune r, bool keepDiacritics) =>
-        Rune.IsLetterOrDigit(r) || Rune.GetUnicodeCategory(r) == UnicodeCategory.PrivateUse
+        TextCharacters.IsNameCharacter(r)
         || (keepDiacritics && r.Value != CombiningIotaSubscript && Rune.GetUnicodeCategory(r) == UnicodeCategory.NonSpacingMark);
 
     private static string WithoutDiacritics(string s) => TextFolding.IsNormalizationInvariant(s) ? s

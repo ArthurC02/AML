@@ -1,4 +1,5 @@
 using System.Text;
+using Aml.Core.PartiesAndLists.Retrieval;
 using Aml.Hosting.Host;
 using Aml.Infra.SharedKernel;
 using Microsoft.AspNetCore.Http.HttpResults;
@@ -7,11 +8,9 @@ namespace Aml.Api.Host;
 
 internal static class Uploads
 {
-    private const int BytesPerMegabyte = 1024 * 1024;
-
     public const int MaxBytes = HostSetup.MaxFileBytes;
 
-    public static readonly string MaxSizeText = $"{MaxBytes / BytesPerMegabyte} MB";
+    public static readonly string MaxSizeText = $"{MaxBytes / HostSetup.BytesPerMegabyte} MB";
 
     private const int MaxNameLength = 255, MaxShownNameLength = 100;
 
@@ -44,13 +43,11 @@ internal static class Uploads
 
     public static long Utf8Size(string text) => text.Length > MaxBytes ? text.Length : Encoding.UTF8.GetByteCount(text);
 
-    private static string NameOf(string clientName) => clientName[(clientName.LastIndexOfAny(['/', '\\']) + 1)..];
-
     public static async Task<(Dictionary<string, byte[]>? Bytes, ProblemHttpResult? Error)> ReadBytesAsync(IFormFileCollection files, CancellationToken ct)
     {
         if (files.Count == 0)
             return (null, ProblemResponses.Invalid("No files uploaded", "Send the export files as multipart form field 'files'.", new { parameter = "files" }));
-        var names = files.Select(f => NameOf(f.FileName)).ToList();
+        var names = files.Select(f => ProfileFileNames.LastSegment(f.FileName)).ToList();
         if (FileErrors(names.Zip(files, (n, f) => (n, f.Length)).ToList()).ToArray() is { Length: > 0 } refused)
             return (null, Problems.FilesRefused(refused));
         var bytes = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);

@@ -33,7 +33,7 @@ public sealed class SecondLookCaseTests : ServiceTestBase
         var clock = new ManualTimeProvider(T0);
         var failures = new List<string>();
         var (llm, classifier) = Readers(_ => Convicted, transport.ReadAsync);
-        var service = TestCases.Service(_cases, clock, TestCases.Reading(new InProcessNewsStageReadings(new([classifier, llm], clock, (_, failure, _) => failures.Add(failure)))));
+        var service = TestCases.Service(_cases, clock, TestCases.Reading(new StageModels([classifier, llm], clock, (_, failure, _) => failures.Add(failure))));
         var c = await service.CreateAsync("bad-reply", new TriggerEventId("analyze"), Input(Indicts), ct);
         var condition = Assert.Single(Assert.Single((await _cases.GetAnalysisAsync(c.CaseId, 1, ct))!.Result.Alerts).Conditions);
 

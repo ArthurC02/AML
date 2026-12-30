@@ -84,11 +84,10 @@ public class NewsStageReadingCaseTests
     [InlineData(true, true, true, false, true, AmlRelevance.Uncertain)]
     public void The_relevance_weighs_the_read_facts_with_the_profile(bool countries, bool dateline, bool nonPredicate, bool predicate, bool risk, AmlRelevance expected)
     {
-        var p = Fraud with { AllegationCountries = countries ? ["TW"] : null };
-        Assert.Equal(expected, SourceConditions.Relevance(risk ? ["FRAUD"] : [], new AmlRelevanceStated(dateline, predicate, nonPredicate), p));
+        Assert.Equal(expected, SourceConditions.Relevance(risk ? ["FRAUD"] : [], new AmlRelevanceStated(dateline, predicate, nonPredicate), countries ? ["TW"] : null));
     }
 
     [Fact]
     public void Without_news_the_relevance_is_uncertain() =>
-        Assert.Equal(AmlRelevance.Uncertain, SourceConditions.Relevance([], null, Fraud with { AllegationCountries = ["TW"] }));
+        Assert.Equal(AmlRelevance.Uncertain, SourceConditions.Relevance([], null, ["TW"]));
 }

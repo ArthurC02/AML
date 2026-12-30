@@ -18,8 +18,6 @@ public sealed class PlatformNewsStageReadings(PlatformCall platform, Func<string
 
     private static readonly PlatformOperation Operation = new("readText");
 
-    public bool ReadsDigests => true;
-
     public async IAsyncEnumerable<(string ReadingKey, NewsReading Reading)> ReadAsync(IReadOnlyList<NewsStageRequest> requests, DateOnly asOf, [EnumeratorCancellation] CancellationToken ct)
     {
         using var overall = new CancellationTokenSource(platform.Timeout, platform.Clock);

@@ -1,4 +1,4 @@
-using Aml.Core.Cases;
+using Aml.Core.PublicTextReading.Documents;
 using Aml.Hosting.Host;
 using Aml.Services.Cases.CaseJobs;
 using Microsoft.AspNetCore.Http.HttpResults;

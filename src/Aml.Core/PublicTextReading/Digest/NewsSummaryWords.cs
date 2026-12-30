@@ -10,7 +10,7 @@ internal static class NewsSummaryWords
     public static string Reported(NewsItem news, string cite) =>
         $"{news.Publisher}{(news.PublishedOn is { } d ? $"（{d}）" : "")}報導「{news.Title}」{cite}。";
 
-    public static string People(IEnumerable<string> people) => $"報導人物：{string.Join("、", people)}。";
+    public static string People(IEnumerable<string> people) => $"報導人物：{Join(people)}。";
 
     public const string NoEvents = "報導中未讀到偵查、起訴、判決等事件。";
 
@@ -116,8 +116,6 @@ internal static class NewsSummaryWords
         NewsCertainty.Requested => "聲請" + Labels[type] + "（僅聲請，非裁定）",
         _ => Labels[type],
     };
-
-    public static string Offences(IEnumerable<string> offences) => string.Join("、", offences);
 
     public static string RequestedPenalty(string asked) => "求刑" + asked;
 

@@ -1,4 +1,5 @@
 using Aml.Core.PublicTextReading.Sentences;
+using Aml.Core.SharedKernel.Normalization;
 using Aml.Core.SharedKernel.Normalization.NameForms;
 using Aml.Core.SharedKernel.TextCleaning;
 
@@ -7,11 +8,9 @@ namespace Aml.Core.PublicTextReading.NamedPersons;
 internal static class SearchedNameForms
 {
     internal static bool IsFullForm(string name) =>
-        WrittenText.ForCues(name) is var n && (IsCjkName(n) ? n.Count(TextCharacters.IsCjk) >= MinFullCjkForm && !NativeNameForms.NamesNobody(n) : !NameComparison.HasMask(n) && n.Split().Count(IsFullWord) >= 2);
+        WrittenText.ForCues(name) is var n && (CjkText.HasCjk(n) ? n.Count(TextCharacters.IsCjk) >= MinFullCjkForm && !NativeNameForms.NamesNobody(n) : !NameComparison.HasMask(n) && n.Split().Count(IsFullWord) >= 2);
 
     private static bool IsFullWord(string word) => word.Where(char.IsLetter).Select(char.ToUpperInvariant).Distinct().Count() >= 2;
-
-    internal static bool IsCjkName(string name) => name.Any(TextCharacters.IsCjk);
 
     private const int MinFullCjkForm = 3;
 
@@ -19,7 +18,7 @@ internal static class SearchedNameForms
         !name.All(HasNoCaseEquivalent) || sentence.Contains(name, StringComparison.Ordinal);
 
     internal static IEnumerable<int> Occurrences(string text, string name) =>
-        SentenceText.Occurrences(text, name, name.All(HasNoCaseEquivalent) ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase);
+        WordPlaces.Apart(text, name, name.All(HasNoCaseEquivalent) ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase);
 
     internal static List<(int Start, int End)> Mentions(string text, IEnumerable<string> names)
     {

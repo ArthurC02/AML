@@ -5,7 +5,7 @@ using Aml.Core.SharedKernel.Normalization.NameForms;
 using Aml.Core.SharedKernel.TextCleaning;
 using Aml.Services.Ports;
 
-namespace Aml.Services.Cases.CaseJobs;
+namespace Aml.Services.PublicTextReading.Lookups;
 
 public sealed record JudgmentQuery(PersonAsked Person, bool EveryNameSent)
 {

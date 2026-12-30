@@ -1,5 +1,3 @@
-using System.Security.Cryptography;
-using System.Text;
 using Aml.Core.PartiesAndLists.Retrieval;
 using Aml.Core.SharedKernel.Ids;
 using Aml.Services.Ports;
@@ -17,7 +15,7 @@ public static class ProfileFiles
     public static string Hash(string content, IProfileExports exports)
     {
         var text = exports.ExportText(content.TrimStart(ByteOrderMark)).TrimStart(ByteOrderMark);
-        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(WithLfAndNoTrailingBlanks(text))));
+        return TextDigest.InUpperCase(WithLfAndNoTrailingBlanks(text));
     }
 
     private static string WithLfAndNoTrailingBlanks(string text) =>

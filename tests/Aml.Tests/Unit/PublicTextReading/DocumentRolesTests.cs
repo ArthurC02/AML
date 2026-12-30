@@ -1,4 +1,4 @@
-using Aml.Infra.PublicTextReading.Onnx;
+using Aml.Core.PublicTextReading.NewsModels.Asking.EvidenceModels;
 using Aml.Infra.PublicTextReading.Onnx.NewsModels.Tagging;
 
 namespace Aml.Tests.Unit.PublicTextReading;
@@ -18,7 +18,7 @@ public sealed class DocumentRolesTests
     {
         var roles = includeWitness ? Eight : Seven;
         var labels = Labels(roles);
-        var tokens = new List<BertWordPiece.Token> { new(1, 0, 1), new(1, 2, 3), new(1, 4, 5) };
+        var tokens = new List<TextToken> { new(1, 0, 1), new(1, 2, 3), new(1, 4, 5) };
         var probabilities = new float[3, labels.Length];
         probabilities[0, 1] = 0.8f; probabilities[0, 3] = 0.2f;
         probabilities[1, 1] = 0.2f; probabilities[1, 3] = 0.8f;
@@ -64,7 +64,7 @@ public sealed class DocumentRolesTests
     public void Eight_role_biases_use_the_full_stride_for_each_mention_group()
     {
         var labels = Labels(Eight);
-        var tokens = new List<BertWordPiece.Token> { new(1, 0, 1), new(1, 2, 3), new(1, 4, 5) };
+        var tokens = new List<TextToken> { new(1, 0, 1), new(1, 2, 3), new(1, 4, 5) };
         var probabilities = new float[3, labels.Length];
         probabilities[0, 0] = 0.4f; probabilities[0, 15] = 0.6f;
         probabilities[1, 0] = 0.4f; probabilities[1, 1] = 0.6f;

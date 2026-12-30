@@ -1,4 +1,5 @@
 using Aml.Core.PublicTextReading.Digest;
+using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Ids;
 using Aml.Services.Jobs;
 using Aml.Services.PartiesAndLists;
@@ -16,7 +17,6 @@ public sealed record CaseAnalysisRequest(CaseId CaseId, CaseUpload? Sent)
 public sealed class CaseAnalysisJob(ICaseStore store, CaseInputGathering gathering, CaseService cases) : IJobHandler
 {
     public const string InvalidInput = "INVALID_INPUT";
-    public const string ListChanging = "LIST_CHANGING";
 
     public string JobType => JobTypes.AnalyzeCase;
 
@@ -34,7 +34,7 @@ public sealed class CaseAnalysisJob(ICaseStore store, CaseInputGathering gatheri
     public JobOutcome? Outcome(Exception e) => e switch
     {
         CaseInputException => new JobOutcome.DeadLetter(InvalidInput),
-        ListChangingException => new JobOutcome.Defer(ListChanging),
+        ListChangingException => new JobOutcome.Defer(ProblemCodes.ListChanging),
         _ => CaseDocumentReanalysis.Outcome(e),
     };
 }

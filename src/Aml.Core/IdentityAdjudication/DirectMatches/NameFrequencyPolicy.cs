@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using Aml.Core.PartiesAndLists.NameStatistics;
 using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Normalization;
@@ -52,4 +53,14 @@ public sealed class NameFrequencyPolicy
 
     public NameFrequencyPolicy With(NameFrequencyCountry country) =>
         new(countries.Values.Where(c => c.Profile.Country != country.Profile.Country).Append(country));
+
+    public List<NameFrequencyUse> InUse() =>
+        [.. Countries.OrderBy(c => c.Profile.Country.Alpha2, StringComparer.Ordinal)
+            .Select(c => new NameFrequencyUse(c.Profile.Country.Alpha2, c.Profile.Source, c.Settings.DependenceFactor, c.Settings.MaxNamesakes))];
 }
+
+public sealed record NameFrequencyUse(
+    [property: Description("國家（ISO 3166-1 alpha-2）")] string Country,
+    [property: Description("姓名統計資料檔")] string Source,
+    [property: Description("姓與名不獨立的倍數（NameFrequency:<國家>:DependenceFactor）")] double DependenceFactor,
+    [property: Description("估計同名同姓人數上限（整數），超過即為常見姓名（NameFrequency:<國家>:MaxNamesakes）")] int MaxNamesakes);

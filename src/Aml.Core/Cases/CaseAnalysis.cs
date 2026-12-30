@@ -43,5 +43,5 @@ public sealed record CaseAnalysis(
 
     public bool LeavesNothingToReview() => IsComplete() && Alerts.All(alert => alert.LeavesNothingToReview());
 
-    public bool StageAnswerMissing() => Alerts.Any(alert => alert.StageAnswerMissing());
+    public bool StageAnswerMissing() => Alerts.SelectMany(alert => alert.Conditions).Any(condition => condition.StageAnswerMissing());
 }

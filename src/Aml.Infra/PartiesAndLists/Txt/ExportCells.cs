@@ -15,7 +15,7 @@ internal static class ExportCells
     internal const string PlaceholderText = Findings.PlaceholderText;
 
     internal static IEnumerable<Finding> MissingFieldFindings(IEnumerable<(string Field, bool Present, string? Raw)> fields) =>
-        fields.Where(f => !f.Present || SourceValues.NullIfPlaceholder(f.Raw) is null).Select(f => Finding.Of(WhyMissing(f.Present, f.Raw), f.Field));
+        fields.Where(f => !f.Present || !SourceValues.HasValue(f.Raw)).Select(f => Finding.Of(WhyMissing(f.Present, f.Raw), f.Field));
 
     private static string WhyMissing(bool present, string? raw)
     {

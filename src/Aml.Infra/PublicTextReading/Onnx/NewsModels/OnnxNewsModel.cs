@@ -66,7 +66,7 @@ public sealed class OnnxNewsModel : INewsModel, IDisposable
         evidence?.Dispose();
     }
 
-    internal List<BertWordPiece.Token> Tokens(string text) => tokenizer.Encode(Folded(text));
+    internal List<TextToken> Tokens(string text) => tokenizer.Encode(Folded(text));
 
     private string Folded(string text) => TextFolding.NfkcKeepingLength(text, NewsModelDirectory.Enabled(pair.NerRoot, "aml_ner_ascii_lower"));
 }

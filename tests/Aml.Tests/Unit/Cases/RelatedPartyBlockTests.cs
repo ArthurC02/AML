@@ -6,7 +6,7 @@ using static Aml.Tests.Unit.Cases.RelatedPartyFiles;
 
 namespace Aml.Tests.Unit.Cases;
 
-[Unit(typeof(RelatedPartyReader))]
+[Unit(typeof(TxtCaseReader))]
 public class RelatedPartyBlockTests
 {
     private static string Fields(CaseInput input)

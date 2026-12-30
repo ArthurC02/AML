@@ -24,6 +24,8 @@ internal static class ProductShortcuts
         public static CaseAnalysis Analyze(CaseInput input, DateOnly asOf, IReadOnlyList<IStageReader>? stageReaders = null, IdentityRules? rules = null) =>
             CaseAnalyzer.Analyze(input, asOf, CaseAnalyzer.StageReadingRequests(input)
                 .ToDictionary(r => r.ReadingKey, r => NewsStageReading.Read(r.Texts, r.Names, stageReaders ?? [])), rules ?? IdentityRules.Default);
+
+        public static IReadOnlyList<NewsStageRequest> StageReadingRequests(CaseInput input) => [.. CaseAnalyzer.NewsReadingRequests(input).Where(r => !r.DigestOnly)];
     }
 
     extension(NewsStageReading)
@@ -44,8 +46,15 @@ internal static class ProductShortcuts
 
     extension(CaseNews)
     {
-        public static IReadOnlyList<IReadOnlyList<NewsDigest>> Digests(CaseInput input, CaseAnalysis analysis, INewsModel? model = null) =>
-            CaseNews.Digests(input, analysis.Alerts.Select(alert => alert.Profile), CaseNews.ReadBy(model, null));
+        public static IReadOnlyList<IReadOnlyList<NewsDigest>> Digests(CaseInput input, INewsModel? model = null, DateOnly? asOf = null) =>
+            CaseNews.Digests(input, CaseAnalyzer.NewsReadingRequests(input).ToDictionary(r => r.ReadingKey, r => NewsReading.Read(r with { DigestOnly = true }, asOf, model)));
+    }
+
+    extension(NewsReading)
+    {
+        public static NewsReading Read(NewsStageRequest request, DateOnly? asOf, INewsModel? model = null, IReadOnlyList<IStageReader>? stageReaders = null) =>
+            new(request.DigestOnly ? null : NewsStageReading.Read(request.Texts, request.Names, stageReaders ?? []),
+                [.. request.Texts.Select((text, i) => NewsDigests.ReadDigest(new(text, request.PublishedOn?[i], asOf), request.Names, model))]);
     }
 
     extension(AnalysisLineage)
@@ -57,7 +66,7 @@ internal static class ProductShortcuts
     extension(ExplanationBuilder)
     {
         public static CaseExplanation Build(CaseInput input, CaseAnalysis analysis, IReadOnlyList<IReadOnlyList<NewsDigest>>? digests = null, DateOnly? asOf = null, IdentityRules? rules = null) =>
-            ExplanationBuilder.Build(new(input, analysis, asOf ?? TestDates.AsOf, rules ?? IdentityRules.Default, new(KnownHere: true, null)), digests ?? CaseNews.Digests(input, analysis.Alerts.Select(alert => alert.Profile), CaseNews.ReadBy(null, asOf)));
+            ExplanationBuilder.Build(new(input, analysis, asOf ?? TestDates.AsOf, rules ?? IdentityRules.Default, new(KnownHere: true, null)), digests ?? CaseNews.Digests(input, asOf: asOf));
     }
 
     extension(JudgmentId)

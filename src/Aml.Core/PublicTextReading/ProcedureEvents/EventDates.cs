@@ -6,14 +6,12 @@ namespace Aml.Core.PublicTextReading.ProcedureEvents;
 
 internal static partial class EventDates
 {
-    private const int EarliestYear = 1800;
-
     public static PartialDate? Resolve(string? raw, PartialDate? published, int? latestYear)
     {
         if (raw is null) return null;
         var t = raw.Replace('（', '(').Replace('）', ')');
         if (AbsoluteDate().Match(t) is { Success: true } a) return AbsoluteDay(a, latestYear);
-        if (published is not { } p || p.Year < EarliestYear) return null;
+        if (published is not { } p || p.Year < PartialDate.EarliestYear) return null;
         if (MonthDay().Match(t) is { Success: true } md) return MonthDayBefore(md, p);
         if (DayOfMonth().Match(t) is { Success: true } dm && p is { Month: { } publishedMonth, Day: { } publishedDay })
         {
@@ -27,7 +25,7 @@ internal static partial class EventDates
     private static PartialDate? AbsoluteDay(Match a, int? latestYear)
     {
         var year = Number(a.Groups["y"]);
-        if (a.Groups["roc"].Success || year < PartialDate.FirstGregorianYear) year += 1911;
+        if (a.Groups["roc"].Success || year < PartialDate.FirstGregorianYear) year += PartialDate.RocYearOffset;
         if (latestYear is { } latest && year > latest + 1) return null;
         return Day(year, Number(a.Groups["m"]), a.Groups["d"].Success ? Number(a.Groups["d"]) : null);
     }
@@ -76,7 +74,7 @@ internal static partial class EventDates
 
     private static PartialDate? Day(int year, int month, int? day)
     {
-        if (month is < 1 or > 12 || year is < EarliestYear or > 9999) return null;
+        if (month is < 1 or > 12 || year is < PartialDate.EarliestYear or > 9999) return null;
         return day is null || day >= 1 && day <= DateTime.DaysInMonth(year, month) ? new PartialDate(year, month, day) : null;
     }
 

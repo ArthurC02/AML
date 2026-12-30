@@ -41,9 +41,9 @@ internal sealed class OwnerFeatures
     internal float[] High { get; }
     internal Dictionary<EventSubject, HashSet<string>> Buckets { get; }
 
-    internal static SubjectOptions[] Of(EventRoster roster, IReadOnlyList<OwnerEntity> entities, IReadOnlyList<LoggedAnswer> answers)
+    internal static SubjectOptions[] Of(EventRoster roster, IReadOnlyList<ListedEvents> listed, IReadOnlyList<LoggedAnswer> answers)
     {
-        var reading = new OwnerFeatures(roster, EventSubject.Of(entities, roster.ProfileMode, answers), answers);
+        var reading = new OwnerFeatures(roster, EventSubject.Of(roster, listed, answers), answers);
         return [.. from a in reading.Nodes
                    let target = roster.ProfileMode ? a == reading.Nodes[0] : a.Suspect && !a.People[0].Organisation
                    let view = target ? reading.View(a) : null

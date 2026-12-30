@@ -1,5 +1,6 @@
 using System.Net.Http.Headers;
 using Aml.Core.PublicTextReading.Documents;
+using Aml.Core.SharedKernel.TextCleaning;
 using Aml.Infra.PublicTextReading.Llm;
 using Aml.Infra.PublicTextReading.Onnx.StageModels;
 using Aml.Services.Jobs;
@@ -58,7 +59,7 @@ public static class StageModelsConfiguration
     private static string? ReadHeaderSetting(IConfigurationSection stageModels, string name)
     {
         if (stageModels[name] is not { Length: > 0 } value) return null;
-        if (!value.All(c => c is > ' ' and < '\u007f'))
+        if (!value.All(TextCharacters.IsVisibleAscii))
             throw new InvalidOperationException($"StageModels:{name} must be visible ASCII characters with no white space.");
         return value;
     }

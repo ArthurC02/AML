@@ -83,8 +83,9 @@ internal static class CharacterVariants
     public static readonly Dictionary<int, int> Canonical = SimplifiedToTraditional().Concat(Controlled)
         .ToDictionary(v => v.Key, v => Controlled.GetValueOrDefault(v.Value, v.Value));
 
+    internal static IEnumerable<KeyValuePair<int, int>> HansHant() =>
+        EmbeddedTables.Lines("hans-hant.txt").Select(line => line.EnumerateRunes().ToArray()).Select(pair => KeyValuePair.Create(pair[0].Value, pair[1].Value));
+
     private static IEnumerable<KeyValuePair<int, int>> SimplifiedToTraditional() =>
-        EmbeddedTables.Lines("hans-hant.txt").Select(line => line.EnumerateRunes().ToArray())
-            .Select(pair => KeyValuePair.Create(pair[0].Value, pair[1].Value))
-            .Where(v => !DistinctSurnamesNeverFolded.Contains(v.Key) && !DistinctSurnamesNeverFolded.Contains(v.Value) && !Controlled.ContainsKey(v.Key));
+        HansHant().Where(v => !DistinctSurnamesNeverFolded.Contains(v.Key) && !DistinctSurnamesNeverFolded.Contains(v.Value) && !Controlled.ContainsKey(v.Key));
 }

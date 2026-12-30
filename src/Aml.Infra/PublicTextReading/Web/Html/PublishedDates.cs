@@ -13,7 +13,6 @@ public static partial class PublishedDates
 {
     private const int FirstLines = 3;
     private const int FirstLabelLines = 5;
-    private const string RocEra = "民國";
 
     private const int MaxLine = 200;
     private const int MaxJsonLd = 65536;
@@ -30,7 +29,7 @@ public static partial class PublishedDates
     {
         var values = new List<string?>();
         foreach (var s in doc.QuerySelectorAll("script[type='application/ld+json']"))
-            values.AddRange(JsonLdPublished().Matches(Cut(s.TextContent, MaxJsonLd)).Select(m => m.Groups["d"].Value));
+            values.AddRange(JsonLdPublished().Matches(TextCharacters.Head(s.TextContent, MaxJsonLd)).Select(m => m.Groups["d"].Value));
         values.AddRange(MetaValues(doc, MetaNames));
         foreach (var e in doc.QuerySelectorAll("[itemprop='datePublished']:not(meta)"))
             values.Add(e.GetAttribute("datetime") ?? e.GetAttribute("content") ?? e.TextContent);
@@ -47,7 +46,7 @@ public static partial class PublishedDates
             .Select(m => m.GetAttribute("content"));
 
     private static List<PartialDate>? Parsed(IEnumerable<string?> values) =>
-        Readable(values.Where(v => !string.IsNullOrWhiteSpace(v)).Select(v => PartialDate.Parse(Cut(v!.Trim(), MaxLine))));
+        Readable(values.Where(v => !string.IsNullOrWhiteSpace(v)).Select(v => PartialDate.Parse(TextCharacters.Head(v!.Trim(), MaxLine))));
 
     private static List<PartialDate>? Readable(IEnumerable<PartialDate?> found)
     {
@@ -58,7 +57,7 @@ public static partial class PublishedDates
     public static List<PartialDate>? FromText(string text, bool update = false)
     {
         var written = text.Split('\n', FirstLabelLines + 1).Take(FirstLabelLines).Select(l => l.Trim()).ToList();
-        var lines = written.ConvertAll(l => TextFolding.HalfWidthDigits(Cut(l, MaxLine)));
+        var lines = written.ConvertAll(l => TextFolding.HalfWidthDigits(TextCharacters.Head(l, MaxLine)));
         if (lines.Exists(BothLabels)) return null;
         var (label, bareLines) = update ? (UpdateLine(), 0) : (LabelledLine(), FirstLines);
         return Readable(lines.SelectMany((line, i) => (i < bareLines ? BareDates(line) : []).Append(written[i].Length > MaxLine ? Match.Empty : label.Match(line)))
@@ -75,7 +74,7 @@ public static partial class PublishedDates
         var label = update ? UpdateLabel() : PublishedLabel();
         var line = update ? UpdateLine() : LabelledLine();
         var stated = body.GetDescendants().OfType<IText>()
-            .Where(t => label.IsMatch(Cut(t.Data, MaxLine)) && t.ParentElement is { } p && !others.HoldLabel(p))
+            .Where(t => label.IsMatch(TextCharacters.Head(t.Data, MaxLine)) && t.ParentElement is { } p && !others.HoldLabel(p))
             .Take(MaxLabels).Select(t => LabelDate.Of(t, line)).ToList();
         return stated.Exists(s => s.Unreadable) ? null : [.. stated.Select(s => s.Date).OfType<PartialDate>()];
     }
@@ -126,13 +125,11 @@ public static partial class PublishedDates
     private static PartialDate? Agree(IReadOnlyList<PartialDate> all) =>
         all.Any(a => all.Any(b => !a.AgreesWith(b))) ? null : all.MaxBy(d => d.Precision);
 
-    private static string Cut(string s, int max) => s.Length > max ? s[..max] : s;
-
     private static PartialDate? Parse(Match m)
     {
         var (y, mo, d) = (m.Groups["y"].Value, m.Groups["m"].Value, m.Groups["d"].Value);
         var date = m.Groups["roc"].Success || int.Parse(y, CultureInfo.InvariantCulture) < PartialDate.FirstGregorianYear
-            ? PartialDate.Parse($"{RocEra}{y}年{mo}月{d}日") : PartialDate.Parse($"{y}/{mo}/{d}");
+            ? PartialDate.Parse($"{PartialDate.RocEraMarker}{y}年{mo}月{d}日") : PartialDate.Parse($"{y}/{mo}/{d}");
         return date is { Precision: DatePrecision.Day } ? date : null;
     }
 

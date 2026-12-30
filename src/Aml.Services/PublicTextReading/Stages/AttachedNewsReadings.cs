@@ -9,6 +9,8 @@ namespace Aml.Services.PublicTextReading.Stages;
 
 public sealed class AttachedNewsReadings(StageModels models, INewsModel? model = null, ArticleFactReadings? facts = null)
 {
+    internal string? ModelVersion => model?.Version;
+
     public async IAsyncEnumerable<(string ReadingKey, Task<NewsReading> Reading)> ReadAsync(IReadOnlyList<NewsStageRequest> requests, DateOnly? asOf, IEnumerable<EventScores> stored,
         [EnumeratorCancellation] CancellationToken ct)
     {
@@ -32,12 +34,16 @@ public sealed class AttachedNewsReadings(StageModels models, INewsModel? model =
         var started = facts?.Started() ?? 0;
         var staged = requests.Where(r => !r.DigestOnly).ToList();
         var stages = staged.Zip(models.Answer([.. staged.Select(r => new PersonNews(r.Texts, r.Names))], stop)).ToDictionary(x => x.First.ReadingKey, x => x.Second, StringComparer.Ordinal);
-        var allStages = Task.WhenAll(stages.Values);
         var digests = Digests(requests, asOf, reader, stop).ToList();
-        var factsOf = requests.Zip(digests).SelectMany(x => x.First.Texts.Select((text, t) => (Text: text, Article: ArticleAsync(News(x.First, t, asOf), x.Second, t))))
-            .GroupBy(x => x.Text, x => x.Article, StringComparer.Ordinal).ToDictionary(same => same.Key, same => FactsAsync([.. same], allStages, started, stop), StringComparer.Ordinal);
-        return [.. requests.Zip(digests, (request, digest) => ReadingAsync(digest, stages.GetValueOrDefault(request.ReadingKey), [.. request.Texts.Select(text => factsOf[text])]))];
+        var factsOf = facts is null ? [] : FactsOf(facts, Task.WhenAll(stages.Values));
+        return [.. requests.Zip(digests, (request, digest) => ReadingAsync(digest, stages.GetValueOrDefault(request.ReadingKey), [.. request.Texts.Select(text => factsOf.GetValueOrDefault(text, NoFacts))]))];
+
+        Dictionary<string, Task<ArticleFactsReading?>> FactsOf(ArticleFactReadings asked, Task allStages) =>
+            requests.Zip(digests).SelectMany(x => x.First.Texts.Select((text, t) => (Text: text, Article: ArticleAsync(News(x.First, t, asOf), x.Second, t))))
+                .GroupBy(x => x.Text, x => x.Article, StringComparer.Ordinal).ToDictionary(same => same.Key, same => FactsAsync(articles => asked.ReadAsync(articles, started, stop), [.. same], allStages), StringComparer.Ordinal);
     }
+
+    private static readonly Task<ArticleFactsReading?> NoFacts = Task.FromResult<ArticleFactsReading?>(null);
 
     private static IEnumerable<Task<IReadOnlyList<NewsDigestReading>>> Digests(IReadOnlyList<NewsStageRequest> requests, DateOnly? asOf, NewsModelMemo? reader, CancellationToken stop)
     {
@@ -65,12 +71,11 @@ public sealed class AttachedNewsReadings(StageModels models, INewsModel? model =
         return new(news, digest.People, digest.Events);
     }
 
-    private async Task<ArticleFactsReading?> FactsAsync(Task<ReadArticle>[] same, Task allStages, long started, CancellationToken stop)
+    private static async Task<ArticleFactsReading?> FactsAsync(Func<IReadOnlyList<ReadArticle>, Task<ArticleFactsReading?>> read, Task<ReadArticle>[] same, Task allStages)
     {
-        if (facts is null) return null;
         await Task.WhenAll([allStages, .. same]).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
         var articles = await Task.WhenAll(same.Where(article => article.IsCompletedSuccessfully)).ConfigureAwait(false);
-        return articles.Length == 0 ? null : (await facts.ReadAsync(articles, started, stop).ConfigureAwait(false))[0];
+        return articles.Length == 0 ? null : await read(articles).ConfigureAwait(false);
     }
 
     private static async Task<NewsReading> ReadingAsync(Task<IReadOnlyList<NewsDigestReading>> digests, Task<PersonNews>? stage, Task<ArticleFactsReading?>[] facts)

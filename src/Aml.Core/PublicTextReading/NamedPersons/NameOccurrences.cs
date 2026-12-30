@@ -6,7 +6,7 @@ namespace Aml.Core.PublicTextReading.NamedPersons;
 internal static class NameOccurrences
 {
     internal static IEnumerable<int> Of(string text, string name) =>
-        SentenceText.Occurrences(text, name, StringComparison.OrdinalIgnoreCase)
+        WordPlaces.Apart(text, name, StringComparison.OrdinalIgnoreCase)
             .Where(at => !GoesOnAsLongerName(text, name.Length, at) && SearchedNameForms.IsMention(text, at, at + name.Length));
 
     internal static bool GoesOnAsLongerName(string text, int length, int at)

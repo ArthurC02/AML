@@ -21,7 +21,7 @@ internal sealed class RulingText
     {
         (this.lines, this.heading, headed) = (lines, heading, heading >= 0);
         Release = !headed || TextSpacing.RemoveWhiteSpace(lines[heading]) != StageGlossary.OrderHeadingWord;
-        subjects = [.. names.Take(SentenceText.MaxNames).Where(n => n.Length > 1)];
+        subjects = [.. SentenceText.SearchedNames(names)];
         (Defendant, var sole) = Release ? OpeningDefendants(lines, heading) : ListedDefendants(lines.Take(heading));
         if (sole) subjects.Add(StageGlossary.Defendant);
         var (first, most) = (heading + 1, Release ? StageGlossary.MaxReleaseLines : StageGlossary.MaxOrderLines);
@@ -111,7 +111,7 @@ internal sealed class RulingText
 
     private bool SentencedByRowNumber()
     {
-        var numbers = Names.SelectMany(n => SentenceText.Occurrences(Whole, n, StringComparison.OrdinalIgnoreCase).Select(at => StagePatterns.RowNumber().Match(Whole, at + n.Length)))
+        var numbers = Names.SelectMany(n => WordPlaces.Apart(Whole, n, StringComparison.OrdinalIgnoreCase).Select(at => StagePatterns.RowNumber().Match(Whole, at + n.Length)))
             .Where(m => m.Success).Select(m => Number(m.Groups[1])).ToHashSet();
         return numbers.Count > 0 && CjkText.Sentences(headed ? Order : Whole)
             .Where(s => StagePatterns.OrderSentence().IsMatch(s) && !StagePatterns.NotThisOrder().IsMatch(s))

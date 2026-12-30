@@ -1,7 +1,7 @@
 using Aml.Core.SharedKernel;
-using Aml.Infra.Cases.Txt;
+using Aml.Infra.PartiesAndLists.Txt;
 
-namespace Aml.Tests.Unit.Cases;
+namespace Aml.Tests.Unit.PartiesAndLists;
 
 [Unit(typeof(ContactAddressReader))]
 public class ContactAddressReaderTests

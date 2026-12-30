@@ -1,5 +1,6 @@
 using Aml.Core.IdentityAdjudication.PairEvidence.Notes;
 using Aml.Core.IdentityAdjudication.PairEvidence.Parameters;
+using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Dates;
 using Aml.Core.SharedKernel.Ids;
 
@@ -43,7 +44,7 @@ internal static class EvidenceNoteWords
 
     public static string Ages(int min, int max) => min == max ? $"{max} 歲" : $"{min}～{max} 歲";
 
-    public static string Dates(IEnumerable<PartialDate> dates) => string.Join("、", dates);
+    public static string Dates(IEnumerable<PartialDate> dates) => Phrasing.Join(dates.Select(d => d.ToString()));
 
     public static string NewsBirthDates(string written) => $"新聞所載出生日期 {written}";
 

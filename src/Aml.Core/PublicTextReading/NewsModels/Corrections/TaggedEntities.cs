@@ -63,7 +63,7 @@ internal static class TaggedEntities
         {
             var inside = wellFormed.Where(o => o.Length < n.Length && n.Contains(o, StringComparison.Ordinal)
                 && (o.Length >= 3 || (n.Length == 3 && n.StartsWith(o, StringComparison.Ordinal) && (n[2] == CorrectionText.OffenderMark || NameCandidates.AfterName.Contains(n[2], StringComparison.Ordinal))))).ToList();
-            canonical[n] = inside.Count == 1 ? inside[0] : n;
+            canonical[n] = OnlyOne(inside) ?? n;
         }
     }
 
@@ -82,7 +82,7 @@ internal static class TaggedEntities
         foreach (var n in people.Where(n => canonical[n] == n).OrderBy(n => n.Length))
         {
             var longer = people.Where(o => o.Length > n.Length && !wellFormed.Contains(o) && canonical[o] == o && o.Contains(n, StringComparison.Ordinal)).ToList();
-            canonical[n] = longer.Count == 1 ? longer[0] : n;
+            canonical[n] = OnlyOne(longer) ?? n;
         }
     }
 
@@ -92,7 +92,7 @@ internal static class TaggedEntities
         {
             var full = people.Where(o => canonical[o] == o && NativeNameForms.AnonymisedSurname(o) is null && !BareRoles.ContainsKey(o)
                 && TextCharacters.IsCjk(o[0]) && NativeNameForms.Surname(o) == NativeNameForms.AnonymisedSurname(n) && MajorityRole(found, o) == MajorityRole(found, n)).ToList();
-            canonical[n] = full.Count == 1 ? full[0] : n;
+            canonical[n] = OnlyOne(full) ?? n;
         }
     }
 
@@ -102,9 +102,11 @@ internal static class TaggedEntities
         {
             var party = BareRoles[n];
             var only = people.Where(o => canonical[o] == o && !BareRoles.ContainsKey(o) && MajorityRole(found, o) == party).ToList();
-            canonical[n] = only.Count == 1 ? only[0] : null;
+            canonical[n] = OnlyOne(only);
         }
     }
+
+    private static string? OnlyOne(List<string> names) => names is [var one] ? one : null;
 
     private static string MajorityRole(List<(string Name, string Role)> found, string n) =>
         found.Where(s => s.Name == n).GroupBy(s => s.Role, StringComparer.Ordinal).OrderByDescending(r => r.Count()).First().Key;
@@ -144,11 +146,8 @@ internal static class TaggedEntities
 
     private static readonly string[] RoleWords = ["共同被告", "被告人", "上訴人", "被害人", "告訴人", "嫌疑人", "被告", "嫌犯", "犯嫌", "證人"];
 
-    private static string Organisation(string n, List<string> organisations)
-    {
-        var longer = organisations.Where(o => o.Length > n.Length && o.Contains(n, StringComparison.Ordinal)).ToList();
-        return longer.Count == 1 ? longer[0] : n;
-    }
+    private static string Organisation(string n, List<string> organisations) =>
+        OnlyOne([.. organisations.Where(o => o.Length > n.Length && o.Contains(n, StringComparison.Ordinal))]) ?? n;
 
     private static bool WellFormed(string n) =>
         n.Length is >= 2 and <= 4 && n.All(TextCharacters.IsCjk) && Surnames.IsCommonSurname(n[0]);

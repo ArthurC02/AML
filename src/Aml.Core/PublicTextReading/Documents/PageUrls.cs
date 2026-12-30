@@ -1,6 +1,4 @@
-using Aml.Core.PublicTextReading.Documents;
-
-namespace Aml.Core.Cases;
+namespace Aml.Core.PublicTextReading.Documents;
 
 public sealed record PageUrls(IReadOnlyList<string> Canonical, IReadOnlyList<BrokenPageUrl> Broken, bool TooMany)
 {

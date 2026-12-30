@@ -50,7 +50,7 @@ public readonly record struct WrittenText
     {
         var written = Written;
         if (ReadsAsWritten || part.Length == 0) return [part];
-        return [.. SentenceText.Occurrences(Read, part, StringComparison.Ordinal).Select(at => written.Substring(at, part.Length)).Distinct(StringComparer.Ordinal)];
+        return [.. WordPlaces.Apart(Read, part, StringComparison.Ordinal).Select(at => written.Substring(at, part.Length)).Distinct(StringComparer.Ordinal)];
     }
 
     internal string? FirstWriting(string part) => Writings(part) is [var first, ..] ? first : null;

@@ -1,12 +1,13 @@
 using System.Buffers.Text;
 using System.Text.Json;
+using Aml.Core.SharedKernel.TextCleaning;
 
 namespace Aml.Infra.GoogleCloud;
 
 internal sealed class GoogleToken
 {
     private GoogleToken(string? value, DateTimeOffset expires) =>
-        (Value, Expires) = value is { Length: > 0 } && value.All(c => c is > ' ' and < '\u007f') ? (value, expires) : throw new FormatException();
+        (Value, Expires) = value is { Length: > 0 } && value.All(TextCharacters.IsVisibleAscii) ? (value, expires) : throw new FormatException();
 
     public string Value { get; }
 

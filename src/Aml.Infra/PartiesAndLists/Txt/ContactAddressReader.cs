@@ -1,11 +1,10 @@
 using Aml.Core.PartiesAndLists.Parties;
 using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Normalization;
-using Aml.Infra.PartiesAndLists.Txt;
-using static Aml.Infra.Cases.Txt.SubjectFields;
 using static Aml.Infra.PartiesAndLists.Txt.ExportCells;
+using static Aml.Infra.PartiesAndLists.Txt.SubjectFields;
 
-namespace Aml.Infra.Cases.Txt;
+namespace Aml.Infra.PartiesAndLists.Txt;
 
 internal static class ContactAddressReader
 {
@@ -22,7 +21,7 @@ internal static class ContactAddressReader
             .ToList();
         findings.AddRange(MissingFieldFindings(blocks.Where(b => b.Raw.Length == 0).Select(b => (b.Role, true, (string?)b.Raw))));
         return blocks
-            .Where(b => SourceValues.NullIfPlaceholder(b.Raw) is not null)
+            .Where(b => SourceValues.HasValue(b.Raw))
             .Select(b => MakeAddress(b.Role, b.Raw, new ExportField(contact[b.Heading], BlockCountry(contact, b.Heading), findings)))
             .ToList();
     }

@@ -1,4 +1,3 @@
-using Aml.Core.PublicTextReading.NamedPersons;
 using Aml.Core.PublicTextReading.NewsModels.Asking;
 using Aml.Core.PublicTextReading.NewsModels.Asking.Questions;
 using Aml.Core.PublicTextReading.NewsModels.EvidenceTerms;
@@ -11,8 +10,8 @@ internal static class OwnerInputs
 {
     internal static int Label(string label) => EventLabels.All.ToList().IndexOf(label);
 
-    internal static OwnerEntity Suspect(string name, params (NewsEventType Type, double P)[] events) =>
-        new(name, [], false, NewsPartyRole.Suspect, false, 1, [.. events.Select(e => new NewsModelEvent(e.Type, NewsCertainty.Stated, e.P, ""))]);
+    internal static (TaggedEntity Person, EventAnswers.ListedEvents Listed) Suspect(string name, params (NewsEventType Type, double P)[] events) =>
+        (ParticipantInputs.Suspect(name), new(events.ToDictionary(e => new EventStep(e.Type, NewsCertainty.Stated), e => new ListedEvent(e.P, ""))));
 
     internal static LoggedAnswer Asked(string name, string sentence, bool first, string label, float p)
     {
@@ -21,5 +20,9 @@ internal static class OwnerInputs
         return new(name, sentence, first, probabilities);
     }
 
-    internal static List<EventSubject> Subjects(params OwnerEntity[] entities) => EventSubject.Of(entities, false, []);
+    internal static List<EventSubject> Subjects(params (TaggedEntity Person, EventAnswers.ListedEvents Listed)[] people) =>
+        EventSubject.Of(ParticipantInputs.Roster("", [.. people.Select(p => p.Person)]), [.. people.Select(p => p.Listed)], []);
+
+    internal static SubjectOptions[] Options(EventRoster roster, (TaggedEntity Person, EventAnswers.ListedEvents Listed)[] people, LoggedAnswer[] answers) =>
+        OwnerFeatures.Of(roster with { Entities = [.. people.Select(p => p.Person)], Profile = [.. people.Select(_ => false)] }, [.. people.Select(p => p.Listed)], answers);
 }

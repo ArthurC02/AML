@@ -13,11 +13,12 @@ internal static partial class SearchRunConfiguration
     public static void AddSearchRuns(this IServiceCollection services, IConfiguration configuration, BatchOptions batchOptions)
     {
         var section = configuration.GetSection("Search");
-        var options = new SearchOptions
+        var options = new SearchOptions();
+        options = options with
         {
-            MaxQueries = section.GetValue<int?>("MaxQueries") ?? 4,
-            MaxWait = TimeSpan.FromMinutes(section.GetValue<double?>("MaxWaitMinutes") ?? 60),
-            DocumentWait = TimeSpan.FromSeconds(section.GetValue<double?>("DocumentWaitSeconds") ?? 30),
+            MaxQueries = section.GetValue<int?>("MaxQueries") ?? options.MaxQueries,
+            MaxWait = TimeSpan.FromMinutes(section.GetValue<double?>("MaxWaitMinutes") ?? options.MaxWait.TotalMinutes),
+            DocumentWait = TimeSpan.FromSeconds(section.GetValue<double?>("DocumentWaitSeconds") ?? options.DocumentWait.TotalSeconds),
         };
         var searches = configuration["Platform:Url"] is { Length: > 0 } || section["Provider"] is { Length: > 0 };
         options.Validate(batchOptions, searches);

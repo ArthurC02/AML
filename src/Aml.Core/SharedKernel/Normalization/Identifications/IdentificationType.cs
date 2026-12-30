@@ -1,11 +1,11 @@
 namespace Aml.Core.SharedKernel.Normalization.Identifications;
 
-internal readonly record struct IdentificationType
+public readonly record struct IdentificationType
 {
     internal const string NationalId = "TW_NATIONAL_ID";
     internal const string Passport = "PASSPORT";
     internal const string ResidentCertificate = "TW_RESIDENT_CERTIFICATE";
-    internal const string RegistrationNumber = "REGISTRATION_NUMBER";
+    public const string RegistrationNumber = "REGISTRATION_NUMBER";
     internal const string ImoNumber = "IMO_NUMBER";
 
     private IdentificationType(string? code) => Code = code;

@@ -1,4 +1,5 @@
 using Aml.Core.PublicTextReading.Digest;
+using Aml.Core.PublicTextReading.NewsModels;
 using Aml.Core.PublicTextReading.Stages.Vote;
 using Aml.Core.SharedKernel.Dates;
 using Aml.Core.SharedKernel.Ids;
@@ -20,7 +21,7 @@ public enum ReadTextProblem { PageNotHeld, ItemNotRead }
 
 public interface INewsStageReadings
 {
-    bool ReadsDigests => false;
+    ModelInUse NewsModel => ModelInUse.NotKnownHere;
 
     IAsyncEnumerable<(string ReadingKey, NewsReading Reading)> ReadAsync(IReadOnlyList<NewsStageRequest> requests, DateOnly asOf, CancellationToken ct);
 }

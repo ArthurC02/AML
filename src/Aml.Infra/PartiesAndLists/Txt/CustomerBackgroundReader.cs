@@ -2,11 +2,10 @@ using System.Text.RegularExpressions;
 using Aml.Core.PartiesAndLists.Parties;
 using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Normalization;
-using Aml.Infra.PartiesAndLists.Txt;
-using static Aml.Infra.Cases.Txt.SubjectFields;
 using static Aml.Infra.PartiesAndLists.Txt.ExportCells;
+using static Aml.Infra.PartiesAndLists.Txt.SubjectFields;
 
-namespace Aml.Infra.Cases.Txt;
+namespace Aml.Infra.PartiesAndLists.Txt;
 
 internal static partial class CustomerBackgroundReader
 {
@@ -24,22 +23,22 @@ internal static partial class CustomerBackgroundReader
 
     private const int MinTaxIdLength = 8;
 
-    internal static ScreenedSubject Read(CaseExport export)
+    internal static ScreenedSubject Read(string[] lines, (List<Address> Addresses, List<Finding> Findings) contact, List<Relative>? relatives)
     {
-        var background = new BackgroundFile(export.Lines(FileName).Select(l => l.Trim()).ToArray());
+        var background = new BackgroundFile([.. lines.Select(l => l.Trim())]);
         var alias = Name(background.Field("客戶別名"));
         var names = new[] { Name(background.Field("本地名稱")), Name(background.Field("客戶名稱")), alias }.OfType<string>().Distinct().ToList();
         var nationalities = background.Field("國籍 1").ReadCountries(strict: true).Concat(background.Field("國籍 2").ReadCountries(strict: true)).Distinct().ToList();
-        var addresses = Addresses(export, background.Findings);
+        background.Findings.AddRange(contact.Findings);
         var dob = Date(background.Field(FieldLabels.SubjectBirthDate));
         var opened = Date(background.Field("開戶日期"));
 
         return new ScreenedSubject(
             SubjectRole.Customer, null, names, background.Field(FieldLabels.Gender).ReadGender(), dob, nationalities, Identification(background.Field),
-            null, background.Value("稅號/統一編號") is { Length: >= MinTaxIdLength } taxId ? taxId : null, Occupation(background.Value("職業")), Dedupe(addresses, out var dup), AddressFindings(addresses, dup, background.Findings),
+            null, background.Value("稅號/統一編號") is { Length: >= MinTaxIdLength } taxId ? taxId : null, Occupation(background.Value("職業")), Dedupe(contact.Addresses, out var dup), AddressFindings(contact.Addresses, dup, background.Findings),
             PartyType: background.Value("客戶類型"))
         {
-            Relatives = Relatives(export),
+            Relatives = relatives,
             Title = background.Value("職位") ?? background.Value("職稱"),
             AccountOpenedOn = opened,
         };
@@ -72,16 +71,6 @@ internal static partial class CustomerBackgroundReader
 
         public string? Value(string label) => Field(label).Value;
     }
-
-    private static List<Address> Addresses(CaseExport export, List<Finding> findings) =>
-        export.Contains(ContactAddressReader.FileName)
-            ? CaseExport.ReadOrMalformed(ContactAddressReader.FileName, () => ContactAddressReader.Read(export.Lines(ContactAddressReader.FileName), findings))
-            : [];
-
-    private static List<Relative>? Relatives(CaseExport export) =>
-        export.Contains(RelatedPartyReader.FileName)
-            ? CaseExport.ReadOrMalformed(RelatedPartyReader.FileName, () => RelatedPartyReader.RelatedPeople(export.Lines(RelatedPartyReader.FileName)))
-            : null;
 
     private static string? Occupation(string? raw) => raw is null ? null : TrailingCode().Replace(raw, "");
 

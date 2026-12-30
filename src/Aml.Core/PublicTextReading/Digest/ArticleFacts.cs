@@ -38,7 +38,7 @@ public static class ArticleFacts
         public string Quote { get; } = sentence.Text.Written.Trim();
 
         public IEnumerable<Range> Places(string piece) =>
-            SentenceText.Occurrences(_compact.Text, piece, StringComparison.Ordinal).Select(at => _compact.Offsets[at]..(_compact.Offsets[at + piece.Length - 1] + 1));
+            WordPlaces.Apart(_compact.Text, piece, StringComparison.Ordinal).Select(at => _compact.Offsets[at]..(_compact.Offsets[at + piece.Length - 1] + 1));
 
         public bool IsOfAnAgency(Range place) => EventSlots.Agencies(sentence.Text).Any(a => place.Start.Value < a.Index + a.Length && place.End.Value >= a.Index);
     }

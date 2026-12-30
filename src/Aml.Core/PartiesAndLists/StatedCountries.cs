@@ -10,5 +10,5 @@ internal sealed record StatedCountries(IReadOnlyList<string> Values, IReadOnlyLi
     internal bool ReadWhole => Values.All(IsReadAsCountries) && !Findings.Any(f => f.Is(SharedKernel.Findings.Ambiguous, Field));
 
     private static bool IsReadAsCountries(string value) =>
-        SourceValues.NullIfPlaceholder(value) is null || Countries.TypedCountries(value).Count > 0 && (CountryCode.Of(value.Trim()) is not null || !Countries.CountryValues(value).Ambiguous);
+        !SourceValues.HasValue(value) || Countries.TypedCountries(value).Count > 0 && (CountryCode.Of(value.Trim()) is not null || !Countries.CountryValues(value).Ambiguous);
 }

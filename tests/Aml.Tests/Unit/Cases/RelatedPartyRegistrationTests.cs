@@ -4,7 +4,7 @@ using static Aml.Tests.Unit.Cases.RelatedPartyFiles;
 
 namespace Aml.Tests.Unit.Cases;
 
-[Unit(typeof(RelatedPartyReader))]
+[Unit(typeof(TxtCaseReader))]
 public class RelatedPartyRegistrationTests
 {
     [Theory]

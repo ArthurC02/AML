@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using Aml.Core.PublicTextReading.Lookups;
+using Aml.Core.SharedKernel.Dates;
 
 namespace Aml.Contracts.PublicTextReading;
 
@@ -21,7 +22,7 @@ public sealed record LookupPersonsRequest([property: Required, MinLength(1), Max
 
     public const int MaxNameFormLength = 200;
 
-    public const int EarliestBirthYear = 1800;
+    public const int EarliestBirthYear = PartialDate.EarliestYear;
 
     public const int MaxSources = 2;
 

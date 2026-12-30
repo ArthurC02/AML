@@ -4,6 +4,7 @@ using Aml.Core.PublicTextReading.NamedPersons;
 using Aml.Core.PublicTextReading.Stages.Rules;
 using Aml.Core.SharedKernel.Dates;
 using Aml.Core.SharedKernel.Ids;
+using Aml.Core.SharedKernel.TextCleaning;
 
 namespace Aml.Core.PublicTextReading.Documents;
 
@@ -23,16 +24,8 @@ public sealed record FoundPerson(string Name, IReadOnlyList<DocumentMention> Spa
             NewsGenders.OnlyStated(Identifiers), stage, basis, Events, ReadBy);
     }
 
-    private int? Locate(string text, string? value) => string.IsNullOrEmpty(value) ? null : NearestOccurrence(text, value);
-
-    private int? NearestOccurrence(string text, string value)
-    {
-        (int? At, int Distance) best = (null, int.MaxValue);
-        var at = text.IndexOf(value, StringComparison.Ordinal);
-        for (var n = 0; at >= 0 && n < MaxOccurrences; n++, at = text.IndexOf(value, at + 1, StringComparison.Ordinal))
-            best = Distance(at) is var d && d < best.Distance ? (at, d) : best;
-        return best.At;
-    }
+    private int? Locate(string text, string? value) => Spans.Count == 0 ? null
+        : WordPlaces.Every(text, value ?? "", StringComparison.Ordinal).Take(MaxOccurrences).Select(at => (int?)at).MinBy(at => Distance(at!.Value));
 
     private int Distance(int at)
     {

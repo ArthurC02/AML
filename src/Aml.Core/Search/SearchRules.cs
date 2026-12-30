@@ -26,8 +26,7 @@ public static class SearchQueries
         new("REGULATORY", ["裁罰", "警示", "撤照", "停業"], LegalPersonOnly: true),
     ];
 
-    private static readonly Lazy<Dictionary<int, int>> HansHant = new(() =>
-        EmbeddedTables.Lines("hans-hant.txt").Select(l => l.EnumerateRunes().ToArray()).ToDictionary(r => r[0].Value, r => r[1].Value));
+    private static readonly Lazy<Dictionary<int, int>> HansHant = new(() => CharacterVariants.HansHant().ToDictionary());
 
     public static IReadOnlyList<KeywordList> ListsFor(bool legalPerson, IReadOnlyList<KeywordList>? lists = null) => [.. (lists ?? Taiwan).Where(l => legalPerson || !l.LegalPersonOnly)];
 

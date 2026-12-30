@@ -26,7 +26,7 @@ public sealed class ArticleFactCaseTests : ServiceTestBase
         var clock = new ManualTimeProvider(T0);
         using var http = new HttpClient(server ?? new Server((_, _) => Reply("{}"))) { BaseAddress = new Uri("http://llm.test/v1") };
         var facts = server is null ? null : new ArticleFactReadings(new LlmArticleFactReader(new LlmChat(http, "gemma"), FakeStageReader.LlmLimits), clock);
-        var reading = TestCases.Reading(new InProcessNewsStageReadings(new([], clock)), facts: facts);
+        var reading = TestCases.Reading(new StageModels([], clock), facts: facts);
         var created = await TestCases.Service(_cases, clock, reading).CreateAsync("s-" + key, new TriggerEventId("e-" + key), input, ct);
         return (await _cases.GetAnalysisAsync(created.CaseId, 1, ct))!;
     }

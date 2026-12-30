@@ -21,14 +21,12 @@ public static class CaseAnalyzer
         List<RaisedAlert> raised =
         [
             .. listed.Select(a => new RaisedAlert(Pair(a.Listed.Profile, a.News), a.Conditions(stageReadings, asOf), a.Rows)),
-            .. DocumentAlerts(input, documents).Select(x => new RaisedAlert(Pair(x.Profile, x.News), SourceConditions.FromDocument(x.Person, x.Profile, Read(x.Person, x.News.Text)))),
+            .. DocumentAlerts(input, documents).Select(x => new RaisedAlert(Pair(x.Profile, x.News), SourceConditions.FromDocument(x.Person, Read(x.Person, x.News.Text)))),
             .. FirmAlerts(input, documents).Select(x => new RaisedAlert(Pair(x.Profile), SourceConditions.FromPageAssessment(x.Record.PageAssessment!))),
         ];
         return new CaseAnalysis(raised.ConvertAll(alert => alert.Decide(rules)), notEvaluated, input.ImportedDecisions, documents, input.Retrieved?.Candidates, input.DocumentOutcomes(), input.UnreadCandidateRows,
             input.JudgmentLookup, input.LatestSearch);
     }
-
-    public static IReadOnlyList<NewsStageRequest> StageReadingRequests(CaseInput input) => [.. ListStageRequests(input), .. DocumentRequests(input).Where(r => !r.DigestOnly)];
 
     private static IReadOnlyList<NewsStageRequest> ListStageRequests(CaseInput input) =>
         [.. ListAlerts(input).Alerts.DistinctBy(alert => alert.ProfileId).Where(alert => alert.News.Count > 0 && SourceConditions.TakesNewsReading(alert.Listed))
@@ -50,7 +48,7 @@ public static class CaseAnalyzer
 
     private static IEnumerable<NewsStageRequest> DocumentRequests(CaseInput input) =>
         (input.ScreenedDocuments() ?? []).DistinctBy(document => document.DocumentId)
-            .SelectMany(document => (document.Persons ?? []).Select(person => (Document: document, Person: person, News: DocumentCandidates.News(document), DocumentCandidates.Profile(person).Names)))
+            .SelectMany(document => (document.Persons ?? []).Select(person => (Document: document, Person: person, News: DocumentCandidates.News(document), Names: person.UnmaskedNames())))
             .Where(x => x.Names.Count > 0)
             .Select(x => Request(x.Person.ProfileKey.ToString(), [x.News], x.Names) with { DigestOnly = x.Document.JudgmentId is not null });
 

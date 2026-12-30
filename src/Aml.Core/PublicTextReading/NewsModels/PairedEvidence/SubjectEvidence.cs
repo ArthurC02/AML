@@ -21,7 +21,7 @@ internal sealed class SubjectEvidence
         this.subject = subject;
         this.actors = actors;
         this.document = document;
-        accepted = document.Core[subject].Concat(actors.SelectMany(a => document.Supported[a])).ToHashSet();
+        accepted = document.Core[subject].Concat(document.Reading.Evidence.Where(t => t.Supported && actors.Contains(t.Site.Who)).Select(t => t.Site.Label)).ToHashSet();
         var (bag, models) = (actors.SelectMany(a => document.Rows[a]).ToArray(), document.Models);
         Lazy<float[]> own = new(() => BagScore.Read(bag.Select(r => document.Subject.Build(r.Person, r.SentenceIndex)), models.SubjectReader));
         readers = document.Cast is not { } cast ? [own]

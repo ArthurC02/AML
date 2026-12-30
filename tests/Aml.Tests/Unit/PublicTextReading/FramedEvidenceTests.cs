@@ -2,8 +2,8 @@ using Aml.Core.PublicTextReading.NewsModels.Participants.Frames;
 
 namespace Aml.Tests.Unit.PublicTextReading;
 
-[Unit(typeof(SupportedEvents))]
-public sealed class SupportedEventsTests
+[Unit(typeof(FramedEvidence))]
+public sealed class FramedEvidenceTests
 {
     [Theory]
     [InlineData(.40f, 0f, 0f, false, false, false, false, false, false, false, true)]
@@ -23,9 +23,7 @@ public sealed class SupportedEventsTests
         bool inside, bool local, bool cross, bool multi, bool supported)
     {
         var site = new ParticipantEvidence(0, "Detention", 0, 3, same, shared, lost, answer, earlier, current);
-        var evidence = new FramedEvidence(site, inside, cross, multi, local);
 
-        Assert.Equal(supported, evidence.Supported);
-        Assert.Equal(supported, SupportedEvents.Of([evidence], 1)[0].Contains("Detention"));
+        Assert.Equal(supported, new FramedEvidence(site, inside, cross, multi, local).Supported);
     }
 }

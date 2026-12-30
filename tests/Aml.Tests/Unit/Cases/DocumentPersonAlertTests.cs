@@ -162,7 +162,7 @@ public class DocumentPersonAlertTests
         var input = Input(document with { Persons = reading.Persons, Model = reading.Model });
         var analysed = new AnalysedCase(input, CaseAnalyzer.Analyze(input, TestDates.AsOf), TestDates.AsOf, IdentityRules.Default, new(knownHere, version));
 
-        var explanation = ExplanationBuilder.Build(analysed, CaseNews.Digests(input, analysed.Analysis));
+        var explanation = ExplanationBuilder.Build(analysed, CaseNews.Digests(input));
 
         Assert.EndsWith($"；此人由新聞模型讀出（MODEL_READ）{said}。", Assert.Single(explanation.Alerts).Summary.ProfileData, StringComparison.Ordinal);
         var page = Assert.Single(CaseReport.Of(ReportedCase.Record(), CaseRevisions.First(analysed.Analysis, explanation)).Candidates);

@@ -1,8 +1,13 @@
+using System.Net.Sockets;
+
 namespace Aml.Infra.Net;
 
 public static class Replies
 {
     public const int MaxRedirects = 5;
+
+    internal static bool IsUnreachable(Exception e, CancellationToken ct) =>
+        e is HttpRequestException or IOException or SocketException || e is OperationCanceledException && !ct.IsCancellationRequested;
 
     internal static async Task<byte[]?> ReadAtMost(HttpResponseMessage reply, int max, CancellationToken ct, bool truncate = false)
     {

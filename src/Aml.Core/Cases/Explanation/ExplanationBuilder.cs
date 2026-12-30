@@ -9,12 +9,7 @@ using Aml.Core.SharedKernel;
 
 namespace Aml.Core.Cases.Explanation;
 
-public sealed record AnalysedCase(CaseInput Input, CaseAnalysis Analysis, DateOnly AsOf, IdentityRules Rules, ModelInUse NewsModel)
-{
-    public IReadOnlyList<ReadArticle?> Articles(IReadOnlyList<IReadOnlyList<NewsDigest>> digests) =>
-        [.. Analysis.Alerts.Select(alert => alert.Profile.ProfileKey).Zip(digests).SelectMany(x => Input.NewsOf(x.First).Zip(x.Second, (item, digest) =>
-            x.First.IsDocumentFirm ? null : new ReadArticle(new(item.Text, item.PublishedOn, AsOf), digest.People, digest.Events)))];
-}
+public sealed record AnalysedCase(CaseInput Input, CaseAnalysis Analysis, DateOnly AsOf, IdentityRules Rules, ModelInUse NewsModel);
 
 public static class ExplanationBuilder
 {

@@ -36,7 +36,7 @@ internal sealed class ProfileDateReader(ProfileTables tables)
         return read.OfType<IReadOnlyList<PartialDate>>().SelectMany(d => d).Distinct().ToList();
     }
 
-    private static bool IsMissing(string? raw) => raw is not null && SourceValues.NullIfPlaceholder(raw) is null && !raw.Any(char.IsAsciiDigit);
+    private static bool IsMissing(string? raw) => raw is not null && !SourceValues.HasValue(raw) && !raw.Any(char.IsAsciiDigit);
 
     internal static bool? DeceasedFlag(string? raw, List<Finding> findings)
     {

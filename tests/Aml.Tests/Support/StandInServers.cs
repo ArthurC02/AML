@@ -35,10 +35,15 @@ internal sealed class HeldServer(CancellationTokenSource caller) : HttpMessageHa
 {
     public int Calls { get; private set; }
 
-    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         Calls++;
-        await caller.CancelAsync();
+        caller.Cancel();
+        return HeldAsync(cancellationToken);
+    }
+
+    private static async Task<HttpResponseMessage> HeldAsync(CancellationToken cancellationToken)
+    {
         await Task.Delay(Timeout.Infinite, cancellationToken);
         throw new InvalidOperationException("not reached");
     }

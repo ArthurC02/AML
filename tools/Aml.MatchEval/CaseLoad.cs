@@ -30,7 +30,7 @@ internal static partial class CaseLoad
     }
 
     internal static Dictionary<string, NewsStageReading> Stages(CaseInput input) =>
-        CaseAnalyzer.StageReadingRequests(input).ToDictionary(r => r.ReadingKey, r => NewsStageReading.Read(new(r.Texts, r.Names)));
+        CaseAnalyzer.NewsReadingRequests(input).Where(r => !r.DigestOnly).ToDictionary(r => r.ReadingKey, r => NewsStageReading.Read(new(r.Texts, r.Names)));
 
     internal static void SelfCheck()
     {

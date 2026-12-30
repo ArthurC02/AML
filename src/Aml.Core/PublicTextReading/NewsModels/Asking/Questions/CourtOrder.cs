@@ -16,13 +16,8 @@ internal static class CourtOrder
             && sentences.Take(Math.Max(order, 0)).Any(entities[i].WrittenIn))];
     }
 
-    private static bool AsDefendant(string s, string form)
-    {
-        var written = CourtOrderWords.Defendant + form;
-        var at = s.IndexOf(written, StringComparison.Ordinal);
-        while (at >= 0 && TriedElsewhere(s, at)) at = s.IndexOf(written, at + 1, StringComparison.Ordinal);
-        return at >= 0;
-    }
+    private static bool AsDefendant(string s, string form) =>
+        WordPlaces.Every(s, CourtOrderWords.Defendant + form, StringComparison.Ordinal).Any(at => !TriedElsewhere(s, at));
 
     private static bool TriedElsewhere(string s, int at) => at >= 2 && s.AsSpan(at - 2, 2) is CourtOrderWords.SameCase or CourtOrderWords.OtherCase;
 }

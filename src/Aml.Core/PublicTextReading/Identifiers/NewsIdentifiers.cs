@@ -1,8 +1,8 @@
 using System.Text.RegularExpressions;
 using Aml.Core.PublicTextReading.NamedPersons;
 using Aml.Core.PublicTextReading.Sentences;
+using Aml.Core.SharedKernel.Normalization;
 using Aml.Core.SharedKernel.Normalization.NameForms;
-using Aml.Core.SharedKernel.TextCleaning;
 
 namespace Aml.Core.PublicTextReading.Identifiers;
 
@@ -43,7 +43,7 @@ public static partial class NewsIdentifiers
 
         private void ReadForm(string form, HashSet<(int Start, int End)> mentionsOfAll)
         {
-            var asWord = wholeOnly && !form.Any(TextCharacters.IsCjk);
+            var asWord = wholeOnly && !CjkText.HasCjk(form);
             var mentions = SearchedNameForms.Occurrences(text, form).Select(at => (Start: at, End: at + form.Length)).Where(mentionsOfAll.Contains).Take(MaxPerForm + 1).ToList();
             if (mentions.Count > 0 && AnonymisedGender().Match(form) is { Success: true } g) found.Add(NewsIdentifierKind.Gender, g.Groups["g"].Value);
             var read = 0;

@@ -1,3 +1,4 @@
+using Aml.Core.PublicTextReading.Documents;
 using Aml.Hosting.Host;
 using Aml.Infra.Cases.Txt;
 using Aml.Services.Ports;
@@ -10,11 +11,11 @@ internal static class CaseProblems
     public const string InputIncomplete = "INPUT_INCOMPLETE";
     public const string InputUnreadable = "INPUT_UNREADABLE";
 
-    private static readonly string PageUrlsFix = $"Send pageUrls with at most {Core.Cases.PageUrls.Max} URLs, each an absolute http or https URL, without a user name or password, "
-        + $"on port 80 or 443, of at most {Core.PublicTextReading.Documents.PageUrl.MaxLength} characters.";
+    private static readonly string PageUrlsFix = $"Send pageUrls with at most {PageUrls.Max} URLs, each an absolute http or https URL, without a user name or password, "
+        + $"on port 80 or 443, of at most {PageUrl.MaxLength} characters.";
 
-    public static ProblemHttpResult PageUrlsRefused(Core.Cases.PageUrls urls) =>
-        ProblemResponses.Invalid($"Some page URLs cannot be taken: at most {Core.Cases.PageUrls.Max}, each fetchable.", PageUrlsFix,
+    public static ProblemHttpResult PageUrlsRefused(PageUrls urls) =>
+        ProblemResponses.Invalid($"Some page URLs cannot be taken: at most {PageUrls.Max}, each fetchable.", PageUrlsFix,
             urls.TooMany ? [new { parameter = "pageUrls", problem = "COUNT" }] : [.. urls.Broken.Select(b => new { parameter = "pageUrls", index = b.Index, rule = b.Rule })]);
 
     public static ProblemHttpResult Input(CaseInputException e) =>

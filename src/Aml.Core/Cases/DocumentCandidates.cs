@@ -37,7 +37,7 @@ public static class DocumentCandidates
 {
     public static DocumentScreening Screen(ScreenedSubject subject, DocumentRecord document, RetrievalMode mode = RetrievalMode.SourcePage) =>
         new(document.DocumentId, [.. (document.Persons ?? []).Select(p => Screen(subject, p, mode))], document.PageAssessment,
-            subject.IsEntity && document.PageAssessment is { Status: PageAssessmentStatus.Assessed } ? OneCandidate([.. Firms(document).Select(f => ScreenFirm(subject, f))]) : null);
+            subject.IsEntity && document.PageAssessment is { Status: PageAssessmentStatus.Assessed } ? OneCandidate([.. document.Firms().Select(f => ScreenFirm(subject, f))]) : null);
 
     private static List<DocumentFirmScreening> OneCandidate(List<DocumentFirmScreening> rows)
     {
@@ -53,8 +53,7 @@ public static class DocumentCandidates
     }
 
     public static SourceProfile Profile(DocumentPerson person) =>
-        new(person.ProfileKey, Gender: null, person.UnmaskedNames(), DatesOfBirth: [], Citizenship: [], AddressCountries: [], Categories: [], Keywords: [], Roles: [],
-            Relationships: [], OfficialList: null, Findings: person.ReadBy == PersonReadBy.ModelRead ? [Finding.ModelRead] : [], Sources: []);
+        SourceProfile.OfNames(person.ProfileKey, person.UnmaskedNames()) with { Findings = person.ReadBy == PersonReadBy.ModelRead ? [Finding.ModelRead] : [] };
 
     public static NewsItem News(DocumentRecord document)
     {
@@ -65,10 +64,6 @@ public static class DocumentCandidates
             document.DocumentId);
     }
 
-    public static IEnumerable<(ProfileKey Key, string Name)> Firms(DocumentRecord document) =>
-        (document.PageAssessment is { Status: PageAssessmentStatus.Assessed } j ? j.Parties : []).Where(p => p.Kind == PagePartyKind.Firm)
-            .Select((p, i) => (ProfileKey.DocumentFirm(document.DocumentId, i + 1, document.JudgmentId), p.Name));
-
     private static DocumentFirmScreening ScreenFirm(ScreenedSubject subject, (ProfileKey Key, string Name) firm)
     {
         var names = OrganisationNames.Compare(subject.Names, [firm.Name]);
@@ -76,13 +71,7 @@ public static class DocumentCandidates
     }
 
     public static SourceProfile FirmProfile(IReadOnlyList<DocumentFirmScreening> firms, DocumentFirmScreening candidate) =>
-        FirmProfile(candidate.ProfileKey, [.. firms.Where(f => f.ProfileKey == candidate.ProfileKey || f.SameAs == candidate.ProfileKey).Select(f => f.Name)]);
-
-    public static SourceProfile FirmProfile(ProfileKey profileKey, IReadOnlyList<string> names) =>
-        new(profileKey, Gender: null, names, DatesOfBirth: [], Citizenship: [], AddressCountries: [], Categories: [], Keywords: [], Roles: [],
-            Relationships: [], OfficialList: null, Findings: [], Sources: [], RecordType: EntityRecordType);
-
-    public const string EntityRecordType = "Entity";
+        SourceProfile.OfFirm(candidate.ProfileKey, [.. firms.Where(f => f.ProfileKey == candidate.ProfileKey || f.SameAs == candidate.ProfileKey).Select(f => f.Name)]);
 }
 
 public static class DocumentSnapshots

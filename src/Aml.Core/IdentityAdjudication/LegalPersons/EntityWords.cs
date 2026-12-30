@@ -1,3 +1,4 @@
+using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Ids;
 using Aml.Core.SharedKernel.Normalization;
 
@@ -11,7 +12,7 @@ internal static class EntityWords
 
     public static string ProfileSide(ProfileKey key) => $"名單 {key}";
 
-    public static string Names(IEnumerable<string> names) => string.Join("、", names.Select(n => $"「{n}」"));
+    public static string Names(IEnumerable<string> names) => Phrasing.Join(names.Select(n => $"「{n}」"));
 
     public static string NamesDiffer(string identifier, string subject, string profile) =>
         $"{identifier}相同，但名稱不完全相同：{SubjectSide}{subject}；{profile}；依{identifier}判定為同一實體，請留意名稱差異（更名、譯名或分支機構）";

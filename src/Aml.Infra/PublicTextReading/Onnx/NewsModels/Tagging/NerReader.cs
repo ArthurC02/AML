@@ -1,3 +1,4 @@
+using Aml.Core.PublicTextReading.NewsModels.Asking.EvidenceModels;
 using Microsoft.ML.OnnxRuntime;
 
 namespace Aml.Infra.PublicTextReading.Onnx.NewsModels.Tagging;
@@ -16,7 +17,7 @@ internal sealed class NerReader(InferenceSession ner, BertWordPiece tokenizer, i
         return new(tokens, sums.Probabilities, sums.Hidden);
     }
 
-    private void ReadWindow(List<BertWordPiece.Token> tokens, (int Start, int End) window, WindowSums sums)
+    private void ReadWindow(List<TextToken> tokens, (int Start, int End) window, WindowSums sums)
     {
         var ids = new long[window.End - window.Start + 2];
         ids[0] = tokenizer.Classification; ids[^1] = tokenizer.Separator;

@@ -21,11 +21,7 @@ public sealed class SharedEventTests
         NewsByProfileId = new Dictionary<ProfileId, IReadOnlyList<NewsItem>> { [new("1")] = [News("N1", first)], [new("2")] = [News("N2", second)] },
     };
 
-    private static CaseExplanation Explained(CaseInput input)
-    {
-        var analysis = CaseAnalyzer.Analyze(input, TestDates.AsOf);
-        return ExplanationBuilder.Build(input, analysis, CaseNews.Digests(input, analysis));
-    }
+    private static CaseExplanation Explained(CaseInput input) => ExplanationBuilder.Build(input, CaseAnalyzer.Analyze(input, TestDates.AsOf));
 
     private static string? Shared(CaseInput input) => Explained(input).SharedEvents is not { } events ? null
         : string.Join(" + ", events.Select(e => $"{e.Type} {e.Actor} {e.Date} {string.Join(',', e.Offences)}: {string.Join(' ', e.Reports.Select(r => $"{r.AlertNumber}[{r.SourceRef}]{r.SourceId}"))}"));

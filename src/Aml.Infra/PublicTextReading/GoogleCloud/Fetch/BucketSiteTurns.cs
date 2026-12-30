@@ -1,7 +1,6 @@
 using System.Net;
-using System.Security.Cryptography;
-using System.Text;
 using System.Text.Json;
+using Aml.Core.SharedKernel.Ids;
 using Aml.Infra.GoogleCloud;
 using Aml.Infra.PublicTextReading.GoogleCloud.Documents;
 using Aml.Infra.PublicTextReading.Web.Fetch;
@@ -22,7 +21,7 @@ public sealed class BucketSiteTurns(GoogleApi api, CloudDocumentSettings setting
 
     private readonly ObjectBucket bucket = new(api, settings.Bucket);
 
-    private static string NameOf(string authority) => "sites/" + Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(authority.ToLowerInvariant())));
+    private static string NameOf(string authority) => "sites/" + TextDigest.Of(authority.ToLowerInvariant());
 
     public async Task<bool> TakeAsync(string authority, TimeSpan gap, bool gapKnown, CancellationToken ct)
     {

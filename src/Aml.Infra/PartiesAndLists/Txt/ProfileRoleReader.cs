@@ -22,7 +22,7 @@ internal static class ProfileRoleReader
     private static PartialDate? RoleDate(string? raw, List<Finding> findings)
     {
         var date = PartialDate.Parse(raw);
-        if (date is null && SourceValues.NullIfPlaceholder(raw) is not null) findings.Add(Finding.Of(Unparseable, "職位"));
+        if (date is null && SourceValues.HasValue(raw)) findings.Add(Finding.Of(Unparseable, "職位"));
         return date;
     }
 

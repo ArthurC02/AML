@@ -84,17 +84,10 @@ internal sealed partial class StageEvidence(string text, IReadOnlyList<string> f
 
     private List<(int Start, int End)> Marks()
     {
-        var candidates = new List<(int Start, int End)>();
-        foreach (var f in forms) AddOccurrences(f, candidates);
+        var candidates = forms.SelectMany(f => WordPlaces.Every(text, f, StringComparison.Ordinal).Select(at => (Start: at, End: at + f.Length)));
         var taken = new List<(int Start, int End)>();
         foreach (var c in candidates.OrderByDescending(c => c.End - c.Start).ThenBy(c => c.Start)) TakeUnlessOverlapping(taken, c);
         return [.. taken.OrderBy(t => t.Start)];
-    }
-
-    private void AddOccurrences(string form, List<(int Start, int End)> spans)
-    {
-        for (var at = text.IndexOf(form, StringComparison.Ordinal); at >= 0; at = text.IndexOf(form, at + 1, StringComparison.Ordinal))
-            spans.Add((at, at + form.Length));
     }
 
     private static void TakeUnlessOverlapping(List<(int Start, int End)> taken, (int Start, int End) c)

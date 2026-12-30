@@ -3,7 +3,9 @@ using Aml.Contracts.Cases;
 using Aml.Core.Cases;
 using Aml.Core.PartiesAndLists.Parties;
 using Aml.Core.PartiesAndLists.Retrieval;
+using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Ids;
+using Aml.Infra.PartiesAndLists.Txt;
 using Aml.Infra.SharedKernel;
 using Aml.Services.Ports;
 
@@ -104,7 +106,7 @@ public sealed class TxtCaseReader : ICaseInputFiles
     {
         Require(export, null);
         var caseFile = export.Names.Single(CaseTable.IsFile);
-        var table = CaseExport.ReadOrMalformed(caseFile, () => CaseTable.Read(export.Lines(caseFile)));
+        var table = export.Read(caseFile, CaseTable.Read);
         Require(export, table.Subject.Category);
 
         var subject = ReadSubject(export, table.Subject);
@@ -120,6 +122,14 @@ public sealed class TxtCaseReader : ICaseInputFiles
 
     private static ScreenedSubject ReadSubject(CaseExport export, CaseTable.SubjectRow subjectRow) =>
         subjectRow.Category == CustomerCategory
-            ? CaseExport.ReadOrMalformed(CustomerBackgroundReader.FileName, () => CustomerBackgroundReader.Read(export))
-            : CaseExport.ReadOrMalformed(RelatedPartyReader.FileName, () => RelatedPartyReader.Read(export.Lines(RelatedPartyReader.FileName), subjectRow.Category, subjectRow.ReferenceNumber));
+            ? ReadCustomer(export)
+            : export.Read(RelatedPartyReader.FileName, lines => RelatedPartyReader.Read(lines, subjectRow.Category, subjectRow.ReferenceNumber));
+
+    private static ScreenedSubject ReadCustomer(CaseExport export)
+    {
+        List<Finding> contactFindings = [];
+        var addresses = export.Contains(ContactAddressReader.FileName) ? export.Read(ContactAddressReader.FileName, lines => ContactAddressReader.Read(lines, contactFindings)) : [];
+        var relatives = export.Contains(RelatedPartyReader.FileName) ? export.Read(RelatedPartyReader.FileName, RelatedPartyReader.RelatedPeople) : null;
+        return export.Read(CustomerBackgroundReader.FileName, lines => CustomerBackgroundReader.Read(lines, (addresses, contactFindings), relatives));
+    }
 }

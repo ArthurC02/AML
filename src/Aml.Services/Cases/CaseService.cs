@@ -5,7 +5,6 @@ using Aml.Core.Cases.State;
 using Aml.Core.IdentityAdjudication.MatchWeights;
 using Aml.Core.PublicTextReading;
 using Aml.Core.PublicTextReading.Digest;
-using Aml.Core.PublicTextReading.NewsModels.Asking;
 using Aml.Core.SharedKernel;
 using Aml.Services.Host;
 using Aml.Services.Ports;
@@ -64,46 +63,15 @@ public sealed class CaseService(ICaseStore store, TimeProvider clock, TimeZoneIn
     }
 }
 
-[method: System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "AML0023", Justification = "Injected: the readings, the rules and the two optional readers of the news")]
-public sealed class CaseReading(INewsStageReadings readings, IdentityRules rules, INewsModel? newsModel = null, ArticleFactReadings? facts = null)
+public sealed class CaseReading(INewsStageReadings readings, IdentityRules rules)
 {
     internal async Task<(AnalysedCase Analysed, IReadOnlyList<IReadOnlyList<NewsDigest>> Digests)> ReadAsync(CaseInput input, DateOnly asOf, RevisionWrite write, CancellationToken ct)
     {
-        if (!readings.ReadsDigests)
-        {
-            var started = facts?.Started() ?? 0;
-            var (analysed, digests) = await DigestedBesideAsync(async () => Analysed(await MadeAsync(CaseAnalyzer.StageReadingRequests(input), asOf, ifNotRead: null, ct).ConfigureAwait(false)),
-                stop => CaseNews.Digests(input, CaseAnalyzer.AlertProfiles(input), CaseNews.ReadBy(newsModel is null ? null : new NewsModelMemo(newsModel, [], stop), asOf)), ct).ConfigureAwait(false);
-            return (analysed, facts is null ? digests : CaseNews.WithFacts(digests, await facts.ReadAsync(analysed.Articles(digests), started, ct).ConfigureAwait(false)));
-        }
         var made = await MadeAsync(CaseAnalyzer.NewsReadingRequests(input), asOf, write.IfNewsNotRead, ct).ConfigureAwait(false);
-        return (Analysed(made), CaseNews.Digests(input, CaseAnalyzer.AlertProfiles(input), CaseNews.ReadIn(made)));
-
-        AnalysedCase Analysed(IReadOnlyDictionary<string, NewsReading> read)
-        {
-            var stages = read.Where(r => r.Value.Stage is not null).ToDictionary(r => r.Key, r => r.Value.Stage!, StringComparer.Ordinal);
-            var analysis = CaseAnalyzer.Analyze(input, asOf, stages, rules);
-            return write.IfStageAnswerMissing || !analysis.StageAnswerMissing()
-                ? new(input, analysis, asOf, rules, new(KnownHere: !readings.ReadsDigests, newsModel?.Version)) : throw new StageAnswerMissingException();
-        }
-    }
-
-    private static async Task<(AnalysedCase Analysed, IReadOnlyList<IReadOnlyList<NewsDigest>> Digests)> DigestedBesideAsync(Func<Task<AnalysedCase>> analyse,
-        Func<CancellationToken, IReadOnlyList<IReadOnlyList<NewsDigest>>> digest, CancellationToken ct)
-    {
-        using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        var analysing = analyse();
-        var digesting = Task.Run(() => digest(stop.Token), CancellationToken.None);
-        try
-        {
-            return (await analysing.ConfigureAwait(false), await digesting.ConfigureAwait(false));
-        }
-        catch
-        {
-            await stop.CancelAsync().ConfigureAwait(false);
-            await ((Task)digesting).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
-            throw;
-        }
+        var stages = made.Where(r => r.Value.Stage is not null).ToDictionary(r => r.Key, r => r.Value.Stage!, StringComparer.Ordinal);
+        var analysis = CaseAnalyzer.Analyze(input, asOf, stages, rules);
+        if (!write.IfStageAnswerMissing && analysis.StageAnswerMissing()) throw new StageAnswerMissingException();
+        return (new(input, analysis, asOf, rules, readings.NewsModel), CaseNews.Digests(input, made));
     }
 
     private async Task<IReadOnlyDictionary<string, NewsReading>> MadeAsync(IReadOnlyList<NewsStageRequest> requests, DateOnly asOf, UnreadNews? ifNotRead, CancellationToken ct)

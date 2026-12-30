@@ -3,6 +3,7 @@ using Aml.Core.Cases.Codes;
 using Aml.Core.Cases.JudgmentLookups;
 using Aml.Core.PublicTextReading.Digest;
 using Aml.Core.PublicTextReading.Lookups;
+using Aml.Core.SharedKernel;
 
 namespace Aml.Core.Cases.Explanation;
 
@@ -14,13 +15,13 @@ public static class NotCheckedWords
     {
         if (search is null || search.NotChecked().Count == 0) return null;
         var notAsked = (search.NotAsked ?? []).Select(CodeCatalog.Table.Name);
-        return $"網頁搜尋不完整，不得視為查無相關網頁（{string.Join("、", search.DocumentsNotRead > 0 ? notAsked.Append($"保留的網頁中有 {N(search.DocumentsNotRead)} 頁未讀取") : notAsked)}）";
+        return $"網頁搜尋不完整，不得視為查無相關網頁（{Phrasing.Join(search.DocumentsNotRead > 0 ? notAsked.Append($"保留的網頁中有 {N(search.DocumentsNotRead)} 頁未讀取") : notAsked)}）";
     }
 
     public static string? Said(JudgmentLookup? lookup)
     {
         if (lookup is null) return null;
-        return (lookup.Complete ? "裁判書查詢完整" : $"裁判書查詢不完整，不得視為查無裁判書（{string.Join("、", lookup.Incomplete.Select(Cause))}）")
+        return (lookup.Complete ? "裁判書查詢完整" : $"裁判書查詢不完整，不得視為查無裁判書（{Phrasing.Join(lookup.Incomplete.Select(Cause))}）")
             + Namesakes(lookup)
             + (lookup.Coverage?.Judgments is { } covered ? Covered(covered) : "");
     }
@@ -40,8 +41,8 @@ public static class NotCheckedWords
     }
 
     private static string Covered(JudgmentCoverage c) =>
-        $"；只含 {Day(c.From)} 至 {Day(c.Through)} 已收集的{string.Join("、", c.Kinds.Select(Kind))}裁判書"
-        + (c.Courts.Count > 0 ? $"，法院限 {string.Join("、", c.Courts)}" : "")
+        $"；只含 {Day(c.From)} 至 {Day(c.Through)} 已收集的{Phrasing.Join(c.Kinds.Select(Kind))}裁判書"
+        + (c.Courts.Count > 0 ? $"，法院限 {Phrasing.Join(c.Courts)}" : "")
         + (c.NotRead > 0 ? $"（該期間收集的全部裁判書中有 {N(c.NotRead)} 份未能讀取，不知是否載有同名者）" : "");
 
     private static string Kind(string letter) => letter switch

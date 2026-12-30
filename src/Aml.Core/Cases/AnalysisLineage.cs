@@ -21,33 +21,6 @@ public sealed record ProfileUse(
     [property: Description("相同內容的名單庫版本；只來自案件檔時為 null")] int? ListVersion,
     [property: Description("正規化匯出文字的 SHA-256，與名單庫的內容雜湊同一算法")] string? ContentHash);
 
-public sealed record DocumentUse(
-    [property: Description("文件編號")] DocumentId DocumentId,
-    [property: Description("網頁的正規化網址，或裁判書的公開網址")] string Url,
-    [property: Description("取得時間")] DateTimeOffset? FetchedAt,
-    [property: Description("回應內容的 SHA-256")] string? ContentHash,
-    [property: Description("內文（UTF-8）的 SHA-256：此 revision 所用的內文版本")] string TextHash,
-    [property: Description("讀取此文件的新聞模型版本；讀取時沒有新聞模型時省略")] string? NewsModelVersion = null,
-    [property: Description("分析當時該版本是否為目前版本：CURRENT 與本機新聞模型的版本相同，NOT_CURRENT 本機已停用新聞模型或版本不同（模型讀出的人物仍為候選人，請以原文為準），UNKNOWN 文件由公開資料平台讀取，本機不知道其目前版本；沒有新聞模型版本時省略")] ModelStanding? NewsModelStanding = null)
-{
-    public static DocumentUse Of(DocumentRecord document, ModelInUse inUse)
-    {
-        var readBy = document.Model?.Version;
-        return new(document.DocumentId, document.Url, document.FetchedAt, document.ContentHash, DocumentRecord.TextHash(document.Text!), readBy, readBy is null ? null : inUse.StandingOf(readBy));
-    }
-}
-
-public sealed record NameFrequencyUse(
-    [property: Description("國家（ISO 3166-1 alpha-2）")] string Country,
-    [property: Description("姓名統計資料檔")] string Source,
-    [property: Description("姓與名不獨立的倍數（NameFrequency:<國家>:DependenceFactor）")] double DependenceFactor,
-    [property: Description("估計同名同姓人數上限（整數），超過即為常見姓名（NameFrequency:<國家>:MaxNamesakes）")] int MaxNamesakes)
-{
-    public static List<NameFrequencyUse> Of(NameFrequencyPolicy policy) =>
-        [.. policy.Countries.OrderBy(c => c.Profile.Country.Alpha2, StringComparer.Ordinal)
-            .Select(c => new NameFrequencyUse(c.Profile.Country.Alpha2, c.Profile.Source, c.Settings.DependenceFactor, c.Settings.MaxNamesakes))];
-}
-
 public sealed record AnalysisLineage(
     [property: Description("輸入檔與其雜湊")] IReadOnlyList<InputFile> InputFiles,
     [property: Description("分析用到的每一筆名單與其來源版本")] IReadOnlyList<ProfileUse> Profiles,
@@ -69,8 +42,8 @@ public sealed record AnalysisLineage(
     public static AnalysisLineage Of(CaseInput input, IReadOnlyList<ProfileUse> profiles, DateOnly asOf, string appVersion, IdentityRules rules, ModelInUse newsModel)
     {
         var inputFiles = (input.SourceHashes ?? new Dictionary<string, string>()).OrderBy(f => f.Key, StringComparer.Ordinal).Select(f => new InputFile(f.Key, f.Value)).ToList();
-        var documents = input.Documents?.Select(d => DocumentUse.Of(d, newsModel)).ToList();
+        var documents = input.Documents?.Select(d => d.UsedWith(newsModel)).ToList();
         return new(inputFiles, profiles, SourceConditions.PolicyVersion, CodeCatalog.Version, StoredFormat.Version, appVersion, asOf,
-            NameFrequencyUse.Of(rules.NameFrequency), rules.MatchWeight.Version, ScoringPolicy.Version, Documents: documents);
+            rules.NameFrequency.InUse(), rules.MatchWeight.Version, ScoringPolicy.Version, Documents: documents);
     }
 }

@@ -1,5 +1,3 @@
-using System.Security.Cryptography;
-using System.Text;
 using Aml.Core.PublicTextReading.Digest;
 using Aml.Core.PublicTextReading.Identifiers;
 using Aml.Core.PublicTextReading.NamedPersons;
@@ -44,7 +42,7 @@ public record DocumentRecord(
     [System.ComponentModel.Description("文件鍵，引用此文件時使用：網頁為 WEB:<documentId>，裁判書為 JY:<judgmentId>")]
     public string DocumentKey => DocumentKeys.Of(DocumentId, JudgmentId);
 
-    public static string TextHash(string text) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
+    public static string TextHash(string text) => TextDigest.InUpperCase(text);
 
     public PartialDate? ReportedOn() => PublishedOnSource == PublicationSource.UpdateDate ? null : PublishedOn;
 
@@ -53,6 +51,12 @@ public record DocumentRecord(
     public bool OpensOnlyWithLogin() => PageHosts.OpensOnlyWithLogin(Url) || (FinalUrl is { } landed && PageHosts.OpensOnlyWithLogin(landed));
 
     public DocumentReceipt Receipt() => new(DocumentId, Url, Status, RequestedAt, Problem, FetchedAt);
+
+    public DocumentUse UsedWith(ModelInUse newsModel) =>
+        new(DocumentId, Url, FetchedAt, ContentHash, TextHash(Text!), Model?.Version, Model is null ? null : newsModel.StandingOf(Model.Version));
+
+    public IEnumerable<(ProfileKey Key, string Name)> Firms() =>
+        (PageAssessment?.Firms ?? []).Select((name, i) => (ProfileKey.DocumentFirm(DocumentId, i + 1, JudgmentId), name));
 }
 
 public enum PublicationSource { Metadata, Text, Missing, UpdateDate }
@@ -89,6 +93,8 @@ public sealed record DocumentPerson(
     PersonReadBy ReadBy)
 {
     private static readonly char[] MaskCharacters = TextCharacters.PageNameMasks.ToCharArray();
+
+    internal bool IsNoSuspectByTheRules => ReadBy == PersonReadBy.RuleRead && Party is NewsPartyRole.Victim or NewsPartyRole.Official;
 
     public NewsStageReading ReadByTheRules(string text) => new(Stage, StageBasis, [], null, AmlRelevanceStated.Read(text, UnmaskedNames()));
 
@@ -139,7 +145,7 @@ public static class DocumentReadings
 
     private static List<DocumentMention> Places(string text, IEnumerable<string> forms) =>
         forms.Where(f => f.Length > 0).Distinct(StringComparer.Ordinal).OrderByDescending(f => f.Length)
-            .SelectMany(form => SentenceText.Occurrences(text, form, StringComparison.Ordinal).Take(FoundPerson.MaxOccurrences), (form, at) => new DocumentMention(at, form.Length)).ToList();
+            .SelectMany(form => WordPlaces.Apart(text, form, StringComparison.Ordinal).Take(FoundPerson.MaxOccurrences), (form, at) => new DocumentMention(at, form.Length)).ToList();
 
     private static List<DocumentMention> Free(List<DocumentMention> places, List<DocumentMention> taken)
     {

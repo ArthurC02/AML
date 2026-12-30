@@ -1,5 +1,4 @@
 using System.Net;
-using System.Net.Sockets;
 using Aml.Core.PublicTextReading.Documents;
 using Aml.Infra.Net;
 
@@ -48,7 +47,7 @@ public sealed class PoliteFetcher : IDisposable
         {
             return Problem(DocumentProblems.UrlNotAllowed);
         }
-        catch (Exception e) when (e is HttpRequestException or IOException or SocketException || e is OperationCanceledException && !ct.IsCancellationRequested)
+        catch (Exception e) when (Replies.IsUnreachable(e, ct))
         {
             return Problem(DocumentProblems.Unreachable);
         }

@@ -1,9 +1,9 @@
 using Aml.Core.PartiesAndLists.Parties;
 using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Dates;
-using Aml.Services.Cases.CaseJobs;
+using Aml.Services.PublicTextReading.Lookups;
 
-namespace Aml.Tests.Unit.Cases;
+namespace Aml.Tests.Unit.PublicTextReading;
 
 [Unit(typeof(JudgmentQuery))]
 public class JudgmentQueryTests

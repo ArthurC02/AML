@@ -35,8 +35,8 @@ internal static class ProfileNameReader
             return null;
         }
         string[] parts = numbered ? [row[2], row[1]] : [row[1]];
-        var name = parts.All(p => SourceValues.NullIfPlaceholder(p) is null) ? ""
-            : string.Join(' ', parts.Where(p => SourceValues.NullIfPlaceholder(p) is not null || SourceValues.IsPlaceholderNameWord(p)).Select(p => p.Trim()));
+        var name = !parts.Any(SourceValues.HasValue) ? ""
+            : string.Join(' ', parts.Where(p => SourceValues.HasValue(p) || SourceValues.IsPlaceholderNameWord(p)).Select(p => p.Trim()));
         if (NameComparison.IsName(name)) return name;
         findings.Add(Finding.Of(WhyNoName(name, parts), key));
         return null;

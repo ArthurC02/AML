@@ -24,7 +24,12 @@ public sealed record PageAssessment(
     [property: Description("受害人是否已集結（只在 SCAM_CLAIM 時可能為 true）")] bool Organised,
     [property: Description("依類別的固定規則給的層級；UNANSWERED 時省略")] PageTier? Tier,
     [property: Description("負面事件的當事人，每一個都寫在網頁內文中；最多 30 個")] IReadOnlyList<PageParty> Parties,
-    [property: Description("判斷模型的名稱與提示詞雜湊")] string? Version);
+    [property: Description("判斷模型的名稱與提示詞雜湊")] string? Version)
+{
+    internal bool IsNotNegative => Tier == PageTier.NotNegative;
+
+    internal IEnumerable<string> Firms => Status == PageAssessmentStatus.Assessed ? Parties.Where(p => p.Kind == PagePartyKind.Firm).Select(p => p.Name) : [];
+}
 
 public interface IPageAssessor
 {

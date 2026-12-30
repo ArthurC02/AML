@@ -30,7 +30,7 @@ public sealed class StageReadingsPortTests : ServiceTestBase
         }
     }
 
-    private static Port Prepared(params IStageReader[] readers) => new(r => new NewsReading(NewsStageReading.Read(r.Texts, r.Names, readers)));
+    private static Port Prepared(params IStageReader[] readers) => new(r => NewsReading.Read(r, AsOf, stageReaders: readers));
 
     private static Dictionary<string, NewsStageReading> Stages(IReadOnlyDictionary<string, NewsReading> readings) => readings.ToDictionary(r => r.Key, r => r.Value.Stage!);
 
@@ -91,24 +91,20 @@ public sealed class StageReadingsPortTests : ServiceTestBase
             new Dictionary<ProfileId, IReadOnlyList<NewsItem>> { [new("1")] = items, [new("2")] = items }, []);
     }
 
-    [Theory]
-    [InlineData("in-process")]
-    [InlineData("port")]
-    public async Task Each_attached_text_is_given_to_the_news_model_once_per_analysis_without_a_request(string readings)
+    [Fact]
+    public async Task Each_attached_text_is_given_to_the_news_model_once_per_analysis_and_to_no_stage_reader_without_an_adverse_media_condition()
     {
         var ct = TestContext.Current.CancellationToken;
         var news = new CountingNewsModel();
         var llm = new FakeStageReader(StageReaderNames.LanguageModel, LegalStage.Indicted);
         var clock = new ManualTimeProvider(T0);
-        var reading = readings == "port" ? TestCases.Reading(new Port(_ => throw new InvalidOperationException("not called")), news) : TestCases.Reading(clock, news, llm);
-        var input = SanctionOnly();
-        Assert.Empty(CaseAnalyzer.StageReadingRequests(input));
 
-        await TestCases.Service(_cases, clock, reading)
-            .CreateAsync("s-" + readings, new TriggerEventId("e-" + readings), input, ct, caseId: new CaseId("c-" + readings));
+        await TestCases.Service(_cases, clock, TestCases.Reading(clock, news, llm))
+            .CreateAsync("s-news", new TriggerEventId("e-news"), SanctionOnly(), ct, caseId: new CaseId("c-news"));
 
         Assert.Equal(2, news.Tagged.Count);
         Assert.All(news.Tagged.Values, n => Assert.Equal(1, n));
+        Assert.Empty(llm.Calls);
     }
 
     [Fact]

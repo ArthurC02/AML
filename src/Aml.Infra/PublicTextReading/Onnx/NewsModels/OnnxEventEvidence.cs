@@ -47,7 +47,7 @@ internal sealed class OnnxEventEvidence : IEventEvidenceModels, IDisposable
     public int Unknown => tokenizer.Unknown;
     public float AdditionBar => addition.Bar;
 
-    public IReadOnlyList<TextToken> Tokens(string text) => Guarded(() => TokensOf(text));
+    public IReadOnlyList<TextToken> Tokens(string text) => Guarded(() => tokenizer.Encode(text));
 
     public TokenVectors Vectors(string text) => Guarded(() => VectorsOf(text));
 
@@ -125,11 +125,9 @@ internal sealed class OnnxEventEvidence : IEventEvidenceModels, IDisposable
         values.Length != length || !values.All(float.IsFinite)
             ? throw new InvalidDataException($"{name} gave {values.Length} values where {length} finite ones were expected") : values;
 
-    private List<TextToken> TokensOf(string text) => [.. tokenizer.Encode(text).Select(t => new TextToken(t.Id, t.Start, t.End))];
-
     private TokenVectors VectorsOf(string text)
     {
-        var tokens = TokensOf(text);
+        var tokens = tokenizer.Encode(text);
         var ids = tokens.Select(t => t.Id).ToArray();
         var embedded = new TokenEmbedding(Classification, Separator, x => Checked(HiddenOutput, Encode(embedding, x, x.Length), x.Length * TokenVectors.Width));
         return new TokenVectors(tokens, embedded.Vectors(ids));

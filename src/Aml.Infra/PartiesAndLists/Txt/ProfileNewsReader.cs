@@ -70,7 +70,7 @@ internal static partial class ProfileNewsReader
     private static PartialDate? ReleaseDateOf(Match m)
     {
         var (y, mo, d) = (m.Groups["y"].Value, m.Groups["m"].Value, m.Groups["d"].Value);
-        return Publication(PartialDate.Parse(y.Length == 4 ? $"{y}/{mo}/{d}" : $"民國{y}年{mo}月{d}日"));
+        return Publication(PartialDate.Parse(y.Length == 4 ? $"{y}/{mo}/{d}" : $"{PartialDate.RocEraMarker}{y}年{mo}月{d}日"));
     }
 
     private static PartialDate? Publication(PartialDate? date) => date is { } d && d.IsRealPublicationDate() ? d : null;

@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Aml.Core.PublicTextReading.Stages;
+using Aml.Infra.SharedKernel;
 using Aml.Services.Ports;
 
 namespace Aml.Infra.PublicTextReading.Llm;
@@ -73,7 +74,7 @@ public sealed class LlmStageReader(LlmChat chat, StageLimits limits) : IStageRea
     };
 
     private static string? KnownStage(JsonElement person) =>
-        person.TryGetProperty("stage", out var s) && s.ValueKind == JsonValueKind.String && Stages.Contains(s.GetString()) ? s.GetString() : null;
+        person.Text("stage") is { } stage && Stages.Contains(stage) ? stage : null;
 
     private static string? Quote(JsonElement person) =>
         person.TryGetProperty("quote", out var q) && q.ToString() is { Length: > 0 } quote ? quote : null;

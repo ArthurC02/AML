@@ -69,8 +69,8 @@ internal static class EventQuestions
             if (!s.Contains(form, StringComparison.Ordinal)) return false;
             var longer = entities.Where((_, j) => j != entity).SelectMany(e => e.Forms)
                 .Where(f => f.Length > form.Length && f.Contains(form, StringComparison.Ordinal))
-                .SelectMany(f => Places(s, f).Select(at => (At: at, End: at + f.Length))).ToList();
-            return Places(s, form).Any(at => !longer.Exists(l => l.At <= at && at + form.Length <= l.End));
+                .SelectMany(f => WordPlaces.Every(s, f, StringComparison.Ordinal).Select(at => (At: at, End: at + f.Length))).ToList();
+            return WordPlaces.Every(s, form, StringComparison.Ordinal).Any(at => !longer.Exists(l => l.At <= at && at + form.Length <= l.End));
         }
 
         private List<(int Entity, string Form)> Carried(string s, List<(int i, string? Form, string Role)> named)
@@ -83,11 +83,6 @@ internal static class EventQuestions
             carry.Named(person.i, person.Form);
             carry.Listed([.. named.Where(x => x.Role == SuspectRole).Select(x => x.i)], s);
             return [];
-        }
-
-        private static IEnumerable<int> Places(string s, string form)
-        {
-            for (var at = form.Length == 0 ? -1 : s.IndexOf(form, StringComparison.Ordinal); at >= 0; at = s.IndexOf(form, at + 1, StringComparison.Ordinal)) yield return at;
         }
     }
 

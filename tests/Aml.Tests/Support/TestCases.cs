@@ -25,9 +25,11 @@ internal static class TestCases
         new(cases, new CaseService(cases, clock, TestDates.Taipei, lineage, reading, CaseWorkflow.NoSources), clock);
 
     public static CaseReading Reading(TimeProvider clock, INewsModel? newsModel = null, params IStageReader[] readers) =>
-        Reading(new InProcessNewsStageReadings(new(readers, clock)), newsModel);
+        Reading(new StageModels(readers, clock), newsModel);
 
-    public static CaseReading Reading(INewsStageReadings readings, INewsModel? newsModel = null, ArticleFactReadings? facts = null) => new(readings, IdentityRules.Default, newsModel, facts);
+    public static CaseReading Reading(StageModels models, INewsModel? newsModel = null, ArticleFactReadings? facts = null) => Reading(new InProcessNewsStageReadings(new(models, newsModel, facts)));
+
+    public static CaseReading Reading(INewsStageReadings readings) => new(readings, IdentityRules.Default);
 
     public static CaseAnalysisJob AnalysisJob(SqliteDatabase db, CaseService cases, ICaseInputFiles? files = null, ICaseStore? store = null)
     {

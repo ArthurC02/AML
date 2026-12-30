@@ -1,5 +1,4 @@
 using Aml.Contracts.PublicTextReading;
-using Aml.Contracts.Search;
 using Microsoft.AspNetCore.OpenApi;
 using Microsoft.OpenApi;
 
@@ -28,28 +27,23 @@ internal sealed class AnswerStream<TLine>(IReadOnlyList<string> keys, IAsyncEnum
         builder.Metadata.Add(new ProducesResponseTypeMetadata(StatusCodes.Status200OK, typeof(TLine), [GetDocumentsRequest.MediaType]));
 }
 
+internal sealed record AnswerHead(Type Shape);
+
 internal static class AnswerLineSchemas
 {
     public const string Json = "application/json";
 
-    private static readonly Dictionary<string, (Type? Head, Type Line)> Lines = new(StringComparer.Ordinal)
-    {
-        ["getDocuments"] = (null, typeof(DocumentLine)),
-        ["readUrls"] = (typeof(ReadUrlsResponse), typeof(DocumentLine)),
-        ["searchWeb"] = (typeof(SearchWebResponse), typeof(DocumentLine)),
-        ["readText"] = (null, typeof(ReadTextLine)),
-    };
-
     public static void Add(IServiceCollection services) =>
         services.Configure<OpenApiOptions>("v1", o => o.AddOperationTransformer(async (operation, context, ct) =>
         {
-            if (!Lines.TryGetValue(operation.OperationId ?? "", out var lines) || operation.Responses is null || !operation.Responses.TryGetValue("200", out var answer)
-                || answer.Content is null || !answer.Content.TryGetValue(GetDocumentsRequest.MediaType, out var media))
-                return;
+            if (operation.Responses?.GetValueOrDefault("200")?.Content is not { } content || !content.TryGetValue(GetDocumentsRequest.MediaType, out var media)) return;
+            var declared = context.Description.ActionDescriptor.EndpointMetadata;
+            var head = declared.OfType<AnswerHead>().SingleOrDefault()?.Shape;
+            var line = declared.OfType<ProducesResponseTypeMetadata>().Single(answer => answer.ContentTypes.Contains(GetDocumentsRequest.MediaType)).Type;
             var shapes = new List<IOpenApiSchema>();
-            foreach (var type in new[] { lines.Head, lines.Line, typeof(LinesWaiting), typeof(LinesEnd) }.OfType<Type>()) shapes.Add(await LineShapeAsync(context, type, ct));
+            foreach (var type in new[] { head, line, typeof(LinesWaiting), typeof(LinesEnd) }.OfType<Type>()) shapes.Add(await LineShapeAsync(context, type, ct));
             media.Schema = new OpenApiSchema { OneOf = shapes };
-            if (lines.Head is not null) answer.Content[Json] = new OpenApiMediaType { Schema = shapes[0] };
+            if (head is not null) content[Json] = new OpenApiMediaType { Schema = shapes[0] };
         }));
 
     private static async Task<IOpenApiSchema> LineShapeAsync(OpenApiOperationTransformerContext context, Type type, CancellationToken ct)

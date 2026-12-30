@@ -81,7 +81,7 @@ public sealed record CaseInput(
 
     public DocumentRecord? DocumentOf(ProfileKey key) =>
         !key.IsOfDocument ? null
-        : (Documents ?? []).FirstOrDefault(document => (document.Persons ?? []).Any(p => p.ProfileKey == key) || DocumentCandidates.Firms(document).Any(f => f.Key == key));
+        : (Documents ?? []).FirstOrDefault(document => (document.Persons ?? []).Any(p => p.ProfileKey == key) || document.Firms().Any(f => f.Key == key));
 
     public RetrievalMode RetrievalOf(DocumentRecord document)
     {

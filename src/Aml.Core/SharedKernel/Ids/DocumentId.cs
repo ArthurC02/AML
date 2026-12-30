@@ -1,6 +1,3 @@
-using System.Security.Cryptography;
-using System.Text;
-
 namespace Aml.Core.SharedKernel.Ids;
 
 public readonly record struct DocumentId
@@ -11,7 +8,7 @@ public readonly record struct DocumentId
 
     private DocumentId(string text) => this.text = text;
 
-    public static DocumentId Of(string canonicalUrl) => new(Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(canonicalUrl))));
+    public static DocumentId Of(string canonicalUrl) => new(TextDigest.Of(canonicalUrl));
 
     public static bool TryParse(string? text, out DocumentId id)
     {

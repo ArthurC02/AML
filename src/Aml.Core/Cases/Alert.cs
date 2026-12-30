@@ -34,8 +34,6 @@ public sealed record Alert(
     public bool LeavesNothingToReview() =>
         PairResult == ScreeningAssessment.NotApplicable || (PairResult == ScreeningAssessment.NoHit && Identity.IsExcludedByAutomaticRule());
 
-    public bool StageAnswerMissing() => Conditions.Any(condition => condition.StageAnswerMissing());
-
     public IEnumerable<PairChange> ChangesSince(Alert? earlier)
     {
         var key = Profile.ProfileKey;

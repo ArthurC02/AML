@@ -1,10 +1,11 @@
 using System.Net;
 using System.Net.Http.Headers;
-using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Aml.Core.PublicTextReading.Documents;
+using Aml.Core.SharedKernel.Ids;
 using Aml.Infra.GoogleCloud;
+using Aml.Infra.SharedKernel;
 using Aml.Services.Ports;
 
 namespace Aml.Infra.PublicTextReading.GoogleCloud.Facts;
@@ -32,16 +33,14 @@ public sealed class BigQueryFactStore(GoogleApi api, FactStoreSettings settings,
     {
         var (key, at) = (document.DocumentKey, FactReading.Instant(removedAt));
         var statements = Removed.Select(t => FactStatements.Delete(settings, t.Name, t.Partition)).Append(FactStatements.Bury(settings, at));
-        return WriteAsync($"removal-{Digest($"{key}@{at}")}",
+        return WriteAsync($"removal-{TextDigest.Of($"{key}@{at}")}",
             Configuration(FactStatements.UnlessReadSince(settings, at, statements), [Parameter(FactStatements.DocumentKey, key), Parameter(FactStatements.Reason, document.Problem ?? "")]), ct);
     }
 
     private static readonly FactTable[] Removed = [FactTables.Document, FactTables.Extraction, FactTables.Person, FactTables.Event, FactTables.NameKey];
 
-    private static string Digest(string text) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
-
     private static string Series(FactReading reading, IReadOnlyList<FactRow> rows) =>
-        $"facts-{Digest(string.Join('\n', rows.Select(r => $"{r.Table.Name} {r.Key}").Prepend(reading.ExtractionId)))}";
+        $"facts-{TextDigest.Of(string.Join('\n', rows.Select(r => $"{r.Table.Name} {r.Key}").Prepend(reading.ExtractionId)))}";
 
     private string Configuration(FactReading reading, IReadOnlyList<FactRow> rows)
     {
@@ -98,9 +97,9 @@ public sealed class BigQueryFactStore(GoogleApi api, FactStoreSettings settings,
             ct, HttpStatusCode.NotFound).ConfigureAwait(false);
         if (answer.StatusCode == HttpStatusCode.NotFound) return JobState.None;
         using var job = await ReadAsync(answer, ct).ConfigureAwait(false);
-        var state = Find(job.RootElement, "status", "state") is { ValueKind: JsonValueKind.String } text ? text.GetString() : throw Unreadable();
+        if (job.RootElement.Field("status", JsonValueKind.Object) is not { } status || status.Text("state") is not { } state) throw Unreadable();
         if (state != "DONE") return JobState.Running;
-        return Find(job.RootElement, "status", "errorResult") is null ? JobState.Done : JobState.Failed;
+        return status.TryGetProperty("errorResult", out var error) && error.ValueKind != JsonValueKind.Null ? JobState.Failed : JobState.Done;
     }
 
     private static async Task<JsonDocument> ReadAsync(HttpResponseMessage answer, CancellationToken ct)
@@ -116,12 +115,4 @@ public sealed class BigQueryFactStore(GoogleApi api, FactStoreSettings settings,
     }
 
     private static GoogleApiException Unreadable() => new(null, "BigQuery's answer could not be read.");
-
-    private static JsonElement? Find(JsonElement root, params ReadOnlySpan<string> path)
-    {
-        JsonElement? at = root;
-        foreach (var name in path)
-            at = at is { ValueKind: JsonValueKind.Object } o && o.TryGetProperty(name, out var next) && next.ValueKind != JsonValueKind.Null ? next : null;
-        return at;
-    }
 }

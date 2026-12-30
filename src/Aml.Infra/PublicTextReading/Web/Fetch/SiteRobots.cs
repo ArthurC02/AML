@@ -1,5 +1,4 @@
 using System.Net;
-using System.Net.Sockets;
 using Aml.Core.PublicTextReading.Documents;
 using Aml.Infra.Net;
 
@@ -29,7 +28,7 @@ internal sealed class SiteRobots
         {
             return (null, DocumentProblems.UrlNotAllowed);
         }
-        catch (Exception e) when (e is HttpRequestException or IOException or SocketException || e is OperationCanceledException && !ct.IsCancellationRequested)
+        catch (Exception e) when (Replies.IsUnreachable(e, ct))
         {
             return (null, DocumentProblems.RobotsUnavailable);
         }

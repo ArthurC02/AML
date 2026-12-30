@@ -1,5 +1,6 @@
 using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.PublicTextReading;
+using Aml.Core.PublicTextReading.Documents;
 using Aml.Core.PublicTextReading.Stages;
 using Aml.Core.SharedKernel.Normalization;
 
@@ -136,14 +137,14 @@ public static class SourceConditions
     private static SourceCondition AdverseMedia(SourceProfile profile, NewsStageReading? reading)
     {
         var risks = ListCategories.AdverseMediaRiskCategories(profile);
-        var condition = Hit(ListType.AdverseMedia) with { RiskCategories = risks, AmlRelevance = Relevance(risks, reading?.Relevance, profile) };
+        var condition = Hit(ListType.AdverseMedia) with { RiskCategories = risks, AmlRelevance = Relevance(risks, reading?.Relevance, profile.AllegationCountries) };
         return reading is null ? condition
             : condition with { LegalStage = reading.Stage, LegalStageBasis = reading.Basis, StageReaders = reading.StageReaders, ReasonCodes = reading.ReasonCodes };
     }
 
-    internal static AmlRelevance Relevance(IReadOnlyList<string> risks, AmlRelevanceStated? stated, SourceProfile profile) =>
+    internal static AmlRelevance Relevance(IReadOnlyList<string> risks, AmlRelevanceStated? stated, IReadOnlyList<string>? allegationCountries) =>
         stated is { NamedInNonPredicateConduct: true, MentionsPredicateOffence: false } && risks.Count == 0
-        && ((profile.AllegationCountries ?? []).Count > 0 || stated.DatelineStatesJurisdiction)
+        && (allegationCountries is { Count: > 0 } || stated.DatelineStatesJurisdiction)
             ? AmlRelevance.Unrelated : AmlRelevance.Uncertain;
 
     public const string DocumentPersonNotSuspect = "DOCUMENT_PERSON_NOT_SUSPECT";
@@ -151,11 +152,9 @@ public static class SourceConditions
 
     public const string DocumentRoleAgainstConviction = "DOCUMENT_ROLE_AGAINST_CONVICTION";
 
-    public static IReadOnlyList<SourceCondition> FromDocument(PublicTextReading.Documents.DocumentPerson person, SourceProfile profile, NewsStageReading reading)
+    public static IReadOnlyList<SourceCondition> FromDocument(DocumentPerson person, NewsStageReading reading)
     {
-        var rulesReadNonSuspect = person.ReadBy == PublicTextReading.Documents.PersonReadBy.RuleRead
-            && person.Party is PublicTextReading.NamedPersons.NewsPartyRole.Victim or PublicTextReading.NamedPersons.NewsPartyRole.Official;
-        (ConditionStatus Status, string? Code) read = (rulesReadNonSuspect, reading.Stage) switch
+        (ConditionStatus Status, string? Code) read = (person.IsNoSuspectByTheRules, reading.Stage) switch
         {
             (true, LegalStage.Convicted) => (ConditionStatus.Unknown, DocumentRoleAgainstConviction),
             (true, _) => (ConditionStatus.NotHit, DocumentPersonNotSuspect),
@@ -165,7 +164,7 @@ public static class SourceConditions
         IReadOnlyList<string> codes = read.Code is { } code ? [.. reading.ReasonCodes, code] : reading.ReasonCodes;
         return
         [
-            new(ListType.AdverseMedia, read.Status, ConditionBasis.DocumentReading, [], reading.Stage, Relevance([], reading.Relevance, profile), codes,
+            new(ListType.AdverseMedia, read.Status, ConditionBasis.DocumentReading, [], reading.Stage, Relevance([], reading.Relevance, null), codes,
                 LegalStageBasis: reading.Basis, StageReaders: reading.StageReaders),
         ];
     }
@@ -173,15 +172,11 @@ public static class SourceConditions
     public const string PageAssessedNotNegative = "PAGE_ASSESSED_NOT_NEGATIVE";
     public const string DocumentFirmStageNotRead = "DOCUMENT_FIRM_STAGE_NOT_READ";
 
-    public static IReadOnlyList<SourceCondition> FromPageAssessment(PublicTextReading.Documents.PageAssessment assessment)
-    {
-        var notNegative = assessment.Tier == PublicTextReading.Documents.PageTier.NotNegative;
-        return
-        [
-            new(ListType.AdverseMedia, notNegative ? ConditionStatus.NotHit : ConditionStatus.Unknown, ConditionBasis.PageAssessment, [], LegalStage.Unknown, null,
-                [notNegative ? PageAssessedNotNegative : DocumentFirmStageNotRead]),
-        ];
-    }
+    public static IReadOnlyList<SourceCondition> FromPageAssessment(PageAssessment assessment) =>
+    [
+        new(ListType.AdverseMedia, assessment.IsNotNegative ? ConditionStatus.NotHit : ConditionStatus.Unknown, ConditionBasis.PageAssessment, [], LegalStage.Unknown, null,
+            [assessment.IsNotNegative ? PageAssessedNotNegative : DocumentFirmStageNotRead]),
+    ];
 
     private static ListType BlacklistType(SourceProfile profile, IReadOnlyList<ListType> mapped)
     {

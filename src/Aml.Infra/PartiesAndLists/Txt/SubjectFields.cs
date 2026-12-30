@@ -7,10 +7,9 @@ using Aml.Core.SharedKernel.Normalization;
 using Aml.Core.SharedKernel.Normalization.Addresses;
 using Aml.Core.SharedKernel.Normalization.Identifications;
 using Aml.Core.SharedKernel.Normalization.NameForms;
-using Aml.Infra.PartiesAndLists.Txt;
 using static Aml.Infra.PartiesAndLists.Txt.ExportCells;
 
-namespace Aml.Infra.Cases.Txt;
+namespace Aml.Infra.PartiesAndLists.Txt;
 
 internal static partial class SubjectFields
 {
@@ -61,7 +60,7 @@ internal static partial class SubjectFields
     internal static PartyIdentification? Identification(Func<string, ExportField> field, string? partyType = null)
     {
         var (written, issued) = (field("證件種類").Value, field("發照地").ReadIssuingCountry());
-        var type = ScreenedSubject.IsRegistrationNumber(partyType, written) ? ExportField.RegistrationNumberType : IdentificationLabels.PersonType(written, issued.Code) ?? written;
+        var type = ScreenedSubject.IsRegistrationNumber(partyType, written) ? IdentificationType.RegistrationNumber : IdentificationLabels.PersonType(written, issued.Code) ?? written;
         return field(FieldLabels.IdentificationNumber).ReadIdentification(type, issued, written);
     }
 }

@@ -1,4 +1,5 @@
 using Aml.Core.PublicTextReading.NewsModels.Participants.Words;
+using Aml.Core.SharedKernel.TextCleaning;
 
 namespace Aml.Core.PublicTextReading.NewsModels.Owners;
 
@@ -14,13 +15,8 @@ internal static class NameLists
     {
         var marked = new List<int[]>();
         foreach (var name in forms.Where(f => f.Length >= 2).Distinct().OrderByDescending(f => f.Length))
-            marked.AddRange(Places(body, name).Where(p => !marked.Any(q => q[0] == p)).Select(p => new[] { p, name.Length }).ToList());
+            marked.AddRange(WordPlaces.Every(body, name, StringComparison.OrdinalIgnoreCase).Where(p => !marked.Any(q => q[0] == p)).Select(p => new[] { p, name.Length }).ToList());
         return [.. marked.OrderBy(q => q[0])];
-    }
-
-    private static IEnumerable<int> Places(string body, string name)
-    {
-        for (int p = 0; (p = body.IndexOf(name, p, StringComparison.OrdinalIgnoreCase)) >= 0; p++) yield return p;
     }
 
     internal static IEnumerable<ListSite> Sites(IEnumerable<string> sentences, IReadOnlyList<HashSet<string>> subjects, Func<string, string, bool> fits)

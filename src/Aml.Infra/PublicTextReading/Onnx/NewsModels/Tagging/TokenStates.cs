@@ -1,8 +1,9 @@
 using System.Runtime.InteropServices;
+using Aml.Core.PublicTextReading.NewsModels.Asking.EvidenceModels;
 
 namespace Aml.Infra.PublicTextReading.Onnx.NewsModels.Tagging;
 
-internal sealed record TokenStates(IReadOnlyList<BertWordPiece.Token> Tokens, float[,] Probabilities, float[,] Hidden)
+internal sealed record TokenStates(IReadOnlyList<TextToken> Tokens, float[,] Probabilities, float[,] Hidden)
 {
     internal int Size => Hidden.GetLength(1);
 

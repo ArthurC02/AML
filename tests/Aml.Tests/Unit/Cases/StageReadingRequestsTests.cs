@@ -82,7 +82,7 @@ public class StageReadingRequestsTests
     }
 
     [Fact]
-    public void A_port_that_reads_the_digests_is_asked_for_every_alert_Profile_with_news_once()
+    public void Every_alert_Profile_with_news_is_asked_once()
     {
         var table = CaseAnalyzer.NewsReadingRequests(Input());
         var candidates = CaseAnalyzer.NewsReadingRequests(CandidatesInput());
@@ -118,7 +118,6 @@ public class StageReadingRequestsTests
 
         Assert.Equal([("B", false), ("U", false), ("T", false), ("C1", false), ("R", true), ($"WEB:{DocumentId}-1", false), ($"WEB:{DocumentId}-2", false), (judgmentPerson.ProfileKey.ToString(), true)],
             requests.Select(r => (r.ReadingKey, r.DigestOnly)));
-        Assert.Equal(requests.Where(r => !r.DigestOnly).Select(r => r.ReadingKey), CaseAnalyzer.StageReadingRequests(withDocuments).Select(r => r.ReadingKey));
         Assert.Equal(["B", "U", "T", "C1", "R"], CaseAnalyzer.NewsReadingRequests(input with { Documents = null }).Select(r => r.ReadingKey));
     }
 
@@ -162,7 +161,7 @@ public class StageReadingRequestsTests
             Retrieved: new ListSearchSnapshot(7, [Found("D"), Found("D")]));
 
         var request = Assert.Single(CaseAnalyzer.StageReadingRequests(input));
-        var readings = await new InProcessNewsStageReadings(new([], TimeProvider.System)).ReadAsync([request], TestDates.AsOf, TestContext.Current.CancellationToken).AllAsync();
+        var readings = await new InProcessNewsStageReadings(new(new([], TimeProvider.System))).ReadAsync([request], TestDates.AsOf, TestContext.Current.CancellationToken).AllAsync();
         var analysis = CaseAnalyzer.Analyze(input, TestDates.AsOf, readings.ToDictionary(r => r.Key, r => r.Value.Stage!));
 
         Assert.Equal("D", request.ReadingKey);

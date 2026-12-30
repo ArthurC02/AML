@@ -86,7 +86,7 @@ public sealed class ProfileExportReader : IProfileExports
         var addresses = tables.CompleteNumberedRows("地址", AddressRowCells);
         return profile with
         {
-            AddressLines = addresses.Select(r => string.Join(", ", r[1..^1].Where(x => SourceValues.NullIfPlaceholder(x) is not null))).ToList(),
+            AddressLines = addresses.Select(r => string.Join(", ", r[1..^1].Where(SourceValues.HasValue))).ToList(),
             Citizenship = countries.OfKind(FieldLabels.Citizenship, strict: true),
             AddressCountries = addresses.Select(r => new ExportField("地址", r[^1], tables.Findings).ReadCountry()?.Alpha2).OfType<string>().ToList(),
             AllegationCountries = countries.OfKind("Country of Reported Allegation"),

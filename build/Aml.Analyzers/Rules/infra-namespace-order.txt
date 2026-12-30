@@ -1,10 +1,10 @@
+SharedKernel
+SharedKernel.Html
 Net
 GoogleCloud
 Persistence
 Platform
 Jobs
-SharedKernel
-SharedKernel.Html
 PartiesAndLists.Txt
 PartiesAndLists.Persistence
 PublicTextReading.Llm

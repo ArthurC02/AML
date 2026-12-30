@@ -36,6 +36,9 @@ internal static class BirthDateComparison
             bothFullDates ? ReasonCodes.FullDobConflict : ReasonCodes.DobConflict);
     }
 
+    internal static ComparisonStatus AgreedStatus(DatePrecision agreedPrecision) =>
+        agreedPrecision == DatePrecision.Day ? ComparisonStatus.Exact : ComparisonStatus.Partial;
+
     internal static Strength SupportStrength(DatePrecision agreedPrecision) => agreedPrecision switch
     {
         DatePrecision.Day => Strength.High,

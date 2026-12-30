@@ -131,7 +131,7 @@ public static partial class Countries
 
     private static (CountryCode? Code, bool Ambiguous) ReadCountry(string value, bool strict)
     {
-        if (SourceValues.NullIfPlaceholder(value) is null) return (null, false);
+        if (!SourceValues.HasValue(value)) return (null, false);
         if (BracketedCountry().Match(value) is { Success: true } m) return ReadBracketed(m.Groups[1].Value, m.Groups[2].Value, strict);
         return !value.Equals("NO", StringComparison.OrdinalIgnoreCase) && Lookup(value) is { } country ? (country, false) : (null, true);
     }

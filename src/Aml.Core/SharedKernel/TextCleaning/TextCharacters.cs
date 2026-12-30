@@ -65,6 +65,10 @@ public static class TextCharacters
 
     public static bool IsNotesBlank(Rune r) => Rune.IsWhiteSpace(r) || Rune.IsControl(r);
 
+    public static bool IsVisibleAscii(char c) => c is > ' ' and < '\u007f';
+
+    public static bool IsNameCharacter(Rune r) => Rune.IsLetterOrDigit(r) || Rune.GetUnicodeCategory(r) == UnicodeCategory.PrivateUse;
+
     public static bool IsFormat(Rune r) => Rune.GetUnicodeCategory(r) == UnicodeCategory.Format;
 
     public static bool IsNoncharacter(Rune r) => r.Value is >= 0xFDD0 and <= 0xFDEF || (r.Value & 0xFFFE) == 0xFFFE;

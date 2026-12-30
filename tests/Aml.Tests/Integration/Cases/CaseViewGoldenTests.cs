@@ -17,7 +17,7 @@ public class CaseViewGoldenTests
     {
         var input = GoldenCaseFiles.Input(gc);
         var analysis = CaseAnalyzer.Analyze(input, TestDates.AsOf);
-        var explanation = ExplanationBuilder.Build(input, analysis, digests: CaseNews.Digests(input, analysis, null));
+        var explanation = ExplanationBuilder.Build(input, analysis);
         var revision = new AnalysisRecord(new CaseId("c1"), 1, analysis, explanation,
             AnalysisLineage.Of(input, DateOnly.FromDateTime(T0.UtcDateTime)), AnalysisQuality.Of(explanation.Alerts, input.Subject.Findings, analysis.NotEvaluatedProfiles.Count), T0);
         return (CaseRecord.Opened(new(new CaseId("c1"), "s1", new TriggerEventId("e1")), T0).Accept(revision), revision);

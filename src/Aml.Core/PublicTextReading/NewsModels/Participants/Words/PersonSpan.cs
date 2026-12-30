@@ -1,5 +1,5 @@
 using Aml.Core.PublicTextReading.NewsModels.Asking.Questions;
-using Aml.Core.PublicTextReading.Sentences;
+using Aml.Core.SharedKernel.TextCleaning;
 
 namespace Aml.Core.PublicTextReading.NewsModels.Participants.Words;
 
@@ -12,7 +12,7 @@ internal readonly record struct PersonSpan(int Person, string Form, int Start)
             .GroupBy(t => t.f, StringComparer.OrdinalIgnoreCase).Where(g => g.Count() == 1).Select(g => g.First())];
 
     internal static IEnumerable<PersonSpan> Within(string s, (int Person, string Form)[] forms) =>
-        forms.SelectMany(t => SentenceText.Occurrences(s, t.Form, StringComparison.OrdinalIgnoreCase).Select(i => new PersonSpan(t.Person, t.Form, i)))
+        forms.SelectMany(t => WordPlaces.Apart(s, t.Form, StringComparison.OrdinalIgnoreCase).Select(i => new PersonSpan(t.Person, t.Form, i)))
             .OrderBy(t => t.Start).ThenByDescending(t => t.End);
 
     internal static List<PersonSpan> KeptApart(IEnumerable<PersonSpan> ordered)

@@ -5,7 +5,7 @@ using Aml.Services.PublicTextReading.Documents;
 
 namespace Aml.Tests.Resilience.Cases;
 
-[Resilience(typeof(RequestedDocuments), typeof(PageUrls))]
+[Resilience(typeof(RequestedDocuments))]
 public class RequestedDocumentsWaitTests
 {
     [Theory]

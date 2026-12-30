@@ -15,8 +15,6 @@ public sealed class KeptReadings(INewsStageReadings inner, TimeProvider clock) :
 
     private readonly ConcurrentDictionary<string, (NewsReading Reading, DateTimeOffset Until)> kept = new(StringComparer.Ordinal);
 
-    public bool ReadsDigests => inner.ReadsDigests;
-
     public async IAsyncEnumerable<(string ReadingKey, NewsReading Reading)> ReadAsync(IReadOnlyList<NewsStageRequest> requests, DateOnly asOf, [EnumeratorCancellation] CancellationToken ct)
     {
         DropExpired();

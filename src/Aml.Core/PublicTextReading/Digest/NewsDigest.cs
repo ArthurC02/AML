@@ -82,7 +82,7 @@ public sealed partial record NewsEvent(
     internal string Phrase()
     {
         var extra = new List<string>();
-        if (Offences.Count > 0) extra.Add(NewsSummaryWords.Offences(Offences));
+        if (Offences.Count > 0) extra.Add(Phrasing.Join(Offences));
         if (Amount is { } amount) extra.Add(amount);
         if (Penalty is { } penalty) extra.Add(penalty);
         if (RequestedPenalty is { } asked) extra.Add(NewsSummaryWords.RequestedPenalty(asked));
@@ -122,7 +122,7 @@ public static partial class NewsDigests
 
     public static NewsDigestReading ReadDigest(NewsText news, IReadOnlyList<string> profileNames, INewsModel? model = null)
     {
-        List<string> names = [.. profileNames.Take(SentenceText.MaxNames).Where(n => n.Length > 1)];
+        List<string> names = [.. SentenceText.SearchedNames(profileNames)];
         var (people, events) = Build(news, names);
         return new(people.ConvertAll(p => p.Person), events.ConvertAll(e => e.Event), model is null ? null : NewsModelReading.Read(news.Text.Written, names, model));
     }

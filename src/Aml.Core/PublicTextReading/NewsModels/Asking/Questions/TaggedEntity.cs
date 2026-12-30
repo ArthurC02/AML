@@ -1,5 +1,6 @@
 using Aml.Core.PublicTextReading.NamedPersons;
 using Aml.Core.PublicTextReading.Sentences;
+using Aml.Core.SharedKernel.TextCleaning;
 
 namespace Aml.Core.PublicTextReading.NewsModels.Asking.Questions;
 
@@ -15,7 +16,7 @@ internal sealed record TaggedEntity(string Name, IReadOnlyList<string> Forms, st
 
     internal bool MentionedIn(string text) => WrittenIn(text) || text.Contains(Name, StringComparison.Ordinal);
 
-    internal IEnumerable<int> PlacesIn(string text) => Forms.SelectMany(f => SentenceText.Occurrences(text, f, StringComparison.OrdinalIgnoreCase)).Distinct();
+    internal IEnumerable<int> PlacesIn(string text) => Forms.SelectMany(f => WordPlaces.Apart(text, f, StringComparison.OrdinalIgnoreCase)).Distinct();
 
     internal bool NamedIn(string text) => WrittenIn(text) && !SentenceText.OnlyAsRelation(text, Forms);
 

@@ -92,7 +92,7 @@ public class DocumentCandidateTests
     {
         var person = Person("王大明", ["王大明"], party, stage, readBy);
 
-        var c = Assert.Single(SourceConditions.FromDocument(person, DocumentCandidates.Profile(person),
+        var c = Assert.Single(SourceConditions.FromDocument(person,
             person.ReadByTheRules("王大明涉嫌詐欺。") with { ReasonCodes = stageCodes.Length == 0 ? [] : [stageCodes] }));
 
         Assert.Equal((ListType.AdverseMedia, status, ConditionBasis.DocumentReading, stage, person.StageBasis, codes),
@@ -129,7 +129,7 @@ public class DocumentCandidateTests
         string Read(NewsPartyRole? party)
         {
             var person = Person("張文華", ["張文華"], party, stage);
-            var c = Assert.Single(SourceConditions.FromDocument(person, DocumentCandidates.Profile(person), person.ReadByTheRules("張文華出席。")));
+            var c = Assert.Single(SourceConditions.FromDocument(person, person.ReadByTheRules("張文華出席。")));
             return $"{EnumCodes.Code(c.Status)} {string.Join(",", c.ReasonCodes)}";
         }
         Assert.Equal([suspect, victim, witness, official, noParty],

@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.RegularExpressions;
 using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.SharedKernel.Dates;
+using Aml.Core.SharedKernel.TextCleaning;
 
 namespace Aml.Core.IdentityAdjudication.PairEvidence.Notes;
 
@@ -146,13 +147,8 @@ public static partial class NotesEvents
     }
 
     private static IEnumerable<int> Whole(string s, string w, StringComparison comparison) =>
-        Occurrences(s, w, comparison).Where(at => (at == 0 || !char.IsLetterOrDigit(s[at - 1]))
+        WordPlaces.Every(s, w, comparison).Where(at => (at == 0 || !char.IsLetterOrDigit(s[at - 1]))
             && (at + w.Length == s.Length || !char.IsLetterOrDigit(s[at + w.Length]) || !char.IsLetterOrDigit(w[^1])));
-
-    private static IEnumerable<int> Occurrences(string s, string w, StringComparison comparison)
-    {
-        for (var at = s.IndexOf(w, comparison); at >= 0; at = s.IndexOf(w, at + 1, comparison)) yield return at;
-    }
 
     [GeneratedRegex("\\b(?:" + FullDates + "|between " + Year + " and " + Year2 + "|from " + Year + " (?:to|until|through|till) " + Year2
         + "|(?:(?:early|mid|late)[- ]|(?:in|since|during|by|until|till|before|after|around) (?:the )?(?:year )?)" + Year + ")\\b",

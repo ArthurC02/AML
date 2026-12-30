@@ -20,7 +20,7 @@ internal static class CandidateFiles
             .Where(x => export.Contains(x.file))
             .ToDictionary(x => x.id, x => CaseExport.ReadOrMalformed(x.file, () => OfItsFile(x.id, x.file, ProfileExportReader.ParseProfile(export.Text(x.file)))));
         var read = profileIds
-            .Select(id => (id, Items: NewsFilesOf(export, id).Select(file => (File: file, Item: CaseExport.ReadOrMalformed(file, () => ProfileNewsReader.Read(export.Lines(file))))).ToList()))
+            .Select(id => (id, Items: NewsFilesOf(export, id).Select(file => (File: file, Item: export.Read(file, ProfileNewsReader.Read))).ToList()))
             .Where(x => x.Items.Count > 0)
             .ToList();
         var news = read.ToDictionary(x => x.id, x => (IReadOnlyList<NewsItem>)[.. x.Items.Select(i => i.Item)]);

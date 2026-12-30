@@ -3,6 +3,7 @@ using System.Text.Json;
 using Aml.Api.Host;
 using Aml.Core.Cases;
 using Aml.Core.Cases.State;
+using Aml.Core.PublicTextReading.Documents;
 using Aml.Hosting.Host;
 using Aml.Services.Cases.CaseJobs;
 using Microsoft.AspNetCore.Http.HttpResults;

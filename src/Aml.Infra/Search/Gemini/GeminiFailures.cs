@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Aml.Core.Search;
 using Aml.Infra.Net;
+using Aml.Infra.SharedKernel;
 
 namespace Aml.Infra.Search.Gemini;
 
@@ -49,16 +50,10 @@ internal static class GeminiFailures
     private static (string? Status, string? Reason) ErrorCodes(byte[] bytes)
     {
         using var document = JsonDocument.Parse(bytes);
-        if (document.RootElement.ValueKind != JsonValueKind.Object || !document.RootElement.TryGetProperty("error", out var e) || e.ValueKind != JsonValueKind.Object)
-            return (null, null);
-        var status = e.TryGetProperty("status", out var s) && s.ValueKind == JsonValueKind.String ? Code(s.GetString()) : null;
-        var reason = e.TryGetProperty("details", out var details) && details.ValueKind == JsonValueKind.Array
-            ? details.EnumerateArray().Where(d => d.ValueKind == JsonValueKind.Object
-                    && d.TryGetProperty("@type", out var t) && t.ValueKind == JsonValueKind.String && t.GetString() == "type.googleapis.com/google.rpc.ErrorInfo"
-                    && d.TryGetProperty("domain", out var dm) && dm.ValueKind == JsonValueKind.String && dm.GetString() == "googleapis.com"
-                    && d.TryGetProperty("reason", out var r) && r.ValueKind == JsonValueKind.String)
-                .Select(d => Code(d.GetProperty("reason").GetString())).FirstOrDefault()
-            : null;
-        return (status, reason);
+        if (document.RootElement.Field("error", JsonValueKind.Object) is not { } error) return (null, null);
+        var reason = error.Field("details", JsonValueKind.Array)?.EnumerateArray()
+            .Where(d => d.Text("@type") == "type.googleapis.com/google.rpc.ErrorInfo" && d.Text("domain") == "googleapis.com")
+            .Select(d => d.Text("reason")).OfType<string>().FirstOrDefault();
+        return (error.Text("status") is { } status ? Code(status) : null, reason is null ? null : Code(reason));
     }
 }

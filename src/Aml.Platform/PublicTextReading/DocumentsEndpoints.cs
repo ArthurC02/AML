@@ -57,6 +57,7 @@ internal static class DocumentsEndpoints
             + "A URL that is not absolute http(s), holds a user name or password, uses another port, has a host that is no host name or is over 2,048 characters is the entry {rule} naming the rule, never the URL, "
             + "and nothing is queued for it. Then, for the accepted documents, " + LinesDescription + HeadAloneDescription
             + $"No urls, an empty list or more than {ReadUrlsRequest.MaxUrls} URLs is INVALID_REQUEST. " + RefusedDescription)
+        .WithMetadata(new AnswerHead(typeof(ReadUrlsResponse)))
         .ProducesBodyProblems(StatusCodes.Status503ServiceUnavailable)
         .WithName(PlatformSubmission.ReadUrls)
         .WithTags(Tag);

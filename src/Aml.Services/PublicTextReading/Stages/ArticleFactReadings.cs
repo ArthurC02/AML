@@ -10,15 +10,13 @@ public sealed class ArticleFactReadings(IArticleFactReader reader, TimeProvider 
 
     internal long Started() => clock.GetTimestamp();
 
-    internal async Task<IReadOnlyList<ArticleFactsReading?>> ReadAsync(IReadOnlyList<ReadArticle?> articles, long started, CancellationToken ct)
+    internal async Task<ArticleFactsReading?> ReadAsync(IReadOnlyList<ReadArticle> readingsOfOne, long started, CancellationToken ct)
     {
+        if (string.IsNullOrWhiteSpace(readingsOfOne[0].Text)) return null;
         var left = reader.Limits.Analysis - clock.GetElapsedTime(started);
         var calls = new BudgetedCalls(reader.Limits with { Analysis = left }, clock, noAnswer, ct);
-        var asked = articles.OfType<ReadArticle>().Where(a => !string.IsNullOrWhiteSpace(a.Text)).ToList();
-        var answers = await Task.WhenAll(asked.GroupBy(a => a.Text, StringComparer.Ordinal).Select(async same => (Article: same.First(),
-            Claims: await calls.AnswerAsync(ReaderName, limit => reader.ReadAsync(ArticlePassages.Of([.. same]), limit, ct)).ConfigureAwait(false)))).ConfigureAwait(false);
-        var read = answers.Where(a => a.Claims is not null).ToDictionary(a => a.Article.Text, a => Checked(a.Article, a.Claims!), StringComparer.Ordinal);
-        return [.. articles.Select(a => a is null ? null : read.GetValueOrDefault(a.Text))];
+        var claims = await calls.AnswerAsync(ReaderName, limit => reader.ReadAsync(ArticlePassages.Of(readingsOfOne), limit, ct)).ConfigureAwait(false);
+        return claims is null ? null : Checked(readingsOfOne[0], claims);
     }
 
     private ArticleFactsReading Checked(ReadArticle article, IReadOnlyList<ArticleFactClaim> claims)

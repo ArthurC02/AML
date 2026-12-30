@@ -20,16 +20,36 @@ public sealed class ArticleFactReadingsTests
 
     private ArticleFactReadings Readings(FakeArticleFactReader reader) => new(reader, _clock, (name, failure, _) => _missing.Add((name, failure)));
 
+    private async Task<List<ArticleFactsReading?>> ReadAsync(FakeArticleFactReader reader, params string[] texts)
+    {
+        var (readings, started, read) = (Readings(reader), _clock.GetTimestamp(), new List<ArticleFactsReading?>());
+        foreach (var text in texts) read.Add(await readings.ReadAsync([Article(text)], started, TestContext.Current.CancellationToken));
+        return read;
+    }
+
     [Fact]
     public async Task An_article_two_Profiles_share_is_asked_once_for_both()
+    {
+        var reader = new FakeArticleFactReader((_, _) => Claims);
+        var news = new AttachedNewsReadings(new([], _clock), facts: Readings(reader));
+
+        var read = await news.ReadAsync([new("P-1", [First, Second], ["張文華"]), new("P-2", [First], ["李志明"], DigestOnly: true)], new(2026, 12, 5), [], TestContext.Current.CancellationToken)
+            .Select(async ((string Key, Task<NewsReading> Reading) item, CancellationToken _) => (item.Key, Read: await item.Reading)).ToDictionaryAsync(x => x.Key, x => x.Read, cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.Equal([First, Second], reader.Calls.Select(c => c.Passages).Order(StringComparer.Ordinal));
+        Assert.Equal([1, 0, 1], read["P-1"].Digests!.Concat(read["P-2"].Digests!).Select(d => d.ArticleFacts!.Facts.Count));
+    }
+
+    [Fact]
+    public async Task A_blank_article_is_not_asked_and_a_claim_not_in_the_text_is_dropped_and_counted()
     {
         using var dropped = new FlowMeasurements("aml.article.facts.dropped");
         var reader = new FakeArticleFactReader((_, _) => Claims);
 
-        var read = await Readings(reader).ReadAsync([Article(First), null, Article(Second), Article(First), Article(" ")], _clock.GetTimestamp(), TestContext.Current.CancellationToken);
+        var read = await ReadAsync(reader, First, Second, " ");
 
         Assert.Equal([First, Second], reader.Calls.Select(c => c.Passages));
-        Assert.Equal([1, null, 0, 1, null], read.Select(r => r?.Facts.Count));
+        Assert.Equal([1, 0, null], read.Select(r => r?.Facts.Count));
         Assert.Equal((3L, "NOT_IN_TEXT"), (dropped.Seen.Sum(m => m.Value), dropped.Seen.Select(m => (string)m.Tags["reason"]!).Distinct().Single()));
     }
 
@@ -48,7 +68,7 @@ public sealed class ArticleFactReadingsTests
             _ => null,
         });
 
-        var read = await Readings(reader).ReadAsync([Article(First), Article(Second)], _clock.GetTimestamp(), TestContext.Current.CancellationToken);
+        var read = await ReadAsync(reader, First, Second);
 
         Assert.Null(read[0]);
         Assert.Empty(read[1]!.Facts);
@@ -87,7 +107,7 @@ public sealed class ArticleFactReadingsTests
             return [];
         });
 
-        var read = await Readings(reader).ReadAsync([Article(First), Article(Second), Article("王大明。")], _clock.GetTimestamp(), TestContext.Current.CancellationToken);
+        var read = await ReadAsync(reader, First, Second, "王大明。");
 
         Assert.Equal([60, 30], reader.Calls.Select(c => c.Timeout.TotalSeconds));
         Assert.Null(read[2]);

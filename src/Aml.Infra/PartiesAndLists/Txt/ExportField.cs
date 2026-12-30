@@ -10,8 +10,6 @@ internal readonly record struct IssuingCountry(CountryCode? Code, bool Ambiguous
 
 internal readonly record struct ExportField(string Name, string? Raw, List<Finding> Findings)
 {
-    internal const string RegistrationNumberType = "REGISTRATION_NUMBER";
-
     internal string? Value => SourceValues.NullIfPlaceholder(Raw);
 
     internal void Find(string code) => Findings.Add(Finding.Of(code, Name));
@@ -48,6 +46,6 @@ internal readonly record struct ExportField(string Name, string? Raw, List<Findi
     {
         if (Value is not { } number) return null;
         if (IdentificationNumbers.ComparableKey(number, type) is null) Find(Unparseable);
-        return new PartyIdentification(type, number, country.Code?.Alpha2) { IssuingCountryAmbiguous = country.Ambiguous, TypeAsWritten = type == RegistrationNumberType ? written : null };
+        return new PartyIdentification(type, number, country.Code?.Alpha2) { IssuingCountryAmbiguous = country.Ambiguous, TypeAsWritten = type == IdentificationType.RegistrationNumber ? written : null };
     }
 }

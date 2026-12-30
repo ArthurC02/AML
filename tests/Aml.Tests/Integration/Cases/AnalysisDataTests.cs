@@ -73,8 +73,6 @@ public sealed class AnalysisDataTests : ServiceTestBase
 
     private sealed class DigestReadings(params NewsDigestReading[] digests) : INewsStageReadings
     {
-        public bool ReadsDigests => true;
-
         public IAsyncEnumerable<(string ReadingKey, NewsReading Reading)> ReadAsync(IReadOnlyList<NewsStageRequest> requests, DateOnly asOf, CancellationToken ct) =>
             requests.Each(_ => new NewsReading(null, digests));
     }

@@ -6,6 +6,7 @@ using Aml.Core.IdentityAdjudication;
 using Aml.Core.PartiesAndLists.Retrieval;
 using Aml.Core.PublicTextReading.Codes;
 using Aml.Core.Search;
+using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Codes;
 
 namespace Aml.Core.Cases.Codes;
@@ -147,7 +148,7 @@ public static class CodeCatalog
         ("CONDITION_BASIS", "PAGE_ASSESSMENT", "依來源文件判斷", "收到網頁或裁判書所列公司的條件：依該文件判斷的層級以固定規則決定（NOT_NEGATIVE 為 NOT_HIT，其他為 UNKNOWN），不讀法律階段。", "SourceConditions.FromPageAssessment", Sources + "#a-firm-named-on-a-received-page"),
 
         ("JOB_ERROR", "INVALID_INPUT", "輸入不可用", "送來的檔案加上名單搜尋找到的名單後無法讀取；案件繼續（resume）會同樣失敗。修正檔案後以 POST /api/v1/cases/{caseId}/analyses 重新送出。", "CaseAnalysisJob", Api + "#durable-batch-execution"),
-        ("JOB_ERROR", "LIST_CHANGING", "名單匯入中", "ANALYZE_CASE 工作的名單搜尋每次讀取都遇到名單資料庫變動；退避後再讀，本次不計入嘗試，不進入 DEAD_LETTER。", "CaseAnalysisJob", Api + "#durable-batch-execution"),
+        ("JOB_ERROR", ProblemCodes.ListChanging, "名單匯入中", "ANALYZE_CASE 工作的名單搜尋每次讀取都遇到名單資料庫變動；退避後再讀，本次不計入嘗試，不進入 DEAD_LETTER。", "CaseAnalysisJob", Api + "#durable-batch-execution"),
         ("JOB_ERROR", "INVALID_PAYLOAD", "工作內容無法讀取", "無法解析的 JSON 或缺欄位；立即進入 DEAD_LETTER，重跑會同樣失敗。", "JobPayload.Read", Api + "#durable-batch-execution"),
         ("JOB_ERROR", "JOB_NOT_ON_THIS_HOST", "此主機不執行此工作類型", "主機沒有執行此工作類型的服務：設定 Platform:Url 的銀行主機不執行 FETCH_PAGE（切換前留在工作表中的網頁工作，網頁改由平台讀取），平台主機只執行 FETCH_PAGE；立即進入 DEAD_LETTER，在此主機重跑會同樣失敗。", "JobDispatcher", Api + "#durable-batch-execution"),
         ("JOB_ERROR", "TIMEOUT", "逾時", "工作超過 Batch:Timeout，不寫入 revision；依重試預算重試。", "JobDispatcher", Api + "#durable-batch-execution"),

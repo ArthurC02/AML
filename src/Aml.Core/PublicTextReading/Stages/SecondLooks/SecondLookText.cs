@@ -38,7 +38,7 @@ internal static class SecondLookText
 
     internal static int Advance(string text, int start, int count)
     {
-        while (count-- > 0 && start < text.Length) start += char.IsSurrogatePair(text, start) ? 2 : 1;
+        while (count-- > 0 && start < text.Length) start += TextCharacters.RuneLengthAt(text, start);
         return start;
     }
 

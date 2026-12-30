@@ -9,7 +9,7 @@ using Aml.Core.PublicTextReading.NewsModels.SuspectClauses;
 namespace Aml.Core.PublicTextReading.NewsModels.PairedEvidence;
 
 internal sealed record DocumentEvidence(EventRoster Roster, IEventEvidenceModels Models, OwnerVote Vote, HashSet<string>[] Core,
-    ParticipantReading Reading, HashSet<string>[] Supported, IReadOnlyDictionary<(string Form, string Sentence), float[]> Context,
+    ParticipantReading Reading, IReadOnlyDictionary<(string Form, string Sentence), float[]> Context,
     ILookup<int, (int Person, int SentenceIndex)> Rows, ILookup<int, ClauseReading> Views, SubjectMarkedInput Subject, CastMarkedInput? Cast,
     IReadOnlyList<(int Index, int[] Actors)> Subjects)
 {

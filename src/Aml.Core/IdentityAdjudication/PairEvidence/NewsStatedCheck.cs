@@ -38,7 +38,7 @@ public static class NewsStatedCheck
         if (BirthDateComparison.AgreedPrecision(dob, stated) is not { } precision)
             return Differing(profileAgrees, withinTolerance: profile.ProfileKey.IsOfDocument ? stated.Exists(Near) : stated.TrueForAll(Near)) with { Note = note, Sources = SourcesStating(news, d => !dob.AgreesWith(d)) };
         return BirthDateComparison.AreScattered(stated)
-            ? Neutral(StatusAt(precision), ReasonCodes.NewsBirthDateAmbiguous) with { Note = note, Sources = SourcesStating(news, _ => true) }
+            ? Neutral(BirthDateComparison.AgreedStatus(precision), ReasonCodes.NewsBirthDateAmbiguous) with { Note = note, Sources = SourcesStating(news, _ => true) }
             : Agreeing(precision, profileAgrees) with { Note = note, Sources = SourcesStating(news, dob.AgreesWith) };
     }
 
@@ -52,14 +52,12 @@ public static class NewsStatedCheck
 
     private static Evidence Agreeing(DatePrecision precision, bool profileAgrees)
     {
-        if (profileAgrees) return Neutral(StatusAt(precision), ReasonCodes.NewsBirthDateAgrees);
-        return new(EvidenceGroup.StatedBirthDate, Direction.Support, StatusAt(precision), precision == DatePrecision.Day ? Strength.Medium : Strength.Low,
+        if (profileAgrees) return Neutral(BirthDateComparison.AgreedStatus(precision), ReasonCodes.NewsBirthDateAgrees);
+        return new(EvidenceGroup.StatedBirthDate, Direction.Support, BirthDateComparison.AgreedStatus(precision), precision == DatePrecision.Day ? Strength.Medium : Strength.Low,
             ReasonCodes.NewsBirthDateAgrees);
     }
 
     private static Evidence Neutral(ComparisonStatus status, string detail) => new(EvidenceGroup.StatedBirthDate, Direction.Neutral, status, Strength.None, detail);
-
-    private static ComparisonStatus StatusAt(DatePrecision precision) => precision == DatePrecision.Day ? ComparisonStatus.Exact : ComparisonStatus.Partial;
 
     private static IReadOnlyList<string> SourcesStating(IReadOnlyList<ReadItem> news, Func<PartialDate, bool> test) =>
         [.. news.Where(n => BirthDateTexts([n]).Select(NewsBirthDates.Parse).OfType<PartialDate>().Any(test)).Select(n => n.SourceId).Distinct(StringComparer.Ordinal)];

@@ -41,11 +41,13 @@ public static partial class PageUrl
 
     public static string Canonical(Uri url)
     {
-        var query = string.Join('&', (url.Query.Length > 0 ? url.Query[1..] : "").Split('&')
-            .Where(p => p.Length > 0 && !p.StartsWith("utm_", StringComparison.OrdinalIgnoreCase)));
+        var query = QueryWithout(url, part => part.StartsWith("utm_", StringComparison.OrdinalIgnoreCase));
         var host = url.HostNameType == UriHostNameType.IPv6 ? url.Host : url.IdnHost.TrimEnd('.');
         return $"{url.Scheme}://{host}{(url.IsDefaultPort ? "" : ":" + url.Port)}{url.AbsolutePath}{(query.Length > 0 ? "?" + query : "")}";
     }
+
+    private static string QueryWithout(Uri url, Func<string, bool> dropped) =>
+        string.Join('&', (url.Query.Length > 0 ? url.Query[1..] : "").Split('&').Where(part => part.Length > 0 && !dropped(part)));
 
     public static bool SameArticle(string asked, string landed) => Article(asked) is { } article && article == Article(landed);
 
@@ -55,7 +57,7 @@ public static partial class PageUrl
         var url = new Uri(canonical);
         var host = SameSitePrefixes.FirstOrDefault(p => url.Host.StartsWith(p, StringComparison.Ordinal)) is { } prefix ? url.Host[prefix.Length..] : url.Host;
         var path = url.AbsolutePath.TrimEnd('/');
-        var query = string.Join('&', (url.Query.Length > 0 ? url.Query[1..] : "").Split('&').Where(p => p.Length > 0 && !SharingParts.Contains(p.Split('=')[0], StringComparer.OrdinalIgnoreCase)));
+        var query = QueryWithout(url, part => SharingParts.Contains(part.Split('=')[0], StringComparer.OrdinalIgnoreCase));
         return path.Length + query.Length == 0 ? null : (host, InOneCase(path), InOneCase(query));
     }
 

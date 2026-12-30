@@ -1,9 +1,9 @@
 using System.Net;
-using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
+using Aml.Core.SharedKernel.Ids;
 using Aml.Core.SharedKernel.TextCleaning;
 
 namespace Aml.Infra.PublicTextReading.Llm;
@@ -125,7 +125,7 @@ public sealed partial class LlmChat(HttpClient http, string model, string? reaso
     [GeneratedRegex("<<(?=<)|>>(?=>)")]
     private static partial Regex FenceRun();
 
-    internal static string HashOf(string prompt) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(prompt)))[..12];
+    internal static string HashOf(string prompt) => TextDigest.Of(prompt)[..12];
 
     internal static string LoadPrompt(string file)
     {

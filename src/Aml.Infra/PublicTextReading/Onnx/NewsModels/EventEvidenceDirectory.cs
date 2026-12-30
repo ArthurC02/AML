@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text.Json;
+using Aml.Infra.SharedKernel;
 
 namespace Aml.Infra.PublicTextReading.Onnx.NewsModels;
 
@@ -38,8 +39,7 @@ internal static class EventEvidenceDirectory
     }
 
     private static string Expected(JsonElement root, string section, string name) =>
-        root.TryGetProperty(section, out var part) && part.ValueKind == JsonValueKind.Object && part.TryGetProperty(name, out var hash)
-            && hash.ValueKind == JsonValueKind.String ? hash.GetString()! : throw new InvalidDataException($"{Manifest} gives no SHA-256 for {section}.{name}");
+        root.Field(section, JsonValueKind.Object)?.Text(name) ?? throw new InvalidDataException($"{Manifest} gives no SHA-256 for {section}.{name}");
 
     private static void CheckFile(string directory, string name, string expected)
     {

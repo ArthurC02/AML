@@ -26,8 +26,9 @@ internal static class ReviewedNews
     public static CaseReport Report(CaseInput input, INewsModel? model = null, IReadOnlyList<ArticleFactClaim>? claims = null)
     {
         var analysis = CaseAnalyzer.Analyze(input, TestDates.AsOf);
-        var digests = CaseNews.Digests(input, analysis, model);
-        if (claims is not null) digests = CaseNews.WithFacts(digests, input.NewsOf(ProfileKey.Of("DJ:1")).Select(n => ArticleFacts.Read(new(n.Text, n.PublishedOn), claims, "test")));
+        var digests = CaseNews.Digests(input, model);
+        if (claims is not null)
+            digests = [input.NewsOf(ProfileKey.Of("DJ:1")).Zip(digests[0], (n, digest) => digest with { ArticleFacts = ArticleFacts.Read(new(n.Text, n.PublishedOn), claims, "test") }).ToList(), .. digests.Skip(1)];
         return CaseReport.Of(ReportedCase.Record(), CaseRevisions.First(analysis, ExplanationBuilder.Build(input, analysis, digests)));
     }
 

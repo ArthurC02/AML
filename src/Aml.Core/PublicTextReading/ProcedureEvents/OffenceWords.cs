@@ -19,7 +19,7 @@ internal static class OffenceWords
     private static int Cover(string sentence, string word, bool[] covered)
     {
         var first = -1;
-        for (var at = sentence.IndexOf(word, StringComparison.Ordinal); at >= 0; at = sentence.IndexOf(word, at + word.Length, StringComparison.Ordinal))
+        foreach (var at in WordPlaces.Apart(sentence, word, StringComparison.Ordinal))
             first = SearchedNameForms.Claims(covered, at, word.Length) && first < 0 ? at : first;
         return first;
     }

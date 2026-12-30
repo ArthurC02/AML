@@ -6,6 +6,8 @@ using Aml.Contracts.PublicTextReading;
 using Aml.Core.PublicTextReading.Documents;
 using Aml.Core.SharedKernel.Dates;
 using Aml.Core.SharedKernel.Ids;
+using Aml.Infra.Net;
+using Aml.Infra.SharedKernel;
 using Aml.Services.Ports;
 
 namespace Aml.Infra.PublicTextReading.JudicialYuan;
@@ -64,8 +66,8 @@ public sealed class JudgmentApi(HttpClient http, JudgmentApiSettings settings, T
     }
 
     private static ChangedDay? Day(JsonElement entry) =>
-        DateOnly.TryParseExact(Text(entry, "date"), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var day)
-        && entry.TryGetProperty("list", out var ids) && ids.ValueKind == JsonValueKind.Array && ids.EnumerateArray().All(id => id.ValueKind == JsonValueKind.String)
+        DateOnly.TryParseExact(entry.Text("date"), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var day)
+        && entry.Field("list", JsonValueKind.Array) is { } ids && ids.EnumerateArray().All(id => id.ValueKind == JsonValueKind.String)
             ? Day(day, [.. ids.EnumerateArray().Select(id => id.GetString()!)]) : null;
 
     private static ChangedDay Day(DateOnly day, IReadOnlyList<string> ids) => new(day, new(day.AddDays(1), TimeOnly.MinValue, Taipei), ids);
@@ -74,12 +76,12 @@ public sealed class JudgmentApi(HttpClient http, JudgmentApiSettings settings, T
     {
         var reply = await AskAsync("JDoc", t => new { token = t, j = id.Value }, ct).ConfigureAwait(false);
         if (reply.Problem is { } problem) return Without(problem, reply.Retryable);
-        if (!JudgmentId.TryParse(Text(reply.Json, "JID"), out var given) || given != id || !reply.Json.TryGetProperty("JFULLX", out var full) || Text(full, "JFULLCONTENT") is not { } text)
+        if (!JudgmentId.TryParse(reply.Json.Text("JID"), out var given) || given != id || reply.Json.Field("JFULLX", JsonValueKind.Object)?.Text("JFULLCONTENT") is not { } text)
             return Without(JudgmentProblems.AnswerUnreadable, retryable: true);
         var refused = Refusal(text);
-        var fetched = new PageFetch(AddressOf(id), "application/json", reply.Hash, Text(reply.Json, "JTITLE"), Text: null, refused);
+        var fetched = new PageFetch(AddressOf(id), "application/json", reply.Hash, reply.Json.Text("JTITLE"), Text: null, refused);
         return refused is not null ? fetched
-            : fetched with { Text = text.ReplaceLineEndings("\n"), PublishedOn = Date(Text(reply.Json, "JDATE")), PublishedOnSource = PublicationSource.Metadata };
+            : fetched with { Text = text.ReplaceLineEndings("\n"), PublishedOn = Date(reply.Json.Text("JDATE")), PublishedOnSource = PublicationSource.Metadata };
     }
 
     private static string? Refusal(string text)
@@ -92,9 +94,6 @@ public sealed class JudgmentApi(HttpClient http, JudgmentApiSettings settings, T
         DateOnly.TryParseExact(text, "yyyyMMdd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var day) ? new PartialDate(day.Year, day.Month, day.Day) : null;
 
     private static PageFetch Without(string problem, bool retryable) => new(null, null, null, null, null, problem, retryable);
-
-    private static string? Text(JsonElement of, string name) =>
-        of.ValueKind == JsonValueKind.Object && of.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
 
     private async Task<Reply> AskAsync(string operation, Func<string, object> body, CancellationToken ct)
     {
@@ -131,7 +130,7 @@ public sealed class JudgmentApi(HttpClient http, JudgmentApiSettings settings, T
         var asked = clock.GetUtcNow();
         var reply = await PostAsync("Auth", new { user = settings.User, password = settings.Password }, CancellationToken.None).ConfigureAwait(false);
         if (reply.Problem == JudgmentProblems.AccountRefused) return Refused();
-        if (Text(reply.Json, "Token") is { Length: > 0 } text) return new(text, null, asked + TokenKept);
+        if (reply.Json.Text("Token") is { Length: > 0 } text) return new(text, null, asked + TokenKept);
         return new(null, reply.Problem is null or JudgmentProblems.Withdrawn ? JudgmentProblems.AnswerUnreadable : reply.Problem, asked);
     }
 
@@ -148,7 +147,7 @@ public sealed class JudgmentApi(HttpClient http, JudgmentApiSettings settings, T
         {
             return Failed(DocumentProblems.TooLarge, retryable: false);
         }
-        catch (Exception e) when (e is HttpRequestException or IOException || (e is OperationCanceledException && !ct.IsCancellationRequested))
+        catch (Exception e) when (Replies.IsUnreachable(e, ct))
         {
             return Failed(DocumentProblems.Unreachable);
         }
@@ -165,7 +164,7 @@ public sealed class JudgmentApi(HttpClient http, JudgmentApiSettings settings, T
         {
             json = null;
         }
-        if (json is { } read && Text(read, "error") is { } error) return SaidError(error);
+        if (json?.Text("error") is { } error) return SaidError(error);
         if (!success) return Failed(DocumentProblems.HttpStatus(status));
         return json is { } answer ? new Reply(answer, Convert.ToHexStringLower(SHA256.HashData(body))) : Failed(JudgmentProblems.AnswerUnreadable);
     }

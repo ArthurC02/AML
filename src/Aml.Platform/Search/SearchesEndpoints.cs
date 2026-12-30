@@ -46,6 +46,7 @@ internal static class SearchesEndpoints
         .Accepts<SearchWebRequest>("application/json")
         .WithSummary("Grounding Search, in one call: the results of one query, then the evidence of the pages kept, streamed a page a line as they settle")
         .WithDescription(Description)
+        .WithMetadata(new AnswerHead(typeof(SearchWebResponse)))
         .ProducesBodyProblems(StatusCodes.Status422UnprocessableEntity, StatusCodes.Status424FailedDependency, StatusCodes.Status429TooManyRequests, StatusCodes.Status501NotImplemented, StatusCodes.Status503ServiceUnavailable)
         .WithName(PlatformSearch.SearchWeb)
         .WithTags(Tag);

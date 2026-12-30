@@ -26,7 +26,7 @@ public sealed record ServiceHost(string Name, ProblemCodeTexts CodeTexts, bool K
 
 public static class HostSetup
 {
-    private const int BytesPerMegabyte = 1024 * 1024;
+    public const int BytesPerMegabyte = 1024 * 1024;
 
     public const int MaxFileBytes = Aml.Contracts.PublicTextReading.ReadTextItem.MaxTextLength;
 

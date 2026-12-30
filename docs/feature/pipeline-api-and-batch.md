@@ -42,7 +42,7 @@ The rules: [case and explanation: decision records](../domain/case-and-explanati
 ## AnalyzeCase flow
 
 1. The input is gathered (`CaseInputGathering`, from the files sent or, for a resume, the Case's latest input; the other jobs from the latest input) and read into a `CaseInput`: the screened subject, the candidate rows, the Profiles with their news, the pinned pages and judgments, and the findings.
-2. The stage readings of the attached news are awaited (`INewsStageReadings`).
+2. The readings of the attached news and pinned pages, stages and digests together, are awaited (`INewsStageReadings`).
 3. `CaseAnalyzer` (pure) forms the alerts (candidate rows merged per Profile, the list search's candidates, page persons and firms), and for each its source conditions, evidence and identity decision, pair result, leaning and priority, and advisory recommendation.
 4. The explanation and the evidence score are built from that result (`ExplanationBuilder`, `ScoringRule`).
 5. `CaseService` writes the revision and publishes it when it is complete.

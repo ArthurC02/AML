@@ -39,7 +39,7 @@ public sealed class SecondLookCaseBudgetTests : ServiceTestBase
             asked++;
             return Task.FromResult<SecondLookReply?>(null);
         }));
-        var cases = TestCases.Service(_cases, clock, TestCases.Reading(new InProcessNewsStageReadings(new([classifier, llm], clock, (reader, failure, _) => failures.Add((reader, failure))))));
+        var cases = TestCases.Service(_cases, clock, TestCases.Reading(new StageModels([classifier, llm], clock, (reader, failure, _) => failures.Add((reader, failure)))));
         var caseId = await _cases.QueueCaseAsync("budget", "analyze", new Dictionary<string, string>(), ct, T0);
 
         Assert.Equal(1, await new JobDispatcher(_jobs, new BatchOptions(), clock, TestCases.AnalysisJob(_db, cases, new FakeCaseInputFiles(_ => Input(ItemOne, ItemTwo)))).RunOnceAsync(ct));
@@ -88,11 +88,11 @@ public sealed class SecondLookCaseBudgetTests : ServiceTestBase
 
     private sealed class SecondLooks(string outcome, ManualTimeProvider clock)
     {
-        public List<(SecondLookQuestion Question, TimeSpan Limit, CancellationToken Token)> Seen { get; } = [];
+        public List<(SecondLookQuestion Question, TimeSpan Limit, bool CanBeCanceled)> Seen { get; } = [];
 
         public Task<SecondLookReply?> AnswerAsync(SecondLookQuestion q, TimeSpan limit, CancellationToken token)
         {
-            Seen.Add((q, limit, token));
+            Seen.Add((q, limit, token.CanBeCanceled));
             if (Seen.Count == 1) clock.Advance(TimeSpan.FromSeconds(25));
             if (q.Verify && outcome == "NO_ANSWER") throw new TimeoutException();
             return Task.FromResult<SecondLookReply?>(q.Verify ? Verification() : Fact());
@@ -120,11 +120,7 @@ public sealed class SecondLookCaseBudgetTests : ServiceTestBase
         var condition = Assert.Single(stored.Conditions);
 
         Assert.Equal([60, 35, 35], seen.Select(x => x.Limit.TotalSeconds));
-        Assert.All(seen, x =>
-        {
-            Assert.Equal(ct, x.Token);
-            Assert.Equal(x.Question.Verify ? Name : "1：" + Name, x.Question.Person);
-        });
+        Assert.All(seen, x => Assert.Equal((true, x.Question.Verify ? Name : "1：" + Name), (x.CanBeCanceled, x.Question.Person)));
         Assert.Single(classifier.Calls);
         Assert.Equal((stage, basis), (condition.LegalStage, condition.LegalStageBasis));
         TheConditionTellsTheOutcome(condition, outcome);

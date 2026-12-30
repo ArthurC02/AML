@@ -1,7 +1,7 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Aml.Core.PublicTextReading.Stages.SecondLooks;
+using Aml.Infra.SharedKernel;
 
 namespace Aml.Infra.PublicTextReading.Llm;
 
@@ -45,24 +45,17 @@ public sealed class LlmSecondLookReader(LlmChat chat)
         {
             using var inner = JsonDocument.Parse(content);
             var root = inner.RootElement;
-            if (!TryString(root, "quote", out var quote)) return null;
+            if (root.Text("quote") is not { } quote) return null;
             if (!verify)
-                return TryString(root, "answer", out var answer) && SecondLookAnswers.OfFact.Contains(answer)
+                return root.Text("answer") is { } answer && SecondLookAnswers.OfFact.Contains(answer)
                     ? new SecondLookReply.Fact(answer, quote) : null;
-            return TryString(root, "subject", out var subject) && SecondLookAnswers.OfSubject.Contains(subject)
-                && TryString(root, "status", out var status) && SecondLookAnswers.OfStatus.Contains(status)
+            return root.Text("subject") is { } subject && SecondLookAnswers.OfSubject.Contains(subject)
+                && root.Text("status") is { } status && SecondLookAnswers.OfStatus.Contains(status)
                 ? new SecondLookReply.Verification(subject, status, quote) : null;
         }
         catch (Exception e) when (e is JsonException or InvalidOperationException)
         {
             return null;
         }
-    }
-
-    private static bool TryString(JsonElement obj, string name, [NotNullWhen(true)] out string? value)
-    {
-        value = obj.ValueKind == JsonValueKind.Object && obj.TryGetProperty(name, out var item) && item.ValueKind == JsonValueKind.String
-            ? item.GetString() : null;
-        return value is not null;
     }
 }

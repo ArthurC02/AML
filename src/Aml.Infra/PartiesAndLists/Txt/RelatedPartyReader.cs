@@ -3,11 +3,10 @@ using Aml.Core.PartiesAndLists.Parties;
 using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Normalization;
 using Aml.Core.SharedKernel.TextCleaning;
-using Aml.Infra.PartiesAndLists.Txt;
-using static Aml.Infra.Cases.Txt.SubjectFields;
 using static Aml.Infra.PartiesAndLists.Txt.ExportCells;
+using static Aml.Infra.PartiesAndLists.Txt.SubjectFields;
 
-namespace Aml.Infra.Cases.Txt;
+namespace Aml.Infra.PartiesAndLists.Txt;
 
 internal static partial class RelatedPartyReader
 {

@@ -24,8 +24,6 @@ public sealed class PlatformOutageTests : CaseDocumentsTestBase
 
         public bool PagesAnswer { get; set; }
 
-        public bool ReadsDigests => true;
-
         private static T Answered<T>(bool down, Func<T> answer) => down ? throw new PlatformUnavailableException("The platform is down.") : answer();
 
         public Task<IReadOnlyList<DocumentReceipt>> SubmitAsync(IReadOnlyList<string> canonicalUrls, CancellationToken ct) =>

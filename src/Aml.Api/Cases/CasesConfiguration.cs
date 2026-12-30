@@ -37,12 +37,7 @@ internal static class CasesConfiguration
 
     private static void AddJobs(IServiceCollection services, IConfiguration configuration, BatchOptions batchOptions)
     {
-        var caseDocuments = configuration.GetSection("CaseDocuments");
-        var caseDocumentsOptions = new CaseDocumentsOptions
-        {
-            MaxWait = TimeSpan.FromMinutes(caseDocuments.GetValue<double?>("MaxWaitMinutes") ?? 60),
-            DocumentWait = TimeSpan.FromSeconds(caseDocuments.GetValue<double?>("DocumentWaitSeconds") ?? 30),
-        };
+        var caseDocumentsOptions = Waits(configuration.GetSection("CaseDocuments"));
         caseDocumentsOptions.Validate(batchOptions.Timeout);
         services.AddSingleton(caseDocumentsOptions);
         var lookupOptions = configuration.GetSection("JudgmentLookup").Get<JudgmentLookupOptions>() ?? new JudgmentLookupOptions();
@@ -58,6 +53,16 @@ internal static class CasesConfiguration
         AddJob<CaseAnalysisJob>(services);
         AddJob<CaseDocumentsService>(services);
         AddWorkflow(services);
+    }
+
+    private static CaseDocumentsOptions Waits(IConfigurationSection section)
+    {
+        var options = new CaseDocumentsOptions();
+        return options with
+        {
+            MaxWait = TimeSpan.FromMinutes(section.GetValue<double?>("MaxWaitMinutes") ?? options.MaxWait.TotalMinutes),
+            DocumentWait = TimeSpan.FromSeconds(section.GetValue<double?>("DocumentWaitSeconds") ?? options.DocumentWait.TotalSeconds),
+        };
     }
 
     private static void AddWorkflow(IServiceCollection services)

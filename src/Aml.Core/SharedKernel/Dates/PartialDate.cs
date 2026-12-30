@@ -7,11 +7,11 @@ namespace Aml.Core.SharedKernel.Dates;
 
 public readonly partial record struct PartialDate(int Year, int? Month = null, int? Day = null)
 {
-    internal const string RocEraMarker = "民國";
-    private const int RocYearOffset = 1911;
+    public const string RocEraMarker = "民國";
+    internal const int RocYearOffset = 1911;
     public const int FirstGregorianYear = 1000;
     public const int EarliestPublication = 1990;
-    private const int EarliestYear = 1800;
+    public const int EarliestYear = 1800;
     private const int SentinelYear = 9999;
     private const int LastMonth = 12;
 

@@ -30,8 +30,6 @@ public class KeptReadingsTests
 
         public Func<NewsStageRequest, NewsReading> Answer { get; set; } = _ => Whole;
 
-        public bool ReadsDigests => true;
-
         public IAsyncEnumerable<(string ReadingKey, NewsReading Reading)> ReadAsync(IReadOnlyList<NewsStageRequest> requests, DateOnly asOf, CancellationToken ct)
         {
             Asked.AddRange(requests.Select(r => r.ReadingKey));

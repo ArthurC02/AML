@@ -8,6 +8,7 @@ using Aml.Core.SharedKernel.Ids;
 using Aml.Services.Host;
 using Aml.Services.Jobs;
 using Aml.Services.Ports;
+using Aml.Services.PublicTextReading.Lookups;
 
 namespace Aml.Services.Cases.CaseJobs;
 

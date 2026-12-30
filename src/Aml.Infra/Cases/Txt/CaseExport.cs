@@ -88,7 +88,9 @@ internal sealed partial class CaseExport
         return reader.ReadToEnd();
     }
 
-    public string[] Lines(string name)
+    public T Read<T>(string name, Func<string[], T> read) => ReadOrMalformed(name, () => read(Lines(name)));
+
+    private string[] Lines(string name)
     {
         var lines = new List<string>();
         using var reader = new StringReader(Text(name));

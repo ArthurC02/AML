@@ -65,6 +65,6 @@ public sealed class NameFrequencyLineageTests : ServiceTestBase
     {
         var rules = limit is { } l
             ? IdentityRules.Default with { NameFrequency = NameFrequencyPolicy.Default.With(CountryCode.Taiwan, new NameFrequencySettings(5, l)) } : IdentityRules.Default;
-        return TestCases.Service(_cases, TimeProvider.System, new CaseReading(new InProcessNewsStageReadings(new([], TimeProvider.System)), rules));
+        return TestCases.Service(_cases, TimeProvider.System, new CaseReading(new InProcessNewsStageReadings(new(new([], TimeProvider.System))), rules));
     }
 }

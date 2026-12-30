@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Text;
 using Aml.Core.PublicTextReading.Sentences;
 using Aml.Core.SharedKernel.TextCleaning;
@@ -18,7 +17,7 @@ internal static class WholeMentions
         Rune next = default;
         while (end < text.Length && IsSkippedFirst(text.AsSpan(end), out next, out var used)) end += used;
         if (end >= text.Length) return true;
-        if (!IsNameCharacter(next)) return IsBoundary(next);
+        if (!TextCharacters.IsNameCharacter(next)) return IsBoundary(next);
         return SafeFollowers.Any(f => text.AsSpan(end).StartsWith(f, StringComparison.Ordinal));
     }
 
@@ -28,7 +27,7 @@ internal static class WholeMentions
         Rune previous = default;
         while (!before.IsEmpty && IsSkippedLast(before, out previous, out var used)) before = before[..^used];
         if (before.IsEmpty) return true;
-        if (!IsNameCharacter(previous)) return IsBoundary(previous);
+        if (!TextCharacters.IsNameCharacter(previous)) return IsBoundary(previous);
         if (start < text.Length && TextCharacters.IsCjk(text[start]) && previous.IsAscii) return true;
         return SentenceText.EndsWithAny(before, NewsRoles.Roles) || SentenceText.EndsWithAny(before, SafePreceders);
     }
@@ -45,13 +44,11 @@ internal static class WholeMentions
         return IsSkipped(last);
     }
 
-    private static bool IsSkipped(Rune r) => Rune.GetUnicodeCategory(r) == UnicodeCategory.Format || IsVariationSelector(r);
+    private static bool IsSkipped(Rune r) => TextCharacters.IsFormat(r) || IsVariationSelector(r);
 
     private static bool IsVariationSelector(Rune r) => r.Value is >= 0xFE00 and <= 0xFE0F or >= 0xE0100 and <= 0xE01EF;
 
     private static bool IsBoundary(Rune r) => Rune.IsWhiteSpace(r) || (r.IsBmp && Boundaries.Contains((char)r.Value, StringComparison.Ordinal));
-
-    private static bool IsNameCharacter(Rune r) => Rune.IsLetterOrDigit(r) || Rune.GetUnicodeCategory(r) == UnicodeCategory.PrivateUse;
 
     internal static readonly string[] SafePreceders =
     [

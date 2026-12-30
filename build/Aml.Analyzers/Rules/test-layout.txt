@@ -3,6 +3,7 @@ kind Unit Aml.Tests.UnitAttribute
 kind Integration Aml.Tests.IntegrationAttribute
 kind E2E Aml.Tests.EndToEndAttribute
 kind Architecture Aml.Tests.ArchitectureAttribute
+kind Resilience Aml.Tests.ResilienceAttribute
 kind Performance Aml.Tests.PerformanceAttribute
 contexts SharedKernel PartiesAndLists PublicTextReading Search IdentityAdjudication Cases
 host Net GoogleCloud Persistence Jobs Platform Host Roles Ports Json

@@ -33,6 +33,8 @@ public sealed class EndToEndAttribute(params Type[] objects) : TestTagAttribute(
 
 public sealed class ArchitectureAttribute(params Type[] objects) : TestTagAttribute("Architecture", objects);
 
+public sealed class ResilienceAttribute(params Type[] objects) : TestTagAttribute("Resilience", objects);
+
 public sealed class PerformanceAttribute(params Type[] objects) : TestTagAttribute("Performance", objects);
 
 public static class TestModules

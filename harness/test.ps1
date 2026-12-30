@@ -7,7 +7,7 @@ if ($LASTEXITCODE -ne 0) { Write-Host 'test: run this inside the git repository.
 $env:AmlTestModule = $null
 function Split-List($values) { , @($values | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ }) }
 $Kind = Split-List $Kind; $Module = Split-List $Module; $Object = Split-List $Object
-$kinds = 'Unit', 'Integration', 'E2E', 'Architecture', 'Performance'
+$kinds = 'Unit', 'Integration', 'E2E', 'Architecture', 'Resilience', 'Performance'
 $unknown = @($Kind | Where-Object { $kinds -notcontains $_ })
 if ($unknown.Count -gt 0) { Write-Host "test: -Kind is one or more of $($kinds -join ', '), not $($unknown -join ', ')."; exit 2 }
 

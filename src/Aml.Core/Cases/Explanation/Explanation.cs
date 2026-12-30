@@ -114,7 +114,6 @@ public sealed record ExplanationSource(
     [property: Description("發布日期")] string? PublishedOn,
     [property: Description("取得日期")] string? RetrievedOn,
     [property: Description("用途：PROFILE_RECORD、LEGAL_STAGE、CONTEXT")] string UsedFor,
-    [property: Description("是否附於名單")] bool AttachedToProfile,
     [property: Description("新聞的媒體或發布單位；未載明或不是新聞時省略")] string? Publisher = null);
 
 public sealed record CaseExplanation(

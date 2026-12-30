@@ -37,8 +37,7 @@ public sealed class JobControlTests : ServiceTestBase
             await conn.ExecuteAsync("DROP TRIGGER crash; UPDATE job SET next_attempt_at = created_at");
         await Dispatcher().RunOnceAsync(ct);
 
-        var done = await _db.AnalysisJobAsync(caseId, ct);
-        Assert.Equal((1, JobStatus.Succeeded, 1), ((await _cases.GetAsync(caseId, ct))!.CurrentRevision, done.Status, done.AnalysisRevision));
+        Assert.Equal((1, JobStatus.Succeeded), ((await _cases.GetAsync(caseId, ct))!.CurrentRevision, (await _db.AnalysisJobAsync(caseId, ct)).Status));
     }
 
     [Fact]
@@ -84,9 +83,9 @@ public sealed class JobControlTests : ServiceTestBase
         var ct = TestContext.Current.CancellationToken;
         await _jobs.EnqueueAsync("j1", "T", "k1", "{}", T0, ct);
         var lease = Assert.Single(await _jobs.ClaimAsync("a", 1, new(T0, T0.AddMinutes(1)), ct)).Lease;
-        Assert.True(await _jobs.CompleteAsync(lease, 1, T0, ct));
+        Assert.True(await _jobs.CompleteAsync(lease, T0, ct));
         Assert.False(await _jobs.FailAsync(lease, new("X", DeadLetter: true, T0), T0, ct));
         Assert.Null(await _jobs.ReleaseAsync(lease, new(5, 3), T0, ct));
-        Assert.Equal((JobStatus.Succeeded, 1), Assert.Single(await _db.JobsAsync(ct)) is var i ? (i.Status, i.AnalysisRevision) : default);
+        Assert.Equal(JobStatus.Succeeded, Assert.Single(await _db.JobsAsync(ct)).Status);
     }
 }

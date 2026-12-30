@@ -25,7 +25,6 @@ public abstract class ServiceTestBase : IDisposable
     protected readonly CaseRuns _caseService;
     protected readonly StoredCases _storedCases;
     protected readonly ListService _listService;
-    protected readonly CaseCandidates _caseCandidates;
     private readonly TimeProvider _clockOfTheDay;
     protected static readonly DateTimeOffset T0 = new(2026, 11, 4, 0, 0, 0, TimeSpan.Zero);
 
@@ -43,7 +42,6 @@ public abstract class ServiceTestBase : IDisposable
         _caseService = TestCases.Service(_cases, clock, TestCases.Reading(clock), new ProfileLineage(new ProfileExportReader(), "test", _lists));
         _storedCases = new StoredCases(_cases, new JudgmentLookupStore(_db), new SearchStore(_db), CaseWorkflow.NoSources);
         _listService = new ListService(_lists, new ProfileExportReader(), TimeProvider.System);
-        _caseCandidates = new CaseCandidates(_cases, new TxtCaseReader());
     }
 
     public void Dispose()

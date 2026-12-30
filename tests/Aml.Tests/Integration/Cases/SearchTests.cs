@@ -41,7 +41,7 @@ public sealed class SearchTests : SearchJobTestBase
         Assert.Equal([("ALLOWED", "PINNED"), ("NOT_ALLOWED", null), ("DUPLICATE_URL", null), ("NOT_ALLOWED", null)], done.Results!.Select(Outcome));
         Assert.Equal(DocumentStatus.Read, done.Results![0].DocumentStatus);
         var job = await JobOfAsync(run);
-        Assert.Equal((JobStatus.Succeeded, (CaseId?)caseId, 2, 1), (job.Status, job.CaseId, job.AnalysisRevision, job.AttemptCount));
+        Assert.Equal((JobStatus.Succeeded, (CaseId?)caseId, 1), (job.Status, job.CaseId, job.AttemptCount));
         await AssertFoundPersonIsAHitAsync(caseId);
         await AssertTheFoundPageIsNotKeptAsync();
         Assert.Equal([(run.SearchId, SearchRunStatus.Queued, 0, 0), (run.SearchId, SearchRunStatus.Waiting, 2, 1), (run.SearchId, SearchRunStatus.Completed, 2, 1)], observed);

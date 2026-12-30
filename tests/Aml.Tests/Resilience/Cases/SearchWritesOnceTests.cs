@@ -89,8 +89,7 @@ public sealed class SearchWritesOnceTests : SearchJobTestBase
         if (documentChanged) await ChangeDocumentAsync();
         var done = await RunUntilSettledAsync(worker, run);
 
-        var job = await JobOfAsync(run);
-        Assert.Equal((SearchRunStatus.Completed, (int?)2, 2, JobStatus.Succeeded, (int?)2), (done.Status, done.Revision, await RevisionAsync(caseId), job.Status, job.AnalysisRevision));
+        Assert.Equal((SearchRunStatus.Completed, (int?)2, 2, JobStatus.Succeeded), (done.Status, done.Revision, await RevisionAsync(caseId), (await JobOfAsync(run)).Status));
     }
 
     [Fact]

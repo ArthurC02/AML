@@ -131,7 +131,7 @@ Findings:
 
 | Value | Owns |
 |---|---|
-| `PartyIdentification` with `IdentificationType` | what a type is, the compared country, the comparable number and key, "same kind as". The merge filters identification types and the index's identification route does not |
+| `PartyIdentification` with `IdentificationType` | what a type is, the compared country, the comparable number and key, "same kind as". |
 | `TaiwanNationalId` | the check digit, the gender digit, the three-position difference, and whether the number is written inside another ([hard conflict gate](../domain/identity-rules.md#hard-conflict-gate)) |
 | `SourceProfile` | what kind of record it is, and whether its own data puts it in doubt: a suspect date of death, a deceased flag against the date, an unreadable field |
 | `ScreenedPair` | what the subject and the Profile say together without a text or a rule's number: a death before the account opening, a direct identifier on both sides, whether the notes are read |

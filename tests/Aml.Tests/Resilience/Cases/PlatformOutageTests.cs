@@ -92,7 +92,7 @@ public sealed class PlatformOutageTests : CaseDocumentsTestBase
         _platform.Down = false;
         var done = await RunUntilDoneAsync(Worker(_onPlatform), caseId);
 
-        Assert.Equal((JobStatus.Succeeded, 2), (done.Status, done.AnalysisRevision));
+        Assert.Equal((JobStatus.Succeeded, 2), (done.Status, await CurrentRevisionAsync(caseId)));
         Assert.Equal([new RequestedDocument(Id(1), DocumentStatus.Read, DocumentOutcome.Pinned)], (await RevisionAsync(caseId, 2)).Result.RequestedDocuments!);
         Assert.Equal([Id(1)], Read(await RevisionAsync(caseId, 2)));
     }
@@ -106,7 +106,7 @@ public sealed class PlatformOutageTests : CaseDocumentsTestBase
 
         var done = await RunUntilDoneAsync(Worker(_onPlatform), caseId);
 
-        Assert.Equal((JobStatus.Succeeded, 2), (done.Status, done.AnalysisRevision));
+        Assert.Equal((JobStatus.Succeeded, 2), (done.Status, await CurrentRevisionAsync(caseId)));
         Assert.Equal([new RequestedDocument(Id(1), DocumentStatus.Pending, DocumentOutcome.DocumentNotSettled, Url: Url(1))], (await RevisionAsync(caseId, 2)).Result.RequestedDocuments!);
 
         _platform.Down = false;
@@ -133,9 +133,9 @@ public sealed class PlatformOutageTests : CaseDocumentsTestBase
         var done = await RunUntilDoneAsync(Worker(_onPlatform), caseId);
 
         var read = await RevisionAsync(caseId, 2);
-        Assert.Equal((JobStatus.Succeeded, 2, null), (done.Status, done.AnalysisRevision, read.Explanation.NewsNotRead()));
+        Assert.Equal((JobStatus.Succeeded, 2, null), (done.Status, await CurrentRevisionAsync(caseId), read.Explanation.NewsNotRead()));
         Assert.Equal(Decided(read), Decided(unread));
-        Assert.Null(await _onPlatform.RunAsync(await PayloadAsync(), NoWrite, lastAttempt: false, Ct));
+        await _onPlatform.RunAsync(await PayloadAsync(), NoWrite, lastAttempt: false, Ct);
         Assert.Equal(2, await CurrentRevisionAsync(caseId));
     }
 
@@ -159,7 +159,7 @@ public sealed class PlatformOutageTests : CaseDocumentsTestBase
     {
         var done = await RunUntilDoneAsync(Worker(_onPlatform), caseId);
 
-        Assert.Equal((JobStatus.Succeeded, 2, news), (done.Status, done.AnalysisRevision, (await RevisionAsync(caseId, 2)).Explanation.NewsNotRead()));
+        Assert.Equal((JobStatus.Succeeded, 2, news), (done.Status, await CurrentRevisionAsync(caseId), (await RevisionAsync(caseId, 2)).Explanation.NewsNotRead()));
         Assert.Equal((0, 2), (await RunAsync(), await CurrentRevisionAsync(caseId)));
     }
 

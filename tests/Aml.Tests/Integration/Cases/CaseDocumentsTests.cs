@@ -47,21 +47,21 @@ public sealed class CaseDocumentsTests : CaseDocumentsTestBase
         Assert.Equal([(Id(1), Pinned), (Id(2), Pending)], Requested(first));
         Assert.Equal([Id(1)], Read(first));
         var queued = (await JobAsync(caseId))!;
-        Assert.Equal((JobStatus.Pending, (CaseId?)caseId, (int?)null), (queued.Status, queued.CaseId, queued.AnalysisRevision));
+        Assert.Equal((JobStatus.Pending, (CaseId?)caseId), (queued.Status, queued.CaseId));
         var payload = await PayloadAsync();
         Assert.Equal(new(caseId, 1), payload);
         Assert.Equal([null, T0], first.Result.RequestedDocuments!.Select(p => p.AskedAt));
 
         var done = await RunUntilDoneAsync(Worker(), caseId);
 
-        Assert.Equal((JobStatus.Succeeded, (CaseId?)caseId, 2, (string?)null), (done.Status, done.CaseId, done.AnalysisRevision, done.ErrorCode));
+        Assert.Equal((JobStatus.Succeeded, (CaseId?)caseId, 2, (string?)null), (done.Status, done.CaseId, await CurrentRevisionAsync(caseId), done.ErrorCode));
         var second = await RevisionAsync(caseId, 2);
         Assert.Equal([(Id(1), Pinned), (Id(2), Pinned)], Requested(second));
         Assert.Equal(Both, Read(second));
         Assert.Equal(Both, second.Lineage!.Documents!.Select(p => p.DocumentId));
         Assert.Contains(second.Result.Alerts, alert => alert.Profile.ProfileKey.ToString() == $"WEB:{Id(2)}-1");
 
-        Assert.Null(await _service.RunAsync(payload, NoWrite, lastAttempt: true, Ct));
+        await _service.RunAsync(payload, NoWrite, lastAttempt: true, Ct);
         Assert.Equal(2, await CurrentRevisionAsync(caseId));
     }
 
@@ -118,7 +118,7 @@ public sealed class CaseDocumentsTests : CaseDocumentsTestBase
         _clock.Advance(TimeSpan.FromMinutes(60));
         var done = await RunUntilDoneAsync(worker, caseId);
 
-        Assert.Equal((JobStatus.Succeeded, 2), (done.Status, done.AnalysisRevision));
+        Assert.Equal((JobStatus.Succeeded, 2), (done.Status, await CurrentRevisionAsync(caseId)));
         var second = await RevisionAsync(caseId, 2);
         Assert.Equal([(Id(1), Pinned), (Id(2), "REFUSED DOCUMENT_NOT_READ"), (Id(3), "FAILED DOCUMENT_NOT_READ"), (Id(4), "PENDING DOCUMENT_NOT_SETTLED")], Requested(second));
         Assert.Equal([Id(1)], Read(second));

@@ -46,7 +46,7 @@ public sealed class PlatformJudgmentLookup(PlatformCall platform, Action<int?, T
 
     private async Task<LookupPersonsResponse> AskAsync(LookupPersonsRequest request, CancellationToken ct)
     {
-        using var message = PlatformCall.Request(HttpMethod.Post, Path, JsonSerializer.Serialize(request, PlatformJson.Outbound));
+        using var message = PlatformCall.Post(Path, JsonSerializer.Serialize(request, PlatformJson.Outbound));
         var answer = await platform.AskAsync<LookupPersonsResponse>(message, new(LookupPersons), observe, ct).ConfigureAwait(false);
         return Unfaithful(answer) is { } at ? throw Refused(LookupPersons, at) : answer;
     }

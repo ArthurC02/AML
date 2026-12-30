@@ -16,12 +16,12 @@ internal static class Examples
             return Task.CompletedTask;
         });
 
-    public static RouteHandlerBuilder WithViewExample(this RouteHandlerBuilder builder, string file, string view) =>
+    public static RouteHandlerBuilder WithSummaryViewExample(this RouteHandlerBuilder builder, string file) =>
         builder.AddOpenApiOperationTransformer((op, ctx, ct) =>
         {
             op.Responses!["200"].Content!["application/json"].Examples = new Dictionary<string, IOpenApiExample>
             {
-                [view] = new OpenApiExample { Summary = $"view={view}", Value = Of(file) },
+                ["summary"] = new OpenApiExample { Summary = "view=summary", Value = Of(file) },
             };
             return Task.CompletedTask;
         });

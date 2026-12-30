@@ -5,8 +5,6 @@ namespace Aml.Core.Cases.State;
 
 public sealed record CaseWorkflow(bool LooksUpJudgments, bool SearchesWeb)
 {
-    public static readonly CaseWorkflow NoSources = new(false, false);
-
     public CaseStep StepAfter(AnalysisRecord revision) => revision switch
     {
         _ when revision.AwaitsNews() => CaseStep.ReadNews,

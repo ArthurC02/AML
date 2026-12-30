@@ -18,11 +18,11 @@ internal static class SearchAttempts
         await c.ExecuteAsync("UPDATE job SET status = 'RUNNING', lease_owner = @owner WHERE job_id = @jobId", new { owner, jobId = job.ToString() });
     }
 
-    public static async Task<JobOutcome.Done> RunHeldAsync(this SqliteDatabase db, CaseSearchJob searches, SearchRun run, CancellationToken ct,
+    public static async Task RunHeldAsync(this SqliteDatabase db, CaseSearchJob searches, SearchRun run, CancellationToken ct,
         Func<Task>? beforeWrite = null, string owner = Owner)
     {
         await db.HoldAsync(run.JobId, ct, owner);
         var attempt = new JobAttempt(run.JobId, JsonSerializer.Serialize(new SearchJob(run.SearchId), AmlJson.Options), true, default, beforeWrite ?? (() => Task.CompletedTask), owner);
-        return Assert.IsType<JobOutcome.Done>(await searches.RunAsync(attempt, ct));
+        Assert.IsType<JobOutcome.Done>(await searches.RunAsync(attempt, ct));
     }
 }

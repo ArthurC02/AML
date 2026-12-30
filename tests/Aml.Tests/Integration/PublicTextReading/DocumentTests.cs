@@ -37,7 +37,7 @@ public sealed class DocumentTests : FetchedPagesTestBase
         Assert.Null(document.PageAssessment);
 
         var item = Assert.Single(await _db.JobsAsync(ct));
-        Assert.Equal((JobStatus.Succeeded, (CaseId?)null, (int?)null), (item.Status, item.CaseId, item.AnalysisRevision));
+        Assert.Equal((JobStatus.Succeeded, (CaseId?)null), (item.Status, item.CaseId));
     }
 
     private static void AssertReadByTheRules(DocumentRecord document) =>

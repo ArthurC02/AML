@@ -28,7 +28,7 @@ public abstract record JobOutcome
 
     private JobOutcome() { }
 
-    public sealed record Done(int? Revision = null) : JobOutcome;
+    public sealed record Done : JobOutcome;
 
     public sealed record DoneWithItsRevision : JobOutcome;
 

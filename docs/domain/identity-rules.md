@@ -36,13 +36,7 @@ The rules by which the system decides whether a screened subject and a candidate
 ## Candidates and Profiles
 
 - All alerts on the same Profile are one candidate; aliases and repeated rows do not add candidates.
-- Profiles that describe the same person are merged when the list is built, never per Case.
-- A merge needs a shared direct identifier (the same identification of a known type, issuing country and comparable number, compared as the [direct identification match](#direct-identification-match) compares them) or a link the source records as the same person; name similarity alone never merges.
-- An identification of a free-text type, an unknown type or country, or a number the identification comparison refuses gives no merge.
-- Merged Profiles keep their own ids and sources, so every value stays traceable, and every accepted link keeps its own basis.
-- A would-be group (all Profiles the links join) in which any two members contradict each other (opposite genders, or no agreeing date of birth) merges nothing: every link in it is refused and the group is reported for a person to resolve; no member merges through or around the contradicting ones.
-- A would-be group larger than the group-size limit merges nothing either; its links are refused for a person to resolve. The limit's value: [Profile-level deduplication](../feature/identity-adjudication.md#profile-level-deduplication).
-- Merges do not depend on the order of the input.
+- Each Profile is a candidate of its own: two Profiles of one person are never joined, and each is decided by its own evidence.
 - A candidate the system found in the list itself is decided by the same rules as one from the bank's candidate table.
 - A natural person found through an entity identification (a registration or IMO number) stays REVIEW against a record that is not a Person record: an entity identification does not identify a natural person.
 - Against a Person record the route of retrieval does not fix the decision: an agreeing registration or IMO number is LOW identification support, and other evidence can give PROBABLE_MATCH (stage 3 rows 3 or 4) or MATCH by the [match weight](#match-weight) under its guards (user, 2026-12-09).

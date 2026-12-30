@@ -60,7 +60,6 @@ CREATE TABLE job (
     job_type          TEXT    NOT NULL,
     idempotency_key   TEXT    NULL,
     case_id           TEXT    NULL,
-    analysis_revision INTEGER NULL,
     status            TEXT    NOT NULL,
     attempt_count     INTEGER NOT NULL,
     next_attempt_at   TEXT    NOT NULL,
@@ -148,4 +147,4 @@ CREATE TABLE judgment_lookup_run (
 CREATE INDEX ix_judgment_lookup_job ON judgment_lookup_run (job_id);
 CREATE INDEX ix_judgment_lookup_case ON judgment_lookup_run (case_id, requested_at, lookup_id);
 
-PRAGMA user_version = 27;
+PRAGMA user_version = 28;

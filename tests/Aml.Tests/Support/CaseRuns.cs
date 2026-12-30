@@ -52,9 +52,9 @@ internal static class FirstJobs
 
     public static Task<CaseRecord> CreateAsync(this ICaseStore store, CaseRecord record, CancellationToken ct) => store.CreateAsync(record, Job(record.CaseId, "none"), ct);
 
-    public static async Task<int?> RunAsync(this CaseDocumentsService service, CaseWorkflowJob job, Func<Task> beforeWrite, bool lastAttempt, CancellationToken ct)
+    public static async Task RunAsync(this CaseDocumentsService service, CaseWorkflowJob job, Func<Task> beforeWrite, bool lastAttempt, CancellationToken ct)
     {
         var attempt = new JobAttempt(new("j-1"), JsonSerializer.Serialize(job, AmlJson.Options), lastAttempt, default, beforeWrite, "test-worker");
-        return Assert.IsType<JobOutcome.Done>(await service.RunAsync(attempt, ct)).Revision;
+        Assert.IsType<JobOutcome.Done>(await service.RunAsync(attempt, ct));
     }
 }

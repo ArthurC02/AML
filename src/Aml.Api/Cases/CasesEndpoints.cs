@@ -26,7 +26,6 @@ internal static class CasesEndpoints
         cases.MapFindCases();
         cases.MapGetCase();
         cases.MapGetAlert();
-        cases.MapCaseCandidates();
         cases.MapListRevisions();
         cases.MapGetRevision();
         cases.MapCaseReport();
@@ -68,7 +67,7 @@ internal static class CasesEndpoints
         .WithOkOneOfByView(nameof(CaseDetail), nameof(CaseSummary))
         .WithSummary(CasesEndpointWords.GetSummary)
         .WithDescription(CasesEndpointWords.GetDescription)
-        .WithViewExample(Examples.CaseSummary, "summary")
+        .WithSummaryViewExample(Examples.CaseSummary)
         .WithName("getCase")
         .WithTags(Tags.Cases)
         .ProducesProblems(400, 404);
@@ -79,7 +78,7 @@ internal static class CasesEndpoints
         .WithOkOneOfByView(nameof(AlertExplanation), nameof(AlertSummary))
         .WithSummary(CasesEndpointWords.GetAlertSummary)
         .WithDescription(CasesEndpointWords.GetAlertDescription)
-        .WithViewExample(Examples.AlertSummary, "summary")
+        .WithSummaryViewExample(Examples.AlertSummary)
         .WithName("getAlert")
         .WithTags(Tags.Cases)
         .ProducesProblems(400, 404);

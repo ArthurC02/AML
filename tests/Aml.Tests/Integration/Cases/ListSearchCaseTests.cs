@@ -40,7 +40,7 @@ public sealed class ListSearchCaseTests : ServiceTestBase
         var alert = Assert.Single(a.Result.Alerts);
         Assert.Equal(("DJ:701", 0, IdentityDecision.Match), (alert.Profile.ProfileKey.ToString(), alert.CandidateRows, alert.Identity.Decision));
         Assert.Contains(DirectDocumentMatch.Reason, alert.Identity.ReasonCodes);
-        Assert.Equal([("DJ:701", ProfileIndex.Document, RetrievalMode.IndexSearch)], a.Result.Retrieved!.Select(r => (r.ProfileKey.ToString(), r.Route, r.Mode)));
+        Assert.Equal([("DJ:701", ProfileIndex.Document)], a.Result.Retrieved!.Select(r => (r.ProfileKey.ToString(), r.Route)));
         Assert.Equal(ScreeningAssessment.Hit, a.CaseResult);
     }
 
@@ -84,7 +84,6 @@ public sealed class ListSearchCaseTests : ServiceTestBase
         var a = await LatestAsync(c.CaseId);
         Assert.Equal(["DJ:731"], a.Result.Alerts.Select(h => h.Profile.ProfileKey.ToString()));
         Assert.Equal(["DJ:731"], a.Result.Retrieved!.Select(r => r.ProfileKey.ToString()));
-        Assert.Equal(["DJ:731"], (await _caseCandidates.GetAsync(c.CaseId, CandidateSource.ListSearch, 10, ct))!.Select(r => r.ProfileKey.ToString()));
     }
 
     [Fact]
@@ -121,7 +120,6 @@ public sealed class ListSearchCaseTests : ServiceTestBase
         var a = await LatestAsync(c.CaseId);
         Assert.Empty(a.Result.Alerts);
         Assert.Null(a.Result.Retrieved);
-        Assert.Empty((await _caseCandidates.GetAsync(c.CaseId, CandidateSource.ListSearch, 10, ct))!);
     }
 
     [Fact]

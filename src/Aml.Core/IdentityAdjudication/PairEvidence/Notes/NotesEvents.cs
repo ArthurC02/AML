@@ -135,19 +135,19 @@ public static partial class NotesEvents
     {
         if (HasAny(sentence, [.. latinNames]) || HasAny(sentence, NotesEventWords.Pronouns)) return true;
         var tokens = latinNames.SelectMany(x => x.Split(' ', StringSplitOptions.RemoveEmptyEntries)).Where(t => t.Count(char.IsLetter) >= 3);
-        return tokens.Any(t => Whole(sentence, t, StringComparison.OrdinalIgnoreCase).Any(at => char.IsUpper(sentence[at])));
+        return tokens.Any(t => Whole(sentence, t).Any(at => char.IsUpper(sentence[at])));
     }
 
     private static bool HasAny(string sentence, string[] words) => FirstAt(sentence, words) is not null;
 
     private static (string Word, int At)? FirstAt(string sentence, string[] words)
     {
-        var found = words.Select(w => (Word: w, At: Whole(sentence, w, StringComparison.OrdinalIgnoreCase).FirstOrDefault(-1))).Where(x => x.At >= 0).ToList();
+        var found = words.Select(w => (Word: w, At: Whole(sentence, w).FirstOrDefault(-1))).Where(x => x.At >= 0).ToList();
         return found.Count == 0 ? null : found.MinBy(x => x.At);
     }
 
-    private static IEnumerable<int> Whole(string s, string w, StringComparison comparison) =>
-        WordPlaces.Every(s, w, comparison).Where(at => (at == 0 || !char.IsLetterOrDigit(s[at - 1]))
+    private static IEnumerable<int> Whole(string s, string w) =>
+        WordPlaces.Every(s, w, StringComparison.OrdinalIgnoreCase).Where(at => (at == 0 || !char.IsLetterOrDigit(s[at - 1]))
             && (at + w.Length == s.Length || !char.IsLetterOrDigit(s[at + w.Length]) || !char.IsLetterOrDigit(w[^1])));
 
     [GeneratedRegex("\\b(?:" + FullDates + "|between " + Year + " and " + Year2 + "|from " + Year + " (?:to|until|through|till) " + Year2

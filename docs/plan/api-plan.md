@@ -33,7 +33,7 @@ As found on 2026-12-28; A to D are mended by slices 1 and 2, F by slice 3, E by 
 
 ## The bank's API
 
-One way in, one state, one repair. From 27 operations to 22.
+One way in, one state, one repair. From 27 operations to 19.
 
 | Change | Operation | Why |
 |---|---|---|
@@ -44,7 +44,8 @@ One way in, one state, one repair. From 27 operations to 22.
 | **Removed** | `submitBatch`, `getBatchStatus`, `rerunBatch` | with a queued create, a batch is many creates. The job table, its retries and idempotency stay |
 | **Removed** | `submitDocuments`, `getStoredDocument`, and the field `documentIds` | `pageUrls` does the same in one step and waits for nobody |
 | **Removed** | `searchWeb`, `lookUpJudgments` as requests; `getSearch` and `getLookup` stay, for the audit | the workflow makes them, `resume` repeats them |
-| **Kept** | re-analysis with new files (queued as the create is, and taking `pageUrls`, since `documentIds` went), alert, revisions, report, find, candidates, Profiles, codes, schemas | whether anybody needs `listCaseCandidates`, `listProfileVersions` and `listProfileMerges` is to be asked, not guessed |
+| **Kept** | re-analysis with new files (queued as the create is, and taking `pageUrls`, since `documentIds` went), alert, revisions, report, find, Profiles, codes, schemas | unchanged |
+| **Removed** | `listProfileMerges`, `listCaseCandidates`, `listProfileVersions` | nobody needs them (user, 2026-12-30). A revision holds what the list search found (`result.retrieved`), and a Profile is read at a version by `getProfile` |
 
 **A Case always finishes.** A source that cannot be asked is tried again with growing pauses up to a bound (proposed: 4 hours, a spent daily quota included), then written as not checked, as an unreachable judgment lookup already is, and the Case goes on to `FINISHED`. `resume` can ask later. A failed first analysis finishes too, with its reason.
 

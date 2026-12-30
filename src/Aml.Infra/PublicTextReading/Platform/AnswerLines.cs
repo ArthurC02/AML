@@ -16,7 +16,7 @@ internal sealed class AnswerLines<TLine>(PlatformOperation operation, LinesAsked
     {
         using var idle = new CancellationTokenSource(PlatformDocuments.IdleBound, platform.Clock);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, overall, idle.Token);
-        using var message = PlatformCall.Request(HttpMethod.Post, asked.Path, asked.Body);
+        using var message = PlatformCall.Post(asked.Path, asked.Body);
         using var observation = new PlatformCall.Observation(platform.Clock, observe);
         using var response = await platform.SendStreamedAsync(message, GetDocumentsRequest.MediaType, observation, linked.Token, ct).ConfigureAwait(false);
         using var reader = new StreamReader(await ReadingAsync(() => response.Content.ReadAsStreamAsync(linked.Token), ct).ConfigureAwait(false), System.Text.Encoding.UTF8);

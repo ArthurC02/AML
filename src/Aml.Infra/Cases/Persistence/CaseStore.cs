@@ -102,7 +102,7 @@ public sealed class CaseStore(SqliteDatabase db) : ICaseStore, IJobOwner
     {
         if (input.Next is { } job) await _queue.TryEnqueueAsync(tx, job, FormatTime(written.CreatedAt), ct).ConfigureAwait(false);
         if (input.Ends is not { } lease) return;
-        await _queue.CompleteAsync(tx, lease, (written.Revision, written.CreatedAt), ct).ConfigureAwait(false);
+        await _queue.CompleteAsync(tx, lease, written.CreatedAt, ct).ConfigureAwait(false);
         await FinishAsync(tx, written.CaseId.ToString(), ct).ConfigureAwait(false);
     }
 

@@ -15,10 +15,9 @@ public sealed class PlatformCall(HttpClient http, TimeSpan timeout, TimeProvider
 
     internal TimeProvider Clock => clock;
 
-    internal static HttpRequestMessage Request(HttpMethod method, string path, string? json = null)
+    internal static HttpRequestMessage Post(string path, string json)
     {
-        var message = new HttpRequestMessage(method, path);
-        if (json is not null) message.Content = new StringContent(json, Encoding.UTF8, "application/json");
+        var message = new HttpRequestMessage(HttpMethod.Post, path) { Content = new StringContent(json, Encoding.UTF8, "application/json") };
         message.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
         return message;
     }

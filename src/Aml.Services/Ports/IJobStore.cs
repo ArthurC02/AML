@@ -38,7 +38,7 @@ public interface IJobStore
 
     Task<bool> RenewLeaseAsync(JobLease lease, DateTimeOffset until, CancellationToken ct);
 
-    Task<bool> CompleteAsync(JobLease lease, int? revision, DateTimeOffset now, CancellationToken ct);
+    Task<bool> CompleteAsync(JobLease lease, DateTimeOffset now, CancellationToken ct);
 
     Task<bool> FailAsync(JobLease lease, JobFailure failure, DateTimeOffset now, CancellationToken ct);
 

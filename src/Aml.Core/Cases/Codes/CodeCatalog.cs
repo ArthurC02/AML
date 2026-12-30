@@ -14,7 +14,7 @@ namespace Aml.Core.Cases.Codes;
 
 public static class CodeCatalog
 {
-    public const string Version = "codes-88";
+    public const string Version = "codes-89";
 
     private const string Lookup = Sources + "#the-judgment-lookup-of-a-case";
     private const string Scoring = "docs/feature/scoring-rule.md";

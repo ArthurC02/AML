@@ -4,7 +4,6 @@ using Aml.Core.PartiesAndLists.Retrieval;
 using Aml.Core.SharedKernel.Ids;
 using Aml.Hosting.Host;
 using Aml.Services.PartiesAndLists;
-using Aml.Services.Ports;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.OpenApi;
 using static Aml.Api.Host.Uploads;
@@ -21,18 +20,12 @@ internal static class ProfilesEndpoints
         var profiles = app.MapGroup("/profiles").DisableAntiforgery();
         profiles.MapImportProfiles();
         profiles.MapPost("/search", SearchProfilesAsync)
-        .WithSummary("Search the list database by name (INDEX_SEARCH)")
+        .WithSummary("Search the list database by name")
         .WithDescription("Send JSON {name, top}: the name travels in the body because URLs are logged; top is 1 to 100, 10 when left out. Counted by Profile, not alias row; exact alias matches come first, then whole-name reading matches, and neither is cut. The score ranks candidates only; it is never an identity probability. A list still being imported answers 503 LIST_CHANGING with Retry-After.")
         .WithName("searchProfiles")
         .WithTags(Tags.Profiles)
         .ProducesProblems(400, 408, 413, 415, 503);
-        profiles.MapGet("/merges", ListProfileMergesAsync)
-        .WithSummary("Profiles that describe the same person: shared document key or recorded source link, never name similarity")
-        .WithDescription("Groups list each accepted merge as an edge with its basis; a would-be group with a DOB or gender conflict, or over ten Profiles, merges nothing and its links are listed under rejected. Merges never come from name similarity.")
-        .WithName("listProfileMerges")
-        .WithTags(Tags.Profiles);
         profiles.MapGetProfile();
-        profiles.MapListProfileVersions();
     }
 
     private static void MapImportProfiles(this RouteGroupBuilder profiles) =>
@@ -58,14 +51,6 @@ internal static class ProfilesEndpoints
         .WithTags(Tags.Profiles)
         .ProducesProblems(400, 404);
 
-    private static void MapListProfileVersions(this RouteGroupBuilder profiles) =>
-        profiles.MapGet("/{profileId}/versions", ListProfileVersionsAsync)
-        .WithSummary("The captured versions of one Profile, oldest first, each with its content hash")
-        .WithDescription("When a Profile changed, pageSize versions at a time (1 to 100, 20 when left out). Send the last version number as after for the next ones; fewer than pageSize means there are no more. The content of a version is at GET /api/v1/profiles/{profileId}?version=.")
-        .WithName("listProfileVersions")
-        .WithTags(Tags.Profiles)
-        .ProducesProblems(400, 404);
-
     private static async Task<Results<Ok<ImportReport>, ProblemHttpResult>> ImportProfilesAsync(IFormFileCollection files, HttpRequest request, ListService service, CancellationToken ct)
     {
         if (RequestFields.Unknown<ProfileUploadForm>(await request.ReadFormAsync(ct)) is { } unknown) return unknown;
@@ -84,8 +69,6 @@ internal static class ProfilesEndpoints
         return TypedResults.Ok(index.Profiles.Search(request.Name, request.Top ?? DefaultTop));
     }
 
-    private static async Task<Ok<MergeResult>> ListProfileMergesAsync(ListService service, CancellationToken ct) => TypedResults.Ok(await service.MergesAsync(ct));
-
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "AML0023", Justification = "Route handler: its parameters are bound from the request")]
     private static async Task<Results<Ok<ProfileSummary>, Ok<ProfileView>, NotFound, ProblemHttpResult>> GetProfileAsync(
         string profileId, int? version, string? view, ListService service, CancellationToken ct)
@@ -93,17 +76,6 @@ internal static class ProfilesEndpoints
         if (Problems.View(view, whole: "full") is { } unknown) return unknown;
         if (await service.GetProfileAsync(ProfileKey.Of(profileId).Id, version, ct) is not { } p) return TypedResults.NotFound();
         return view == "summary" ? TypedResults.Ok(ProfileSummary.Of(p)) : TypedResults.Ok(p);
-    }
-
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "AML0023", Justification = "Route handler: its parameters are bound from the request")]
-    private static async Task<Results<Ok<IReadOnlyList<ProfileVersionResponse>>, NotFound, ProblemHttpResult>> ListProfileVersionsAsync(
-        string profileId, string? after, int? pageSize, IListStore lists, CancellationToken ct)
-    {
-        if (Problems.Numbered(after, pageSize, out var page) is { } paging) return paging;
-        var key = ProfileKey.Of(profileId);
-        var versions = await lists.VersionsAsync(key.Id, page, ct);
-        if (versions.Count == 0 && await lists.GetAsync(key.Id, null, ct) is null) return TypedResults.NotFound();
-        return TypedResults.Ok<IReadOnlyList<ProfileVersionResponse>>([.. versions.Select(v => new ProfileVersionResponse(key.Id, key, v.Version, v.ContentHash, v.CapturedAt))]);
     }
 
     private static RouteHandlerBuilder WithOkOneOfProfileViews(this RouteHandlerBuilder builder) =>
@@ -122,5 +94,3 @@ internal static class ProfilesEndpoints
 internal sealed record ProfileUploadForm(IFormFileCollection Files);
 
 internal sealed record SearchProfilesRequest(string? Name, int? Top);
-
-internal sealed record ProfileVersionResponse(ProfileId ProfileId, ProfileKey ProfileKey, int Version, string ContentHash, DateTimeOffset CapturedAt);

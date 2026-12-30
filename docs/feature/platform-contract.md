@@ -227,7 +227,7 @@ What each caller used, for its cost to be told: one log line for each request an
 
 What may leave the bank, and what the platform keeps: [personal data boundary](../domain/contexts-and-boundaries.md#personal-data-boundary); `PersonalDataBoundaryTests` holds every body to exactly the fields of the table. How the rest is kept from crossing:
 
-- **No trace context, no cookie, no redirect followed.** `PlatformCall.Request` sets only `Accept`, the request-id handler only `X-Request-Id`, the identity handler only the host's own [token](#operating-it), and the client's handler has no header propagator: one trace id on two calls of a Case would let the platform join them. The platform starts its own trace for each request.
+- **No trace context, no cookie, no redirect followed.** `PlatformCall.Post` sets only `Accept`, the request-id handler only `X-Request-Id`, the identity handler only the host's own [token](#operating-it), and the client's handler has no header propagator: one trace id on two calls of a Case would let the platform join them. The platform starts its own trace for each request.
 - **No part of the platform's own request URL is kept or returned.** A problem names the matched route's template, never the path; the request spans record neither path nor query.
 - **From the platform**: no comparison, no score, no opinion on who a person is.
 - **To Google's token endpoints.** With `Platform:Audience` set on the bank's cluster, the bank host also calls `sts.googleapis.com` and `iamcredentials.googleapis.com` for its token: the cluster's own token, the service account and the audience, nothing of a Case. They go through the system's proxy (`HTTPS_PROXY`) where one is set. A network policy must allow them.

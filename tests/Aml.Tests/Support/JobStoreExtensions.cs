@@ -11,11 +11,11 @@ using Dapper;
 
 namespace Aml.Tests;
 
-public sealed record JobItem(JobId JobId, string JobType, JobStatus Status, int AttemptCount, CaseId? CaseId, int? AnalysisRevision, string? ErrorCode, DateTimeOffset? CompletedAt);
+public sealed record JobItem(JobId JobId, string JobType, JobStatus Status, int AttemptCount, CaseId? CaseId, string? ErrorCode, DateTimeOffset? CompletedAt);
 
 internal static class JobStoreExtensions
 {
-    private sealed record Row(string JobId, string JobType, string Status, long AttemptCount, string? CaseId, long? AnalysisRevision, string? ErrorCode, string? CompletedAt);
+    private sealed record Row(string JobId, string JobType, string Status, long AttemptCount, string? CaseId, string? ErrorCode, string? CompletedAt);
 
     public static JobStore Jobs(SqliteDatabase db) => new(db, [new DocumentStore(db), new SearchStore(db), new JudgmentLookupStore(db), new CaseStore(db)]);
 
@@ -25,9 +25,9 @@ internal static class JobStoreExtensions
     public static async Task<IReadOnlyList<JobItem>> JobsAsync(this SqliteDatabase db, CancellationToken ct)
     {
         await using var c = await db.OpenAsync(ct);
-        var rows = await c.QueryAsync<Row>("SELECT job_id, job_type, status, attempt_count, case_id, analysis_revision, error_code, completed_at FROM job ORDER BY created_at, job_id");
+        var rows = await c.QueryAsync<Row>("SELECT job_id, job_type, status, attempt_count, case_id, error_code, completed_at FROM job ORDER BY created_at, job_id");
         return [.. rows.Select(r => new JobItem(new(r.JobId), r.JobType, EnumCodes.ParseCode<JobStatus>(r.Status), (int)r.AttemptCount, r.CaseId is null ? null : new(r.CaseId),
-            (int?)r.AnalysisRevision, r.ErrorCode, r.CompletedAt is null ? null : SqliteValues.ParseTime(r.CompletedAt)))];
+            r.ErrorCode, r.CompletedAt is null ? null : SqliteValues.ParseTime(r.CompletedAt)))];
     }
 
     public static async Task<JobItem> JobAsync(this SqliteDatabase db, JobId jobId, CancellationToken ct) => (await db.JobsAsync(ct)).Single(job => job.JobId == jobId);

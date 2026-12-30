@@ -2,6 +2,7 @@ using System.Text;
 using Aml.Core.Cases;
 using Aml.Core.Cases.Conditions;
 using Aml.Core.Cases.Explanation;
+using Aml.Core.Cases.State;
 using Aml.Core.IdentityAdjudication.MatchWeights;
 using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.PublicTextReading;
@@ -67,6 +68,11 @@ internal static class ProductShortcuts
     {
         public static CaseExplanation Build(CaseInput input, CaseAnalysis analysis, IReadOnlyList<IReadOnlyList<NewsDigest>>? digests = null, DateOnly? asOf = null, IdentityRules? rules = null) =>
             ExplanationBuilder.Build(new(input, analysis, asOf ?? TestDates.AsOf, rules ?? IdentityRules.Default, new(KnownHere: true, null)), digests ?? CaseNews.Digests(input, asOf: asOf));
+    }
+
+    extension(CaseWorkflow)
+    {
+        public static CaseWorkflow NoSources => new(LooksUpJudgments: false, SearchesWeb: false);
     }
 
     extension(JudgmentId)

@@ -21,7 +21,7 @@ public class ProfileIndexCandidateTests
     {
         var hits = People.Candidates(["張文華"], [new PartyIdentification("TW_NATIONAL_ID", "A123456789")]);
         Assert.Equal([("DJ:D", ProfileIndex.Document, "Chang Wen-hua"), ("DJ:G", ProfileIndex.Document, "張文民"), ("DJ:E", ExactAlias, "張文華"), ("DJ:R", Reading, "章文華")], hits.Named());
-        Assert.All(hits, h => Assert.Equal((RetrievalMode.IndexSearch, false, null), (h.Mode, h.Truncated, h.Score)));
+        Assert.All(hits, h => Assert.Equal((false, null), (h.Truncated, h.Score)));
     }
 
     [Fact]
@@ -100,7 +100,7 @@ public class ProfileIndexCandidateTests
     {
         var hits = CaseSearch("法人");
         Assert.Equal([("DJ:O1", ExactAlias, LongName), ("DJ:O3", OrganisationStem, "Dingsheng Asset Management Co., Ltd."), ("DJ:O2", OrganisationStem, "鼎盛資產管理有限公司")], hits.Named());
-        Assert.All(hits, h => Assert.Equal((RetrievalMode.IndexSearch, false, null), (h.Mode, h.Truncated, h.Score)));
+        Assert.All(hits, h => Assert.Equal((false, null), (h.Truncated, h.Score)));
     }
 
     [Fact]

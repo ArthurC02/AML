@@ -28,7 +28,6 @@ internal static class CasesConfiguration
         services.AddSingleton<StoredCases>();
         services.AddSingleton<ICaseInputFiles, TxtCaseReader>();
         services.AddSingleton<CaseDocumentReanalysis>();
-        services.AddSingleton<CaseCandidates>();
         services.AddSingleton<CaseInputGathering>();
         services.AddSingleton<CaseIntake>();
         services.AddExceptionHandler<CaseInputProblemHandler>();

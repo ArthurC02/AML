@@ -127,7 +127,7 @@ Questions that need a decision of the bank or the user. When one is answered, th
   - name similarity (`NameComparison.NameSimilarityThreshold`, 0.90) and address Jaccard (`AddressCompare.JaccardThreshold`, 0.5), which label a PARTIAL detail;
   - n-gram Dice floors per query script (`ProfileIndex.NGramFloorCjk` 0.3, `NGramFloorLatin` about 0.46), BM25 constants (k1 1.2, b 0.3) and the reciprocal-rank-fusion k (60), from Recall@K;
   - the scattered-DOB cut-off (three or more Profile DOBs, or a span over two years, makes an agreeing DOB `PROFILE_MULTIPLE_DOB` without support);
-  - the merge group size limit (10 Profiles) and the minimum comparable identification length (4 characters).
+  - the minimum comparable identification length (4 characters).
 - What are required SAST, SCA, SBOM and patch SLAs?
 
 ## Models and training material

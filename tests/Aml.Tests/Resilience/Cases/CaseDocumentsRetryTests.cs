@@ -84,7 +84,7 @@ public sealed class CaseDocumentsRetryTests : CaseDocumentsTestBase
 
         var done = await RunUntilDoneAsync(failing, caseId);
 
-        Assert.Equal((JobStatus.Succeeded, (int?)null, 2), (done.Status, done.AnalysisRevision, await CurrentRevisionAsync(caseId)));
+        Assert.Equal((JobStatus.Succeeded, 2), (done.Status, await CurrentRevisionAsync(caseId)));
         Assert.Equal([(Id(1), outcome)], Requested(await RevisionAsync(caseId, 2)));
     }
 
@@ -109,7 +109,7 @@ public sealed class CaseDocumentsRetryTests : CaseDocumentsTestBase
 
         var done = await RunUntilDoneAsync(Worker(), caseId);
 
-        Assert.Equal((JobStatus.Succeeded, (int?)null, 2), (done.Status, done.AnalysisRevision, await CurrentRevisionAsync(caseId)));
+        Assert.Equal((JobStatus.Succeeded, 2), (done.Status, await CurrentRevisionAsync(caseId)));
         var latest = await RevisionAsync(caseId, 2);
         Assert.Equal((null, null), (latest.Result.RequestedDocuments, latest.Result.Documents));
         Assert.Equal(ListSearchFiles.Case(Name).Keys.Order(StringComparer.Ordinal), (await _cases.LatestInputAsync(caseId, Ct))!.Keys.Order(StringComparer.Ordinal));
@@ -156,7 +156,7 @@ public sealed class CaseDocumentsRetryTests : CaseDocumentsTestBase
         var done = await RunUntilDoneAsync(Worker(), caseId);
 
         Assert.NotEqual(earlier, done.JobId);
-        Assert.Equal((JobStatus.Succeeded, 4), (done.Status, done.AnalysisRevision));
+        Assert.Equal((JobStatus.Succeeded, 4), (done.Status, await CurrentRevisionAsync(caseId)));
         Assert.Equal([(Id(1), Pinned), (Id(2), Pinned)], Requested(await RevisionAsync(caseId, 4)));
     }
 
@@ -212,8 +212,10 @@ public sealed class CaseDocumentsRetryTests : CaseDocumentsTestBase
         await Assert.ThrowsAsync<CaseInputSupersededException>(() => service.RunAsync(job, NoWrite, lastAttempt: false, Ct));
         Assert.Equal(2, await CurrentRevisionAsync(caseId));
 
-        Assert.Null(await service.RunAsync(job, NoWrite, lastAttempt: false, Ct));
-        Assert.Equal(3, (await RunUntilDoneAsync(Worker(service), caseId)).AnalysisRevision);
+        await service.RunAsync(job, NoWrite, lastAttempt: false, Ct);
+        Assert.Equal(2, await CurrentRevisionAsync(caseId));
+        await RunUntilDoneAsync(Worker(service), caseId);
+        Assert.Equal(3, await CurrentRevisionAsync(caseId));
         Assert.Equal([Id(1)], Read(await RevisionAsync(caseId, 3)));
     }
 }

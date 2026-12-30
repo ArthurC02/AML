@@ -77,7 +77,7 @@ public sealed class JobQueueTests : IDisposable
         await _jobs.ClaimAsync("a", 1, new(T0, T0.AddMinutes(5)), ct);
 
         var lease = new JobLease(new("j1"), "a");
-        Assert.True(succeeds ? await _jobs.CompleteAsync(lease, null, T0, ct) : await _jobs.FailAsync(lease, new("X", DeadLetter: true, T0), T0, ct));
+        Assert.True(succeeds ? await _jobs.CompleteAsync(lease, T0, ct) : await _jobs.FailAsync(lease, new("X", DeadLetter: true, T0), T0, ct));
 
         await using var c = await _db.OpenAsync(ct);
         Assert.Equal(payload, await c.QuerySingleAsync<string?>("SELECT payload FROM job WHERE job_id = 'j1'"));

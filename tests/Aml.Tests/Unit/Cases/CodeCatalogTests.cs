@@ -29,7 +29,7 @@ public class CodeCatalogTests
     public static TheoryData<string, string[]> StringCodeSets() => new()
     {
         { "JOB_TYPE", [.. typeof(JobTypes).GetFields().Select(f => (string)f.GetRawConstantValue()!)] },
-        { "RETRIEVAL_ROUTE", [ProfileIndex.ExactAlias, ProfileIndex.Bm25, ProfileIndex.NGram, ProfileIndex.Reading, ProfileIndex.Document, ProfileIndex.OrganisationStem, "CASE_TABLE"] },
+        { "RETRIEVAL_ROUTE", [ProfileIndex.ExactAlias, ProfileIndex.Bm25, ProfileIndex.NGram, ProfileIndex.Reading, ProfileIndex.Document, ProfileIndex.OrganisationStem] },
         { "PROFILE_ORIGIN", [Core.Cases.AnalysisLineage.ListDatabase, Core.Cases.AnalysisLineage.CaseFiles] },
         { "U_SOURCE", [Core.IdentityAdjudication.MatchWeights.FellegiSunter.NameStatisticsSource] },
         { "PARTY_RELATIONSHIP_SIDE", [Core.Cases.Explanation.PartyRelationshipSide.Subject, Core.Cases.Explanation.PartyRelationshipSide.Profile] },

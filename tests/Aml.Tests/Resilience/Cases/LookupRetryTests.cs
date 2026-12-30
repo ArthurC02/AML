@@ -51,7 +51,7 @@ public sealed class LookupRetryTests : ServiceTestBase
         var files = new Dictionary<string, string>((await _cases.LatestInputAsync(caseId, Ct))!) { ["客戶-聯絡資料.txt"] = "永久地址(國家)\n地址\n臺北市中正區範例路2號\n國家\nTaiwan\n" };
         await _caseService.ReanalyzeAsync(caseId, TxtCaseReader.ReadFiles(files), Ct, files);
 
-        Assert.Equal(new JobOutcome.Done(2), await lookups.RunAsync(run, Ct));
+        Assert.Equal(new JobOutcome.Done(), await lookups.RunAsync(run, Ct));
 
         Assert.Equal((LookupRunStatus.Completed, (int?)2), ((await lookups.Store.GetAsync(run.LookupId, Ct))!.Status, (await lookups.Store.GetAsync(run.LookupId, Ct))!.Revision));
         Assert.Equal(3, (await _cases.GetAsync(caseId, Ct))!.CurrentRevision);
@@ -84,7 +84,7 @@ public sealed class LookupRetryTests : ServiceTestBase
         var run = await lookups.SubmitAsync(caseId, Ct);
         await lookups.RunAsync(run, Ct);
 
-        Assert.Equal(new JobOutcome.Done(2), await lookups.RunAsync(run, Ct));
+        Assert.Equal(new JobOutcome.Done(), await lookups.RunAsync(run, Ct));
 
         Assert.Equal((1, 2), (lookups.Platform.Asked.Count, (await _cases.GetAsync(caseId, Ct))!.CurrentRevision));
     }

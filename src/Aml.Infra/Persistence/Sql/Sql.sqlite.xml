@@ -185,7 +185,7 @@
     </statement>
 
     <statement id="Case.LatestInput" kind="Select">
-      <description>One Case's latest stored input, for a search's re-analysis and the Case's candidates.</description>
+      <description>One Case's latest stored input, for its re-analysis.</description>
       <sql><![CDATA[
         SELECT i.files_json
         FROM case_input i
@@ -267,10 +267,10 @@
     </statement>
 
     <statement id="Job.Complete" kind="Update">
-      <description>Success, with the revision the job wrote. Only the lease owner may finish the job. Returns its status and Case, for the finish of the Case. An ANALYZE_CASE's payload, the customer's whole input, is cleared: nothing reads it after success (the Case's input is in case_input). The other payloads hold no customer data and stay.</description>
+      <description>Success. Only the lease owner may finish the job. Returns its status and Case, for the finish of the Case. An ANALYZE_CASE's payload, the customer's whole input, is cleared: nothing reads it after success (the Case's input is in case_input). The other payloads hold no customer data and stay.</description>
       <sql><![CDATA[
         UPDATE job
-        SET status = 'SUCCEEDED', analysis_revision = @revision, completed_at = @now,
+        SET status = 'SUCCEEDED', completed_at = @now,
             lease_owner = NULL, lease_expiry = NULL, error_code = NULL,
             payload = CASE WHEN job_type = 'ANALYZE_CASE' THEN NULL ELSE payload END
         WHERE job_id = @jobId AND lease_owner = @leaseOwner AND status = 'RUNNING'
@@ -351,17 +351,6 @@
         SELECT p.profile_id, p.version, p.content_hash, p.source_text, p.captured_at
         FROM list_profile p
         WHERE p.version = (SELECT MAX(x.version) FROM list_profile x WHERE x.profile_id = p.profile_id)
-      ]]></sql>
-    </statement>
-
-    <statement id="List.ProfileVersions" kind="Select">
-      <description>The captured versions of one Profile after a number, oldest first; without the source text.</description>
-      <sql><![CDATA[
-        SELECT p.version, p.content_hash, p.captured_at
-        FROM list_profile p
-        WHERE p.profile_id = @profileId AND p.version > @after
-        ORDER BY p.version
-        LIMIT @limit
       ]]></sql>
     </statement>
 

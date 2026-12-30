@@ -55,22 +55,6 @@ public sealed class CaseReadTests : ServiceTestBase
     }
 
     [Fact]
-    public async Task A_case_candidate_list_cut_by_top_is_marked_truncated()
-    {
-        const CandidateSource source = CandidateSource.CaseTable;
-        var ct = TestContext.Current.CancellationToken;
-        var files = GoldenCaseFiles.Read("GC-01");
-        var created = await _caseService.CreateAsync("s", new TriggerEventId("e"), TxtCaseReader.ReadFiles(files), ct, files);
-
-        var all = (await _caseCandidates.GetAsync(created.CaseId, source, 10, ct))!;
-        Assert.Equal(2, all.Count);
-        Assert.All(all, c => Assert.False(c.Truncated));
-        var cut = Assert.Single((await _caseCandidates.GetAsync(created.CaseId, source, 1, ct))!);
-        Assert.True(cut.Truncated);
-        Assert.Null(await _caseCandidates.GetAsync(new CaseId("unknown"), source, 10, ct));
-    }
-
-    [Fact]
     public async Task Search_pages_through_every_match_once_in_key_order()
     {
         var ct = TestContext.Current.CancellationToken;

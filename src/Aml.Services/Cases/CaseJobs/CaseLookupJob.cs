@@ -46,7 +46,7 @@ public sealed class CaseLookupJob(IJudgmentLookupStore store, IPublicDocuments d
         using var activity = AmlTelemetry.Source.StartActivity("LookUpJudgments");
         activity?.SetTag("aml.lookup_id", job.LookupId.ToString());
         var run = await store.GetAsync(job.LookupId, ct).ConfigureAwait(false) ?? throw new InvalidOperationException($"Lookup {job.LookupId} is not stored");
-        if (run.Status is LookupRunStatus.Completed or LookupRunStatus.NotSupported) return new JobOutcome.Done(run.Revision);
+        if (run.Status is LookupRunStatus.Completed or LookupRunStatus.NotSupported) return new JobOutcome.Done();
         var basis = await reanalysis.BasisAsync(run.CaseId, ct).ConfigureAwait(false);
         var (result, revision) = await WrittenAsync(run, basis, ct).ConfigureAwait(false) ?? await LookUpAsync(run, basis, attempt, ct).ConfigureAwait(false);
         run = run with
@@ -58,7 +58,7 @@ public sealed class CaseLookupJob(IJudgmentLookupStore store, IPublicDocuments d
         };
         await attempt.BeforeWrite().ConfigureAwait(false);
         if (!await store.SaveAsync(run, attempt.LeaseOwner, ct).ConfigureAwait(false)) throw new InvalidOperationException($"Lookup {run.LookupId}: its job lost its lease");
-        return new JobOutcome.Done(revision);
+        return new JobOutcome.Done();
     }
 
     public JobOutcome? Outcome(Exception e) => CaseDocumentReanalysis.Outcome(e);

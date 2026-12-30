@@ -8,22 +8,22 @@ The rules that decide whether two records are the same person or party have thei
 
 | Mode | Candidates come from | Use |
 |---|---|---|
-| CONTROLLED_SET | the bank's case table | input of `POST /api/v1/cases`; the PoC default |
-| INDEX_SEARCH | a name query over the list database; for a Case, the subject's identification and names (`searchList`) | large source sets; the system finding a Case's candidates itself, beside the bank's table |
+| the candidate table | the bank's case table | input of `POST /api/v1/cases`; the PoC default |
+| the list search | a name query over the list database; for a Case, the subject's identification and names (`searchList`) | large source sets; the system finding a Case's candidates itself, beside the bank's table |
 | SOURCE_PAGE | the persons of a received page of the Case (`pageUrls`) | flow B; a person whose written name is EXACT against the subject's by the [name comparison](#name-comparison) is a candidate, every other person is recorded as not one ([external sources](external-sources.md#matched-against-the-customer)) |
 | SOURCE_SEARCH | the persons of a page the grounding search found and pinned into the Case's input (`搜尋網頁_<documentId>.json`) | flow C; compared as a received page's persons are, the same `WEB:` keys; a page the input also holds as received is that, SOURCE_PAGE ([grounding search](external-sources.md#grounding-search-source-3)) |
 | SOURCE_JUDGMENT | the persons of a court judgment the Case's lookup found and pinned (`裁判書_<documentId>.json`) | flow A; compared as a received page's persons are, keys `JY:<judgment id>-<n>` ([the judgment lookup](external-sources.md#the-judgment-lookup-of-a-case)) |
 
 A page person's Profile holds its names only; the page's text is its attached news and the page's publication date the report date ([external sources](external-sources.md#identity-condition-score)). The values written next to the name are compared as [stated values](#two-year-conflict-on-stated-values).
 
-The modes are served by `POST /api/v1/profiles/search` (INDEX_SEARCH) and `GET /api/v1/cases/{caseId}/candidates?source=table|search` (CONTROLLED_SET, and a Case's own list search). INDEX_SEARCH runs `Core/PartiesAndLists/Retrieval/ProfileIndex` over the structured Profiles of the list database. What a retrieval score may and may not be: [identity rules](../domain/identity-rules.md#what-decides-and-what-does-not).
+The list search, a Case's own or `POST /api/v1/profiles/search`, runs `Core/PartiesAndLists/Retrieval/ProfileIndex` over the structured Profiles of the list database. What a retrieval score may and may not be: [identity rules](../domain/identity-rules.md#what-decides-and-what-does-not).
 
 - `EXACT_ALIAS` tier: the query and an alias share a key under which the [name comparison](#name-comparison) finds them EXACT (`NameComparison.ExactKeys`: controlled variants folded, diacritics stripped, in source order or with the surname moved to either end). Listed first, ordered by alias text, never cut by Top N. A name holding a mask or unknown character (○, ?, *, 張O華 …) has no such key, on either side. The one exception is 〇, also the numeral zero: the tier drops it from the key (臺北一〇一 keeps its key), so no candidate is lost by it, while the comparison still never rates the pair EXACT. Masks are read on the characters as written, so an accented letter beside an ideograph (陳Ô) is a letter.
 - `READING` tier: a Profile outside the exact tier with an alias sharing a whole-name Hanyu Pinyin reading key (`Romanization.ReadingKeys`) with the query: a Chinese name by its characters' readings, a romanized name by its syllables in each word order. Polyphones expand to at most 64 keys per word order, so a name with more combinations may miss a match; a name with an unread character, an unsegmentable word or a mask has no key. One row a Profile (its smallest matching alias), ordered by alias text, never cut by Top N. It finds names across scripts and romanization systems and is never an exact match.
 - The other Profiles are ranked by two routes, each on its own scale, and fused by reciprocal rank (k 60):
   - `BM25` over words (k1 1.2, b 0.3); Chinese aliases count characters and Latin aliases count words, so each script has its own average alias length.
   - `NGRAM`: Dice coefficient over character n-grams of the key padded with boundary marks (CJK bigrams, plus single characters for names of up to three characters; Latin trigrams), counted per code point. Floor by query script: 0.3 for Chinese, 0.46 (Jaccard 0.3) for Latin.
-- `DOCUMENT` route (`IdentificationRoute`): every Profile holding an identification with the given identification's comparable key (`PartyIdentification.IdentificationKey`, the key `SHARED_DOCUMENT_KEY` merges on). Ordered by Profile key, named by the Profile's first name. An identification that gives no comparable number finds nothing.
+- `DOCUMENT` route (`IdentificationRoute`): every Profile holding an identification with the given identification's comparable key (`PartyIdentification.IdentificationKey`). Ordered by Profile key, named by the Profile's first name. An identification that gives no comparable number finds nothing.
 - Ties break on alias text, then Profile key. A name whose key is empty, or a value that is no name (`NameComparison.IsName`), is neither indexed nor searched. A Profile key given twice keeps its last Profile.
 - The fused routes score only the aliases that share at least one of the query's words or n-grams, so a search never scans the whole list; a very common term (a frequent surname) still reaches a large share of it.
 
@@ -76,14 +76,6 @@ No same person was concluded NO_MATCH and no different person MATCH (same: 83 MA
 ## Profile-level deduplication
 
 All alerts with the same `profileKey` (`DJ:` + `profileId`) become one candidate, and Top K and a Case's alert count count Profiles, alerts on related parties included, never alias rows or news articles. A Profile listed in the source but missing from the candidate table still counts.
-
-The rules for merging Profiles that describe the same person: [identity rules: candidates and Profiles](../domain/identity-rules.md#candidates-and-profiles). Implemented by `ProfileMerge`, served by `GET /api/v1/profiles/merges`:
-
-- `SHARED_DOCUMENT_KEY`: the same identification type, issuing country and number, compared as the [direct identification match](#direct-identification-match) compares them (type in any case, the country as its code, a `TW_` type without a country is Taiwan's, an IMO number without a country; the numbers refused: [identifications](extraction-and-normalization.md#identifications)). The known types are `TW_NATIONAL_ID`, `PASSPORT`, `TW_RESIDENT_CERTIFICATE` (issued to one natural person) and `REGISTRATION_NUMBER`, `IMO_NUMBER` (an entity's).
-- `RECORDED_SOURCE_LINK`: a relationship the source labels as the same person (Same As, Duplicate, Duplicate Of, Alias Profile, 同一人).
-- The links join Profiles into would-be groups (union-find, iterative, union by size). A contradiction is `MERGE_GENDER_CONFLICT` or `MERGE_DOB_CONFLICT` (both Profiles give dates and no two agree at their common precision, without the two-year tolerance); these codes are the merge's own, not identity adjudication's. A refused link is listed under `rejected` with the group's first contradicting pair in key order. So A (female, identification X), E (X and Z), F (Y and Z) and C (male, Y) give no group.
-- Every accepted merge is kept as an edge with its own basis and identification key.
-- The group-size limit is ten Profiles: the links of a larger would-be group are refused with `OVERSIZED_GROUP` before any pair is compared (the comparison is pairwise, so the limit bounds it); a judgement call pending real list volumes.
 
 ## Evidence groups
 

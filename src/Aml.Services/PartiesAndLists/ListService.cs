@@ -75,9 +75,6 @@ public sealed class ListService(IListStore lists, IProfileExports exports, TimeP
             : new ProfileView(profileId, ProfileKey.Of(profileId), asked.Version, latest.Version, asked.ContentHash, asked.CapturedAt, exports.Read(asked.SourceText));
     }
 
-    public async Task<MergeResult> MergesAsync(CancellationToken ct) =>
-        ProfileMerge.Resolve(ParseInListOrder(await lists.LatestAsync(ct).ConfigureAwait(false)));
-
     public async Task<ListIndex> CurrentIndexAsync(CancellationToken ct)
     {
         await _oneBuild.WaitAsync(ct).ConfigureAwait(false);

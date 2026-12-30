@@ -80,12 +80,9 @@ GET  /api/v1/cases/{caseId}/alerts/{alert}?view=detail|summary&revision=
 GET  /api/v1/cases/{caseId}/revisions
 GET  /api/v1/cases/{caseId}/revisions/{revision}
 GET  /api/v1/cases/{caseId}/report?revision=&format=xlsx
-GET  /api/v1/cases/{caseId}/candidates?source=table|search&top=
 POST /api/v1/profiles/import
 POST /api/v1/profiles/search             {name, top?}
 GET  /api/v1/profiles/{profileId}?view=full|summary&version=
-GET  /api/v1/profiles/{profileId}/versions
-GET  /api/v1/profiles/merges
 GET  /api/v1/cases/{caseId}/searches/{searchId}
 GET  /api/v1/cases/{caseId}/lookups/{lookupId}
 GET  /api/v1/codes?kind=
@@ -148,11 +145,10 @@ encodingFallback[]  file names that are not UTF-8 and were read as CP950, import
 - Rejected: a name that is not a Profile file; one Profile twice in one import; content whose `Profile_ID` is not the ID in the file name, or that the Profile reader cannot read.
 - What an import does to a Case: nothing ([what starts an analysis](../domain/case-and-explanation.md#what-starts-an-analysis)).
 
-### Retrieval and merges
+### Retrieval
 
-- `POST /api/v1/profiles/search` (`INDEX_SEARCH`) and `GET /api/v1/cases/{caseId}/candidates` (`source=table`, the default: the Case's own candidate table, `CONTROLLED_SET`; `source=search`: the list search kept with its latest input) return candidates with `profileId`, `profileKey`, `matchedName`, `route`, `score`, `mode` and `truncated`, at most `top` (1 to 100, default 10). `truncated` is true on every candidate when the result holds fewer Profiles than matched, or more than `top` because exact alias and reading matches are never cut. The index is built from one list version (read before and after its Profiles; a list still changing after three reads is `503 LIST_CHANGING`) and rebuilt on the first search after a capture; searches that arrive during a build wait for that one build.
+- `POST /api/v1/profiles/search` returns candidates with `profileId`, `profileKey`, `matchedName`, `route`, `score` and `truncated`, at most `top` (1 to 100, default 10). `truncated` is true on every candidate when the result holds fewer Profiles than matched, or more than `top` because exact alias and reading matches are never cut. The index is built from one list version (read before and after its Profiles; a list still changing after three reads is `503 LIST_CHANGING`) and rebuilt on the first search after a capture; searches that arrive during a build wait for that one build.
 - `GET /api/v1/profiles/{profileId}` returns one captured Profile, at its latest version unless `?version=` names another, with or without the `DJ:` prefix. `view=summary` leaves out dates of birth and death, identifications, other identifiers, addresses, relationships and sources.
-- `GET /api/v1/profiles/merges` returns `{ groups, rejected }`. Each group has `profileKeys` and `edges` (each accepted merge with `a`, `b`, `basis` and `identificationKey`); `rejected` lists every link of a would-be group that merges nothing, with `conflict`: `MERGE_GENDER_CONFLICT(a,b)`, `MERGE_DOB_CONFLICT(a,b)` or `OVERSIZED_GROUP` ([Profile-level deduplication](identity-adjudication.md#profile-level-deduplication)).
 - The texts of the whole list are kept in memory with the index, so that a search returns texts of the version it searched; when the list grows too large for that, the texts are to be read from the store by id and version.
 
 ## Views
@@ -181,7 +177,7 @@ The alert views read the effective revision unless `?revision=` names another; a
 
 ## Pagination
 
-`POST /api/v1/cases/search` returns Cases ordered by creation time, then id, in pages of `pageSize` (default 20, at most 100), with `nextPageToken` only when more follow: the sort key of the page's last Case, base64url-encoded. Paging by key, not offset, never repeats a Case and skips none that existed when paging started. The lists numbered from 1, a Case's revisions, a Profile's versions and the finished Cases (`GET /api/v1/cases/changes`), are paged by their number, oldest first: `after` is the last one read and `pageSize` as above; fewer than `pageSize` means there are no more.
+`POST /api/v1/cases/search` returns Cases ordered by creation time, then id, in pages of `pageSize` (default 20, at most 100), with `nextPageToken` only when more follow: the sort key of the page's last Case, base64url-encoded. Paging by key, not offset, never repeats a Case and skips none that existed when paging started. The lists numbered from 1, a Case's revisions and the finished Cases (`GET /api/v1/cases/changes`), are paged by their number, oldest first: `after` is the last one read and `pageSize` as above; fewer than `pageSize` means there are no more.
 
 ## Errors
 
@@ -213,7 +209,6 @@ The OpenAPI document declares these problem statuses for each operation, each as
 | `findCases` | 400, 408, 413, 415, 500 |
 | `getCase` | 400, 404, 500 |
 | `getAlert` | 400, 404, 500 |
-| `listCaseCandidates` | 400, 404, 500 |
 | `listRevisions` | 400, 404, 500 |
 | `getRevision` | 404, 500 |
 | `getCaseReport` | 400, 404, 429, 500 |
@@ -222,8 +217,6 @@ The OpenAPI document declares these problem statuses for each operation, each as
 | `importProfiles` | 400, 408, 413, 415, 500 |
 | `searchProfiles` | 400, 408, 413, 415, 500, 503 |
 | `getProfile` | 400, 404, 500 |
-| `listProfileVersions` | 400, 404, 500 |
-| `listProfileMerges` | 500 |
 | `listCodes` | 500 |
 | `getCode` | 400, 404, 500 |
 | `listSchemas` | 500 |

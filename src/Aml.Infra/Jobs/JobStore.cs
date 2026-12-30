@@ -20,13 +20,13 @@ internal sealed class JobQueue(SqliteDatabase db)
             now,
         }, ct);
 
-    public async Task CompleteAsync(SqliteTransaction tx, JobLease lease, (int Revision, DateTimeOffset At) written, CancellationToken ct)
+    public async Task CompleteAsync(SqliteTransaction tx, JobLease lease, DateTimeOffset now, CancellationToken ct)
     {
-        var ended = await tx.AllAsync<string>(db.Sql["Job.Complete"], Completed(lease, written.Revision, written.At), ct).ConfigureAwait(false);
-        if (ended.Count == 0) throw new InvalidOperationException($"Job {lease.JobId} lost its lease; revision {written.Revision} was not written.");
+        var ended = await tx.AllAsync<string>(db.Sql["Job.Complete"], Completed(lease, now), ct).ConfigureAwait(false);
+        if (ended.Count == 0) throw new InvalidOperationException($"Job {lease.JobId} lost its lease; its revision was not written.");
     }
 
-    public static object Completed(JobLease lease, int? revision, DateTimeOffset at) => new { jobId = lease.JobId.ToString(), leaseOwner = lease.Owner, revision, now = FormatTime(at) };
+    public static object Completed(JobLease lease, DateTimeOffset now) => new { jobId = lease.JobId.ToString(), leaseOwner = lease.Owner, now = FormatTime(now) };
 }
 
 public sealed class JobStore(SqliteDatabase db, IEnumerable<IJobOwner> owners) : IJobStore
@@ -80,8 +80,8 @@ public sealed class JobStore(SqliteDatabase db, IEnumerable<IJobOwner> owners) :
     public async Task<bool> RenewLeaseAsync(JobLease lease, DateTimeOffset until, CancellationToken ct) =>
         await db.ChangeAsync("Job.RenewLease", new { jobId = lease.JobId.ToString(), leaseOwner = lease.Owner, leaseExpiry = FormatTime(until) }, ct).ConfigureAwait(false) == 1;
 
-    public async Task<bool> CompleteAsync(JobLease lease, int? revision, DateTimeOffset now, CancellationToken ct) =>
-        (await LeaveAsync("Job.Complete", JobQueue.Completed(lease, revision, now), ct).ConfigureAwait(false)).Count == 1;
+    public async Task<bool> CompleteAsync(JobLease lease, DateTimeOffset now, CancellationToken ct) =>
+        (await LeaveAsync("Job.Complete", JobQueue.Completed(lease, now), ct).ConfigureAwait(false)).Count == 1;
 
     public async Task<JobStatus?> ReleaseAsync(JobLease lease, JobLimits limits, DateTimeOffset now, CancellationToken ct) =>
         (await LeaveAsync("Job.Release", new { jobId = lease.JobId.ToString(), leaseOwner = lease.Owner, maxReleases = limits.MaxReleases, maxAttempts = limits.MaxAttempts, now = FormatTime(now) }, ct)

@@ -47,14 +47,14 @@ public sealed class CaseSearchJob(SearchService searches, ISearchStore store, He
         using var activity = AmlTelemetry.Source.StartActivity("SearchWeb");
         activity?.SetTag("aml.search_id", job.SearchId.ToString());
         var run = await searches.GetAsync(job.SearchId, ct).ConfigureAwait(false);
-        if (run.Status == SearchRunStatus.Completed) return new JobOutcome.Done(run.Revision);
+        if (run.Status == SearchRunStatus.Completed) return new JobOutcome.Done();
         var basis = await reanalysis.BasisAsync(run.CaseId, ct).ConfigureAwait(false);
         run = await searches.SearchOnceAsync(run, () => caseFiles.Read(basis.Files).Subject, attempt, ct).ConfigureAwait(false);
         var settled = await heldDocuments.SettleAsync(run, ct).ConfigureAwait(false);
         var intent = await store.GetIntentAsync(run.SearchId, ct).ConfigureAwait(false);
         var revision = await WrittenAsync(basis, intent, ct).ConfigureAwait(false) ?? await WriteAsync(new(settled, intent, basis), attempt, ct).ConfigureAwait(false);
         await searches.CompleteAsync(settled, revision, attempt, ct).ConfigureAwait(false);
-        return new JobOutcome.Done(revision);
+        return new JobOutcome.Done();
     }
 
     private async Task<int?> WriteAsync(SearchWrite write, JobAttempt attempt, CancellationToken ct)

@@ -134,7 +134,7 @@ The nine fields of the bank's screening specification, in its order and wording:
 - Its conclusion and key-evidence parts say each decision in words first and keep the code after it in brackets.
 - Reason codes, Article 22 codes and pending verifications take their name from the code catalog.
 - Nothing is left out: the Profile-data part names every reason code of every source condition, HIT or not.
-- The sources are listed, each with its reference (`S1`, `S2`, …), id, name, URL, retrieval date, where it was used and whether it is attached to the Profile; the Profile-data part cites them as `[S1]`.
+- The sources are listed, each with its reference (`S1`, `S2`, …), id, name, URL, retrieval date, and where it was used; the Profile-data part cites them as `[S1]`.
 - Nothing is dropped to shorten the response.
 
 ### What would change the decision

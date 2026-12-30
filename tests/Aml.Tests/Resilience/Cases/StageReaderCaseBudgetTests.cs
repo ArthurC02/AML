@@ -88,7 +88,7 @@ public class StageReaderCaseBudgetTests : ServiceTestBase
         Assert.Equal(1, await dispatcher.RunOnceAsync(ct));
 
         var item = await _db.AnalysisJobAsync(itemCase, ct);
-        Assert.Equal((JobStatus.Succeeded, 3, (int?)1), (item.Status, item.AttemptCount, item.AnalysisRevision));
+        Assert.Equal((JobStatus.Succeeded, 3), (item.Status, item.AttemptCount));
         Assert.Equal(1, (await _cases.GetAsync(itemCase, ct))!.CurrentRevision);
         await TheThreeConditionsAreAsync(itemCase, answersOnAttempt3, ct);
     }
@@ -108,7 +108,7 @@ public class StageReaderCaseBudgetTests : ServiceTestBase
         Assert.Equal(1, await dispatcher.RunOnceAsync(ct));
         Assert.True(clock.GetUtcNow() - start < options.Timeout);
         var failed = await _db.AnalysisJobAsync(caseId, ct);
-        Assert.Equal((JobStatus.Pending, StageAnswerMissingException.Code, attempt, (int?)null), (failed.Status, failed.ErrorCode, failed.AttemptCount, failed.AnalysisRevision));
+        Assert.Equal((JobStatus.Pending, StageAnswerMissingException.Code, attempt), (failed.Status, failed.ErrorCode, failed.AttemptCount));
         var summary = (await _storedCases.GetSummaryAsync(caseId, ct))!;
         Assert.Equal((CaseStatus.Open, 0, (int?)null, (ScreeningAssessment?)null, "尚未分析", (IReadOnlyList<AlertLine>?)null, (string?)null),
             (summary.Status, summary.CurrentRevision, summary.EffectiveRevision, summary.Result, summary.Conclusion, summary.Alerts, summary.Revision));

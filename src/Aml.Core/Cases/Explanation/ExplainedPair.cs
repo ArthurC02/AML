@@ -66,17 +66,17 @@ internal sealed class ExplainedPair
             WeightConclusion() + KeyEvidence(), DecidedIdentity() + Conclusion() + Disposition());
 
     private IEnumerable<ExplanationSource> ProfileSources() =>
-        _profile.Sources.Select((s, i) => new ExplanationSource($"S{i + 1}", s.Id, s.Name, s.Url, s.PublishedOn, s.RetrievedOn, SourceUse.ProfileRecord, true));
+        _profile.Sources.Select((s, i) => new ExplanationSource($"S{i + 1}", s.Id, s.Name, s.Url, s.PublishedOn, s.RetrievedOn, SourceUse.ProfileRecord));
 
     private IEnumerable<ExplanationSource> NewsSources()
     {
         var use = _alert.Conditions.Any(c => c.Type == ListType.AdverseMedia) ? SourceUse.LegalStage : SourceUse.Context;
         return News.Select((n, i) => new ExplanationSource(CaseNews.SourceRef(_profile, i), n.SourceId(_profile.ProfileKey, i), NewsSource(n.Publisher, n.Title),
-            n.Url, n.PublishedOn?.ToString(), n.RetrievedOn, i < Supplied.News.Count ? use : SourceUse.Context, true, n.Publisher));
+            n.Url, n.PublishedOn?.ToString(), n.RetrievedOn, i < Supplied.News.Count ? use : SourceUse.Context, n.Publisher));
     }
 
     private IEnumerable<ExplanationSource> NotesSource() =>
-        _profile.Notes is null ? [] : [new(CaseNews.SourceRef(_profile, News.Count), NewsItem.NotesSourceId(_profile.ProfileKey), SummarySentences.ProfileNotes, null, null, null, SourceUse.ProfileRecord, true)];
+        _profile.Notes is null ? [] : [new(CaseNews.SourceRef(_profile, News.Count), NewsItem.NotesSourceId(_profile.ProfileKey), SummarySentences.ProfileNotes, null, null, null, SourceUse.ProfileRecord)];
 
     private string ScreenedSubjectData()
     {

@@ -26,10 +26,6 @@ public sealed class ListStore(SqliteDatabase db) : IListStore
     public async Task<ListProfileRecord?> GetAsync(ProfileId profileId, int? version, CancellationToken ct) =>
         await db.OneAsync<Row>("List.GetProfile", new { profileId = profileId.Value, version }, ct).ConfigureAwait(false) is { } row ? Map(row) : null;
 
-    public async Task<IReadOnlyList<ListProfileVersion>> VersionsAsync(ProfileId profileId, NumberedPage page, CancellationToken ct) =>
-        (await db.AllAsync<(long Version, string ContentHash, string CapturedAt)>("List.ProfileVersions", new { profileId = profileId.Value, after = page.After, limit = page.Size }, ct).ConfigureAwait(false))
-            .ConvertAll(r => new ListProfileVersion((int)r.Version, r.ContentHash, SqliteValues.ParseTime(r.CapturedAt)));
-
     public async Task<IReadOnlyList<ListContentVersion>> ContentVersionsAsync(IReadOnlyCollection<ProfileId> profileIds, CancellationToken ct) =>
         (await db.AllAsync<(string ProfileId, string ContentHash, long Version)>("List.ProfileContentVersions", new { profileIds = profileIds.Select(p => p.Value).ToList() }, ct).ConfigureAwait(false))
             .ConvertAll(r => new ListContentVersion(new(r.ProfileId), r.ContentHash, (int)r.Version));

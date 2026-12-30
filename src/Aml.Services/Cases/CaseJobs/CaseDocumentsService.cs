@@ -61,19 +61,20 @@ public sealed class CaseDocumentsService(ICaseStore cases, CaseDocumentReanalysi
         var pending = RequestedDocuments.Pending(CaseFiles.RequestedDocuments.In(basis.Files));
         var over = clock.GetUtcNow() >= (pending.Max(p => p.AskedAt) ?? asked!.CreatedAt) + options.MaxWait;
         var write = new RevisionWrite(attempt.BeforeWrite, IfStageAnswerMissing: over || attempt.LastAttempt) { IfNewsNotRead = over ? UnreadNews.WaitOver : null };
-        return new JobOutcome.Done(await WriteAsync(basis, pending, write, ct).ConfigureAwait(false));
+        var files = pending.Count == 0 ? basis.Files : await SettledFilesAsync(basis, pending, ct).ConfigureAwait(false);
+        await reanalysis.WriteAsync(basis, files, write, ct).ConfigureAwait(false);
+        return new JobOutcome.Done();
     }
 
-    private async Task<int> WriteAsync(CaseBasis basis, IReadOnlyList<RequestedDocument> pending, RevisionWrite write, CancellationToken ct)
+    private async Task<IReadOnlyDictionary<string, string>> SettledFilesAsync(CaseBasis basis, IReadOnlyList<RequestedDocument> pending, CancellationToken ct)
     {
-        if (pending.Count == 0) return await reanalysis.WriteAsync(basis, basis.Files, write, ct).ConfigureAwait(false);
         var now = clock.GetUtcNow();
         var inTime = pending.Where(p => now < p.AskedAt + options.MaxWait).Select(p => p.DocumentId).ToList();
         var answered = await FoundAsync(pending, mayWait: inTime.Count > 0, ct).ConfigureAwait(false);
         var found = answered ?? [];
         if (inTime.Exists(id => !found.ContainsKey(id))) throw new DocumentsPendingException(DocumentsPending);
         var settled = Settled(pending, found, sent: answered is not null).Select(p => p.Use is null ? p.NotSettled() : p).ToList();
-        return await reanalysis.WriteAsync(basis, WithDocuments(basis.Files, settled, found), write, ct).ConfigureAwait(false);
+        return WithDocuments(basis.Files, settled, found);
     }
 
     private async Task<Dictionary<DocumentId, DocumentRecord?>?> FoundAsync(IReadOnlyList<RequestedDocument> asked, bool mayWait, CancellationToken ct)

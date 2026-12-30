@@ -124,8 +124,11 @@ public abstract class SearchJobTestBase : ServiceTestBase
         await _documents.FetchAsync(new PageJob(queued.Record.DocumentId, url), queued.JobId, lastAttempt: true, () => Task.CompletedTask, Ct);
     }
 
-    protected async Task<int?> RunAsync(CaseSearchJob searches, SearchRun run, Func<Task>? beforeWrite = null) =>
-        (await _db.RunHeldAsync(searches, run, Ct, beforeWrite)).Revision;
+    protected async Task<int?> RunAsync(CaseSearchJob searches, SearchRun run, Func<Task>? beforeWrite = null, string owner = SearchAttempts.Owner)
+    {
+        await _db.RunHeldAsync(searches, run, Ct, beforeWrite, owner);
+        return (await StoredAsync(run)).Revision;
+    }
 
     protected async Task<SearchRun> RunUntilSettledAsync(JobDispatcher worker, SearchRun run)
     {

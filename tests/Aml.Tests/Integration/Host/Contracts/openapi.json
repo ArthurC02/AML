@@ -11,7 +11,7 @@
           "Cases"
         ],
         "summary": "Create a Case from the export files and queue its first analysis: 202 with Location and progress RUNNING",
-        "description": "Send multipart form fields subjectRef, triggerEventId and files (案件資訊*.txt, 名單資料_<id>.txt, the customer or related-party files and any 新聞資訊_<id>.txt or 新聞資訊<n>_<id>.txt, or the same pages as HTML), or JSON {subjectRef, triggerEventId, files: {name: text}}. The files are checked and stored with the Case and its first job in one write, and nothing outside this host is asked before the answer; read GET /api/v1/cases/changes for the Cases that finished, then the Case. pageUrls (a repeated form field, or a JSON array, at most 500) gives the URLs of pages to screen the subject against as well: each person on a page whose name is EXACT against the subject's becomes an alert with profileKey WEB:<documentId>-<n> (retrieval mode SOURCE_PAGE); every person is listed in the revision's pages, candidate or not. The page version used is kept with the Case's input, so a later analysis reads the same text. A page already read is pinned in the first revision; the pages still being read are pinned by the Case's PIN_CASE_DOCUMENTS job once they settle (or CaseDocuments:MaxWaitMinutes has passed), as one new revision. A URL that breaks a rule, or more than 500, refuses the request with 400 INVALID_REQUEST, errors[] giving each URL's index and the rule, never the URL. Each URL's outcome is the revision's result.requestedDocuments (page id, status, use). The source URLs of every list Profile with an ADVERSE_MEDIA condition are read in the same way after the pageUrls, without being sent: the page is that Profile's attached news and no candidate of its own; one that breaks a URL rule is left out and refuses nothing, and those of a Profile the list data alone excludes are not read. searchList=true (a form field, or a JSON boolean) also searches the list database for the subject: every Profile holding the subject's document, or with an alias whose name key or whole-name reading equals one of the subject's names, becomes an alert (retrieval mode INDEX_SEARCH), at most 100, the rest listed as not evaluated; the candidates found and each one's Profile text are kept with the Case's input (名單搜尋.json, 名單資料_<id>.txt; the bank's file of a candidate-table row wins; a Profile or news file for a Profile outside the table is INPUT_UNREADABLE, NOT_IN_CASE_TABLE). A 名單資料_<id> file whose body declares another Profile_ID is INPUT_UNREADABLE, PROFILE_ID_MISMATCH. With searchList, the analysis waits while a list is being imported (LIST_CHANGING). With Platform:Url set, a public-data platform that cannot be used (unreachable, past its timeout, a server error) does not stop the Case: it is analysed and a revision written with what the bank holds, the pages of pageUrls counted as still being read and the attached news marked as not read yet (newsDigests notRead, STAGE_NEWS_NOT_READ), and the Case's PIN_CASE_DOCUMENTS job reads them once the platform answers, as a newer revision, for at most CaseDocuments:MaxWaitMinutes; past it a last revision marks the news still not read as WAIT_OVER. The Case information and subject files stay required. One Case per trigger event and subject: repeating the same triggerEventId and subjectRef answers the existing Case as it is, whatever files the repeat holds, and queues nothing; an existing Case takes new files through POST /api/v1/cases/{caseId}/analyses. A first analysis that fails for good leaves progress FINISHED with its problem and no result: go on with POST /api/v1/cases/{caseId}/resume.",
+        "description": "Send multipart form fields subjectRef, triggerEventId and files (案件資訊*.txt, 名單資料_<id>.txt, the customer or related-party files and any 新聞資訊_<id>.txt or 新聞資訊<n>_<id>.txt, or the same pages as HTML), or JSON {subjectRef, triggerEventId, files: {name: text}}. The files are checked and stored with the Case and its first job in one write, and nothing outside this host is asked before the answer; read GET /api/v1/cases/changes for the Cases that finished, then the Case. pageUrls (a repeated form field, or a JSON array, at most 500) gives the URLs of pages to screen the subject against as well: each person on a page whose name is EXACT against the subject's becomes an alert with profileKey WEB:<documentId>-<n> (retrieval mode SOURCE_PAGE); every person is listed in the revision's pages, candidate or not. The page version used is kept with the Case's input, so a later analysis reads the same text. A page already read is pinned in the first revision; the pages still being read are pinned by the Case's PIN_CASE_DOCUMENTS job once they settle (or CaseDocuments:MaxWaitMinutes has passed), as one new revision. A URL that breaks a rule, or more than 500, refuses the request with 400 INVALID_REQUEST, errors[] giving each URL's index and the rule, never the URL. Each URL's outcome is the revision's result.requestedDocuments (page id, status, use). The source URLs of every list Profile with an ADVERSE_MEDIA condition are read in the same way after the pageUrls, without being sent: the page is that Profile's attached news and no candidate of its own; one that breaks a URL rule is left out and refuses nothing, and those of a Profile the list data alone excludes are not read. searchList=true (a form field, or a JSON boolean) also searches the list database for the subject: every Profile holding the subject's document, or with an alias whose name key or whole-name reading equals one of the subject's names, becomes an alert, at most 100, the rest listed as not evaluated; the candidates found and each one's Profile text are kept with the Case's input (名單搜尋.json, 名單資料_<id>.txt; the bank's file of a candidate-table row wins; a Profile or news file for a Profile outside the table is INPUT_UNREADABLE, NOT_IN_CASE_TABLE). A 名單資料_<id> file whose body declares another Profile_ID is INPUT_UNREADABLE, PROFILE_ID_MISMATCH. With searchList, the analysis waits while a list is being imported (LIST_CHANGING). With Platform:Url set, a public-data platform that cannot be used (unreachable, past its timeout, a server error) does not stop the Case: it is analysed and a revision written with what the bank holds, the pages of pageUrls counted as still being read and the attached news marked as not read yet (newsDigests notRead, STAGE_NEWS_NOT_READ), and the Case's PIN_CASE_DOCUMENTS job reads them once the platform answers, as a newer revision, for at most CaseDocuments:MaxWaitMinutes; past it a last revision marks the news still not read as WAIT_OVER. The Case information and subject files stay required. One Case per trigger event and subject: repeating the same triggerEventId and subjectRef answers the existing Case as it is, whatever files the repeat holds, and queues nothing; an existing Case takes new files through POST /api/v1/cases/{caseId}/analyses. A first analysis that fails for good leaves progress FINISHED with its problem and no result: go on with POST /api/v1/cases/{caseId}/resume.",
         "operationId": "createCase",
         "requestBody": {
           "content": {
@@ -789,90 +789,6 @@
         }
       }
     },
-    "/api/v1/cases/{caseId}/candidates": {
-      "get": {
-        "tags": [
-          "Cases"
-        ],
-        "summary": "A Case's candidate Profiles: source=table (CONTROLLED_SET, its own candidate table, the default) or source=search (INDEX_SEARCH, the list search kept with its latest input; empty when it asked for none)",
-        "description": "The Profiles a Case was screened against. truncated marks a list cut by top, or an ORG_STEM route cut at 100.",
-        "operationId": "listCaseCandidates",
-        "parameters": [
-          {
-            "name": "caseId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "source",
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "top",
-            "in": "query",
-            "schema": {
-              "pattern": "^-?(?:0|[1-9]\\d*)$",
-              "type": [
-                "integer",
-                "string"
-              ],
-              "format": "int32"
-            }
-          }
-        ],
-        "responses": {
-          "500": {
-            "description": "Internal Server Error",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          },
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/RetrievedProfile"
-                  }
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not Found",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Bad Request",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/v1/cases/{caseId}/revisions": {
       "get": {
         "tags": [
@@ -1207,7 +1123,7 @@
         "tags": [
           "Profiles"
         ],
-        "summary": "Search the list database by name (INDEX_SEARCH)",
+        "summary": "Search the list database by name",
         "description": "Send JSON {name, top}: the name travels in the body because URLs are logged; top is 1 to 100, 10 when left out. Counted by Profile, not alias row; exact alias matches come first, then whole-name reading matches, and neither is cut. The score ranks candidates only; it is never an identity probability. A list still being imported answers 503 LIST_CHANGING with Retry-After.",
         "operationId": "searchProfiles",
         "requestBody": {
@@ -1297,38 +1213,6 @@
         }
       }
     },
-    "/api/v1/profiles/merges": {
-      "get": {
-        "tags": [
-          "Profiles"
-        ],
-        "summary": "Profiles that describe the same person: shared document key or recorded source link, never name similarity",
-        "description": "Groups list each accepted merge as an edge with its basis; a would-be group with a DOB or gender conflict, or over ten Profiles, merges nothing and its links are listed under rejected. Merges never come from name similarity.",
-        "operationId": "listProfileMerges",
-        "responses": {
-          "500": {
-            "description": "Internal Server Error",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          },
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/MergeResult"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/v1/profiles/{profileId}": {
       "get": {
         "tags": [
@@ -1390,90 +1274,6 @@
                       "$ref": "#/components/schemas/ProfileSummary"
                     }
                   ]
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not Found",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Bad Request",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/profiles/{profileId}/versions": {
-      "get": {
-        "tags": [
-          "Profiles"
-        ],
-        "summary": "The captured versions of one Profile, oldest first, each with its content hash",
-        "description": "When a Profile changed, pageSize versions at a time (1 to 100, 20 when left out). Send the last version number as after for the next ones; fewer than pageSize means there are no more. The content of a version is at GET /api/v1/profiles/{profileId}?version=.",
-        "operationId": "listProfileVersions",
-        "parameters": [
-          {
-            "name": "profileId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "after",
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "pageSize",
-            "in": "query",
-            "schema": {
-              "pattern": "^-?(?:0|[1-9]\\d*)$",
-              "type": [
-                "integer",
-                "string"
-              ],
-              "format": "int32"
-            }
-          }
-        ],
-        "responses": {
-          "500": {
-            "description": "Internal Server Error",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          },
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/ProfileVersionResponse"
-                  }
                 }
               }
             }
@@ -3870,8 +3670,7 @@
           "ref",
           "id",
           "name",
-          "usedFor",
-          "attachedToProfile"
+          "usedFor"
         ],
         "type": "object",
         "properties": {
@@ -3911,10 +3710,6 @@
           "usedFor": {
             "type": "string",
             "description": "用途：PROFILE_RECORD、LEGAL_STAGE、CONTEXT"
-          },
-          "attachedToProfile": {
-            "type": "boolean",
-            "description": "是否附於名單"
           },
           "publisher": {
             "type": [
@@ -4662,79 +4457,6 @@
               "string"
             ],
             "description": "參數集未給此層級而借用的層級：NAME:PARTIAL_FAR 借用 NAME:PARTIAL_NEAR 的 m 與 u（較遠的姓名不會比較近的姓名更不利於排除）；其他為 null"
-          }
-        }
-      },
-      "MergedProfile": {
-        "required": [
-          "profileKeys",
-          "edges"
-        ],
-        "type": "object",
-        "properties": {
-          "profileKeys": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "edges": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/MergeEdge"
-            }
-          }
-        }
-      },
-      "MergeEdge": {
-        "required": [
-          "a",
-          "b",
-          "basis"
-        ],
-        "type": "object",
-        "properties": {
-          "a": {
-            "type": "string"
-          },
-          "b": {
-            "type": "string"
-          },
-          "basis": {
-            "type": "string"
-          },
-          "identificationKey": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "conflict": {
-            "type": [
-              "null",
-              "string"
-            ]
-          }
-        }
-      },
-      "MergeResult": {
-        "required": [
-          "groups",
-          "rejected"
-        ],
-        "type": "object",
-        "properties": {
-          "groups": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/MergedProfile"
-            }
-          },
-          "rejected": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/MergeEdge"
-            }
           }
         }
       },
@@ -5945,39 +5667,6 @@
           }
         }
       },
-      "ProfileVersionResponse": {
-        "required": [
-          "profileId",
-          "profileKey",
-          "version",
-          "contentHash",
-          "capturedAt"
-        ],
-        "type": "object",
-        "properties": {
-          "profileId": {
-            "type": "string"
-          },
-          "profileKey": {
-            "type": "string"
-          },
-          "version": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
-            "format": "int32"
-          },
-          "contentHash": {
-            "type": "string"
-          },
-          "capturedAt": {
-            "type": "string",
-            "format": "date-time"
-          }
-        }
-      },
       "ProfileView": {
         "required": [
           "profileId",
@@ -6088,8 +5777,6 @@
       },
       "RetrievalMode": {
         "enum": [
-          "CONTROLLED_SET",
-          "INDEX_SEARCH",
           "SOURCE_PAGE",
           "SOURCE_SEARCH",
           "SOURCE_JUDGMENT"
@@ -6118,11 +5805,7 @@
           },
           "route": {
             "type": "string",
-            "description": "找到的途徑：DOCUMENT（同一可比對證件）、EXACT_ALIAS（姓名鍵相同）、READING（整個姓名讀音相同）、ORG_STEM（受檢對象是法人：組織記錄的名稱主體相同，去除分支機構與一個公司類型後）、BM25 或 NGRAM（姓名相近，只用於姓名搜尋）或 CASE_TABLE（案件的疑似名單表）"
-          },
-          "mode": {
-            "description": "檢索方式：INDEX_SEARCH（系統搜尋名單資料庫）或 CONTROLLED_SET（案件的疑似名單表）",
-            "$ref": "#/components/schemas/RetrievalMode"
+            "description": "找到的途徑：DOCUMENT（同一可比對證件）、EXACT_ALIAS（姓名鍵相同）、READING（整個姓名讀音相同）、ORG_STEM（受檢對象是法人：組織記錄的名稱主體相同，去除分支機構與一個公司類型後）、BM25 或 NGRAM（姓名相近，只用於姓名搜尋）"
           },
           "truncated": {
             "type": "boolean",

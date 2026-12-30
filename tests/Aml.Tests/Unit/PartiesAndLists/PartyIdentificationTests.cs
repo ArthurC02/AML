@@ -45,6 +45,10 @@ public class PartyIdentificationTests
         { "IMO number without a country", new("IMO_NUMBER", "9123456"), null, "9123456", "IMO_NUMBER||9123456" },
         { "no type", new(null, "P00654321", "TW"), null, null, null },
         { "placeholder number", new("PASSPORT", "P0000000", "TW"), null, null, null },
+        { "number of three characters", new("PASSPORT", "A12", "TW"), null, null, null },
+        { "country that is no known one", new("PASSPORT", "P12345678", "BVI"), null, null, null },
+        { "resident certificate", new("TW_RESIDENT_CERTIFICATE", "A800000014", "TW"), "A800000014", "A800000014", "TW_RESIDENT_CERTIFICATE|TW|A800000014" },
+        { "resident certificate of another form", new("TW_RESIDENT_CERTIFICATE", "F0938271", "TW"), null, null, null },
     };
 
     [Theory]

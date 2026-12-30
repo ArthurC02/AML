@@ -16,7 +16,7 @@ public sealed class JobLeaseTests : ServiceTestBase
         await _jobs.ClaimAsync("a", 1, new(T0, T0.AddMinutes(1)), ct);
         var notHeld = new JobLease(new("j1"), "b");
         Assert.False(await _jobs.RenewLeaseAsync(notHeld, T0.AddMinutes(5), ct));
-        Assert.False(await _jobs.CompleteAsync(notHeld, 1, T0, ct));
+        Assert.False(await _jobs.CompleteAsync(notHeld, T0, ct));
         Assert.False(await _jobs.FailAsync(notHeld, new("X", DeadLetter: true, T0), T0, ct));
         Assert.Null(await _jobs.ReleaseAsync(notHeld, new(5, 3), T0, ct));
         Assert.True(await _jobs.RenewLeaseAsync(new(new("j1"), "a"), T0.AddMinutes(5), ct));
@@ -127,7 +127,7 @@ public sealed class JobLeaseTests : ServiceTestBase
         Assert.Equal(1, await dispatcher.RunOnceAsync(ct));
 
         var item = Assert.Single(await _db.JobsAsync(ct));
-        Assert.Equal((JobStatus.Pending, 1, null), (item.Status, item.AttemptCount, item.AnalysisRevision));
+        Assert.Equal((JobStatus.Pending, 1), (item.Status, item.AttemptCount));
         await using var conn = await _db.OpenAsync(ct);
         Assert.Equal(0, await conn.ExecuteScalarAsync<long>("SELECT COUNT(*) FROM case_analysis"));
         Assert.Equal(0, await conn.ExecuteScalarAsync<long>("SELECT current_revision FROM aml_case"));

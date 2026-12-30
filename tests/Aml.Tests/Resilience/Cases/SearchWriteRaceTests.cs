@@ -48,7 +48,7 @@ public sealed class SearchWriteRaceTests : SearchJobTestBase
         var run = (await searches.SubmitAsync(caseId, Ct))!;
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => RunAsync(searches, run,
-            async () => Assert.Equal(2, (await _db.RunHeldAsync(searches, run, Ct, owner: "another")).Revision)));
+            async () => Assert.Equal(2, await RunAsync(searches, run, owner: "another"))));
 
         var stored = await StoredAsync(run);
         Assert.Equal((SearchRunStatus.Completed, (int?)2, 2), (stored.Status, stored.Revision, await RevisionAsync(caseId)));
@@ -95,11 +95,11 @@ public sealed class SearchWriteRaceTests : SearchJobTestBase
 
         await worker.RunOnceAsync(Ct);
         var deferred = await JobOfAsync(run);
-        Assert.Equal((JobStatus.Pending, CaseDocumentReanalysis.InputSuperseded, 0, (int?)null), (deferred.Status, deferred.ErrorCode, deferred.AttemptCount, deferred.AnalysisRevision));
+        Assert.Equal((JobStatus.Pending, CaseDocumentReanalysis.InputSuperseded, 0, 2), (deferred.Status, deferred.ErrorCode, deferred.AttemptCount, await RevisionAsync(caseId)));
 
         await worker.RunOnceAsync(Ct);
         var done = await JobOfAsync(run);
-        Assert.Equal((JobStatus.Succeeded, 1, (int?)3), (done.Status, done.AttemptCount, done.AnalysisRevision));
+        Assert.Equal((JobStatus.Succeeded, 1, 3), (done.Status, done.AttemptCount, await RevisionAsync(caseId)));
         var input = (await _cases.LatestInputAsync(caseId, Ct))!;
         Assert.Equal((changed[profile], true), (input[profile], input.ContainsKey(FoundFile(Page))));
     }
@@ -121,7 +121,7 @@ public sealed class SearchWriteRaceTests : SearchJobTestBase
         {
             if (await _searches.GetIntentAsync(run.SearchId, Ct) is null || ended++ > 0) return;
             await using (var c = await _db.OpenAsync(Ct)) await c.ExecuteAsync("DELETE FROM document");
-            Assert.Equal(written, (await _db.RunHeldAsync(searches, run, Ct, owner: "another")).Revision);
+            Assert.Equal(written, await RunAsync(searches, run, owner: "another"));
         }));
 
         var stored = await StoredAsync(run);

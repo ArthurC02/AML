@@ -55,7 +55,7 @@ Explicit rules decide the match, never a model; models only read text upstream: 
 |---|---|---|---|
 | 1 Acquisition and pre-processing | Data Processing | fetch files or data, clean and convert formats, parse structure | [extraction](extraction-and-normalization.md#sources-and-refresh), [external sources](external-sources.md) |
 | 2 Normalization | Data Processing | names, date precision, country, identification, address | [extraction](extraction-and-normalization.md#name-normalization) |
-| 3 List index and Profile | Data Processing | list Profiles, the search index, Profile deduplication | [retrieval modes](identity-adjudication.md#retrieval-modes), [Profile import](pipeline-api-and-batch.md#profile-import) |
+| 3 List index and Profile | Data Processing | list Profiles, the search index | [retrieval modes](identity-adjudication.md#retrieval-modes), [Profile import](pipeline-api-and-batch.md#profile-import) |
 | 4 Case input | Runtime Query | customer data and candidate table; every source in the input is used | [REST resources](pipeline-api-and-batch.md#rest-resources) |
 | 5 Candidate retrieval and deduplication | Runtime Query | the case table's candidates, the list search on request, one alert per Profile | [deduplication](identity-adjudication.md#profile-level-deduplication) |
 | 6 Field comparison and evidence | Runtime Query | employment and relatives have no customer-side data yet | [comparison measures](identity-adjudication.md#comparison-measures) |

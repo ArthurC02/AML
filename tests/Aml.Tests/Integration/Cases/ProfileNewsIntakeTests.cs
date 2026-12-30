@@ -50,7 +50,7 @@ public sealed class ProfileNewsIntakeTests : CaseDocumentsTestBase
 
         var done = await RunUntilDoneAsync(Worker(), caseId);
 
-        Assert.Equal((JobStatus.Succeeded, 2), (done.Status, done.AnalysisRevision));
+        Assert.Equal((JobStatus.Succeeded, 2), (done.Status, await CurrentRevisionAsync(caseId)));
         var second = await RevisionAsync(caseId, 2);
         Assert.Equal([(Id(2), Pinned), (Id(1), Pinned)], Requested(second));
         Assert.Equal([("DJ:701", LegalStage.Indicted), ($"WEB:{Id(2)}-1", LegalStage.Indicted)], Stages(second));
@@ -119,7 +119,7 @@ public sealed class ProfileNewsIntakeTests : CaseDocumentsTestBase
         await HoldAsync(JobTypes.PinCaseDocuments);
         for (var claimed = 1; claimed > 0;) claimed = await Worker().RunOnceAsync(Ct);
 
-        Assert.Equal(2, await service.RunAsync(await PayloadAsync(), NoWrite, lastAttempt: false, Ct));
+        await service.RunAsync(await PayloadAsync(), NoWrite, lastAttempt: false, Ct);
 
         Assert.Equal(501, Requested(await RevisionAsync(caseId, 2)).Count(p => p.Outcome == Pinned));
     }

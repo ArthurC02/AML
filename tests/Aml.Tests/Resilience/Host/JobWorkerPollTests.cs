@@ -69,7 +69,7 @@ public sealed class JobWorkerPollTests
         public Task<bool> EnqueueAsync(NewJob job, DateTimeOffset now, CancellationToken ct) => throw new NotSupportedException();
         public Task<bool> ResumeAsync(NewJob analysis, DateTimeOffset now, CancellationToken ct) => throw new NotSupportedException();
         public Task<bool> RenewLeaseAsync(JobLease lease, DateTimeOffset until, CancellationToken ct) => throw new NotSupportedException();
-        public Task<bool> CompleteAsync(JobLease lease, int? revision, DateTimeOffset now, CancellationToken ct) => throw new NotSupportedException();
+        public Task<bool> CompleteAsync(JobLease lease, DateTimeOffset now, CancellationToken ct) => throw new NotSupportedException();
         public Task<bool> FailAsync(JobLease lease, JobFailure failure, DateTimeOffset now, CancellationToken ct) => throw new NotSupportedException();
         public Task<bool> DeferAsync(JobLease lease, string errorCode, DateTimeOffset nextAttemptAt, CancellationToken ct) => throw new NotSupportedException();
         public Task<JobStatus?> ReleaseAsync(JobLease lease, JobLimits limits, DateTimeOffset now, CancellationToken ct) => throw new NotSupportedException();

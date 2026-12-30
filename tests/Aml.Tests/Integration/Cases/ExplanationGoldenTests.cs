@@ -90,7 +90,6 @@ public class ExplanationGoldenTests
                 Assert.Equal("自由時報 (繁體)：虛構銷售額 美化5公司財報 助詐貸銀行10億 夫妻求刑18年", s.Name);
                 Assert.Equal("2026-09-06", s.PublishedOn);
                 Assert.Equal("LEGAL_STAGE", s.UsedFor);
-                Assert.True(s.AttachedToProfile);
             },
             s => Assert.Equal(("DJ:90000012#notes", "Watchlist ProfileNotes", "PROFILE_RECORD"), (s.Id, s.Name, s.UsedFor)));
 

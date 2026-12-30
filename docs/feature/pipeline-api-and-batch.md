@@ -173,7 +173,7 @@ A Case, an alert and a Profile are returned whole by default; `view=summary` lea
   | `problem` | the error code of the job that ended a `FINISHED` Case by failing: an analysis whose files no later ones replaced (then `result` lacks those files), else a job queued since the latest revision; left out when none failed |
 - **Alert** (`view=detail`): the full alert explanation ([explanation contents](#explanation-contents)).
 - **Alert summary**: the Profile, the source condition types that are HIT, the identity decision with its hard conflict or stage 3 row and its reason codes, the pair result and priority, up to 3 decisive pieces of evidence (group, status, strength and code, without the compared values) and `wouldChangeIf`. Decisive is: IDENTITY_DOCUMENT for a direct identification MATCH; DATE_OF_BIRTH for a [direct name and birth MATCH](identity-adjudication.md#direct-name-and-birth-match); the strongest support for stage 3 rows 2 to 5; otherwise the conflicts whose code appears in the alert's reason codes, in that order. A rule with no evidence of its own lists none; on row 6 without conflicts the note 「僅前提條件相符」 stands in.
-- **Revision**: the full record of one revision, the explanation and audit view: result, explanation, lineage and data quality. `GET …/revisions` lists every revision with its time, case result, whether it is effective and how many changes it made.
+- **Revision**: the full record of one revision, the explanation and audit view: result, explanation, lineage and data quality. `GET …/revisions` lists the revisions, [paged](#pagination), each with its time, case result, whether it is effective and how many changes it made.
 
 The alert views read the effective revision unless `?revision=` names another; any other `view` is `INVALID_REQUEST`. Every JSON answer leaves out null fields (`HostSetup`); the summaries also leave out empty lists.
 
@@ -181,7 +181,7 @@ The alert views read the effective revision unless `?revision=` names another; a
 
 ## Pagination
 
-`POST /api/v1/cases/search` returns Cases ordered by creation time, then id, in pages of `pageSize` (default 20, at most 100), with `nextPageToken` only when more follow: the sort key of the page's last Case, base64url-encoded. Paging by key, not offset, never repeats a Case and skips none that existed when paging started.
+`POST /api/v1/cases/search` returns Cases ordered by creation time, then id, in pages of `pageSize` (default 20, at most 100), with `nextPageToken` only when more follow: the sort key of the page's last Case, base64url-encoded. Paging by key, not offset, never repeats a Case and skips none that existed when paging started. The lists numbered from 1, a Case's revisions, a Profile's versions and the finished Cases (`GET /api/v1/cases/changes`), are paged by their number, oldest first: `after` is the last one read and `pageSize` as above; fewer than `pageSize` means there are no more.
 
 ## Errors
 
@@ -214,7 +214,7 @@ The OpenAPI document declares these problem statuses for each operation, each as
 | `getCase` | 400, 404, 500 |
 | `getAlert` | 400, 404, 500 |
 | `listCaseCandidates` | 400, 404, 500 |
-| `listRevisions` | 404, 500 |
+| `listRevisions` | 400, 404, 500 |
 | `getRevision` | 404, 500 |
 | `getCaseReport` | 400, 404, 429, 500 |
 | `getSearch` | 404, 500 |
@@ -222,7 +222,7 @@ The OpenAPI document declares these problem statuses for each operation, each as
 | `importProfiles` | 400, 408, 413, 415, 500 |
 | `searchProfiles` | 400, 408, 413, 415, 500, 503 |
 | `getProfile` | 400, 404, 500 |
-| `listProfileVersions` | 404, 500 |
+| `listProfileVersions` | 400, 404, 500 |
 | `listProfileMerges` | 500 |
 | `listCodes` | 500 |
 | `getCode` | 400, 404, 500 |
@@ -607,7 +607,7 @@ The page store's port (`Services/Ports/IDocumentStore`) assumes no transaction, 
 | Operation | Writes, in order | A stop after the first leaves | Completed by |
 |---|---|---|---|
 | `QueueAsync` (a submit's pages to fetch) | each page `PENDING` under its job, unless already under it, and the keep; then the job of each page now `PENDING` | a page `PENDING` with no job | the job worker's upkeep, every round, once the page has been `PENDING` for `PageFetcher.StrandedAfter` (1 min) queues the job under the ids the page names, and the worker logs how many. A `FETCH_PAGE` job row is deleted only by `Document.DeleteFetchJobs`, never while its page is `PENDING`, so a `PENDING` page with no row is one never given its job. The next submit of the URL that day completes it sooner |
-| `RemoveExpiredAsync` (the transient bound) | the transient pages past the bound read; their jobs deleted, then the pages, each only while the page is still transient, not `PENDING` and past the bound | a settled page with no job: answered as stored | the job worker's next round, which removes it |
+| `RemoveExpiredAsync` (the transient bound) | up to 500 transient pages past the bound read, the rest in the next rounds; their jobs deleted, then the pages, each only while the page is still transient, not `PENDING` and past the bound | a settled page with no job: answered as stored | the job worker's next round, which removes it |
 | `SaveAsync` (the fetch's outcome), then the job store's `CompleteAsync` | the outcome, only under the page's job; then the job completed | a page stored, its job `RUNNING` | the job's lease expiring: run again, it stores the same outcome and completes |
 
 The dead letter's sweep (`Document.FailDeadLettered`) is the one place left where the job table and the page table commit together. A power loss drops the newest writes first, so the prefixes above are the only states one can leave.

@@ -79,7 +79,7 @@ public sealed class CaseStoreTests : IDisposable
         await Assert.ThrowsAsync<InvalidOperationException>(() => _store.AcceptAsync(neverStored, neverStored.Next(CaseRevisions.Complete), ct));
 
         Assert.Equal(opened, await _store.GetAsync(opened.CaseId, ct));
-        Assert.Empty(await _store.RevisionsAsync(opened.CaseId, ct));
+        Assert.Empty(await _store.RevisionsAsync(opened.CaseId, new(0, 10), ct));
     }
 
     [Fact]
@@ -98,7 +98,7 @@ public sealed class CaseStoreTests : IDisposable
 
         var loaded = (await _store.GetAnalysisAsync(c.CaseId, 1, ct))!;
         Assert.Equal(JsonSerializer.Serialize(stored, AmlJson.Options), JsonSerializer.Serialize(loaded, AmlJson.Options));
-        Assert.Equal([(1, true), (2, false)], (await _store.RevisionsAsync(c.CaseId, ct)).Select(r => (r.Revision, r.Effective)));
+        Assert.Equal([(1, true), (2, false)], (await _store.RevisionsAsync(c.CaseId, new(0, 10), ct)).Select(r => (r.Revision, r.Effective)));
 
         Assert.Equal(other.CaseId, Assert.Single(await _store.SearchAsync(new CaseQuery(null, new TriggerEventId("evt-2")), new(10), ct)).CaseId);
         var first = Assert.Single(await _store.SearchAsync(new CaseQuery("subject-1", null), new(1), ct));

@@ -91,7 +91,7 @@ internal static class CasesEndpoints
         .WithDescription(CasesEndpointWords.ListRevisionsDescription)
         .WithName("listRevisions")
         .WithTags(Tags.Cases)
-        .ProducesProblems(404);
+        .ProducesProblems(400, 404);
 
     private static void MapGetRevision(this RouteGroupBuilder cases) =>
         cases.MapGet("/{caseId}/revisions/{revision:int}", GetRevisionAsync)
@@ -152,8 +152,13 @@ internal static class CasesEndpoints
         return view == "summary" ? View(CaseViews.Alert(caseId, rev, explained)) : View(explained);
     }
 
-    private static async Task<Results<JsonHttpResult<IReadOnlyList<RevisionLine>>, NotFound>> ListRevisionsAsync(CaseId caseId, StoredCases stored, CancellationToken ct) =>
-        await stored.GetRevisionsAsync(caseId, ct) is { } list ? View(list) : TypedResults.NotFound();
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "AML0023", Justification = "Route handler: its parameters are bound from the request")]
+    private static async Task<Results<JsonHttpResult<IReadOnlyList<RevisionLine>>, NotFound, ProblemHttpResult>> ListRevisionsAsync(
+        CaseId caseId, string? after, int? pageSize, StoredCases stored, CancellationToken ct)
+    {
+        if (Problems.Numbered(after, pageSize, out var page) is { } paging) return paging;
+        return await stored.GetRevisionsAsync(caseId, page, ct) is { } list ? View(list) : TypedResults.NotFound();
+    }
 
     private static async Task<Results<JsonHttpResult<AnalysisRecord>, NotFound>> GetRevisionAsync(CaseId caseId, int revision, ICaseStore store, CancellationToken ct) =>
         await store.GetAnalysisAsync(caseId, revision, ct) is { } analysis ? View(analysis) : TypedResults.NotFound();

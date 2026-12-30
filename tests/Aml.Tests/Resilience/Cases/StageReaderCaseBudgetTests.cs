@@ -113,7 +113,7 @@ public class StageReaderCaseBudgetTests : ServiceTestBase
         Assert.Equal((CaseStatus.Open, 0, (int?)null, (ScreeningAssessment?)null, "尚未分析", (IReadOnlyList<AlertLine>?)null, (string?)null),
             (summary.Status, summary.CurrentRevision, summary.EffectiveRevision, summary.Result, summary.Conclusion, summary.Alerts, summary.Revision));
         Assert.Null((await _storedCases.GetDetailAsync(caseId, ct))!.Effective);
-        Assert.Empty((await _storedCases.GetRevisionsAsync(caseId, ct))!);
+        Assert.Empty((await _storedCases.GetRevisionsAsync(caseId, new(0, 10), ct))!);
         clock.Advance(TimeSpan.FromMinutes(1));
     }
 

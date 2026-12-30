@@ -69,10 +69,10 @@ public sealed class ListService(IListStore lists, IProfileExports exports, TimeP
 
     public async Task<ProfileView?> GetProfileAsync(ProfileId profileId, int? version, CancellationToken ct)
     {
-        var history = await lists.HistoryAsync(profileId, ct).ConfigureAwait(false);
-        if (history.Count == 0) return null;
-        var r = version is { } v ? history.FirstOrDefault(h => h.Version == v) : history[^1];
-        return r is null ? null : new ProfileView(r.ProfileId, ProfileKey.Of(r.ProfileId), r.Version, history[^1].Version, r.ContentHash, r.CapturedAt, exports.Read(r.SourceText));
+        if (await lists.GetAsync(profileId, null, ct).ConfigureAwait(false) is not { } latest) return null;
+        var asked = version is null || version == latest.Version ? latest : await lists.GetAsync(profileId, version, ct).ConfigureAwait(false);
+        return asked is null ? null
+            : new ProfileView(profileId, ProfileKey.Of(profileId), asked.Version, latest.Version, asked.ContentHash, asked.CapturedAt, exports.Read(asked.SourceText));
     }
 
     public async Task<MergeResult> MergesAsync(CancellationToken ct) =>

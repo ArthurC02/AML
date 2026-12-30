@@ -6,6 +6,8 @@ public sealed record ListProfileRecord(ProfileId ProfileId, int Version, string 
 
 public sealed record ListContentVersion(ProfileId ProfileId, string ContentHash, int Version);
 
+public sealed record ListProfileVersion(int Version, string ContentHash, DateTimeOffset CapturedAt);
+
 public sealed record ListProfileContent(ProfileId ProfileId, string ContentHash, string SourceText);
 
 public interface IListStore
@@ -14,7 +16,9 @@ public interface IListStore
 
     Task<IReadOnlyList<ListProfileRecord>> LatestAsync(CancellationToken ct);
 
-    Task<IReadOnlyList<ListProfileRecord>> HistoryAsync(ProfileId profileId, CancellationToken ct);
+    Task<ListProfileRecord?> GetAsync(ProfileId profileId, int? version, CancellationToken ct);
+
+    Task<IReadOnlyList<ListProfileVersion>> VersionsAsync(ProfileId profileId, NumberedPage page, CancellationToken ct);
 
     Task<IReadOnlyList<ListContentVersion>> ContentVersionsAsync(IReadOnlyCollection<ProfileId> profileIds, CancellationToken ct);
 

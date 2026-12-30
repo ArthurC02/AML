@@ -26,13 +26,14 @@ public sealed class CaseReadTests : ServiceTestBase
         var fourth = second with { Revision = 4, Explanation = second.Explanation! with { ChangesFromPreviousRevision = [change, change] } };
         Assert.True(await _cases.AcceptAsync(reanalyzed.Accept(partial), fourth, ct));
 
-        var list = (await _storedCases.GetRevisionsAsync(c.CaseId, ct))!;
+        var list = (await _storedCases.GetRevisionsAsync(c.CaseId, new(0, 10), ct))!;
 
         Assert.Equal([1, 2, 3, 4], list.Select(r => r.Revision));
         Assert.Equal([false, false, false, true], list.Select(r => r.Effective));
         Assert.Equal([null, 0, null, 2], list.Select(r => r.Changes));
         Assert.Equal(ScreeningAssessment.NotEvaluated, list[2].CaseResult);
-        Assert.Null(await _storedCases.GetRevisionsAsync(new CaseId("no-such-case"), ct));
+        Assert.Equal([2, 3], (await _storedCases.GetRevisionsAsync(c.CaseId, new(1, 2), ct))!.Select(r => r.Revision));
+        Assert.Null(await _storedCases.GetRevisionsAsync(new CaseId("no-such-case"), new(0, 10), ct));
     }
 
     [Fact]

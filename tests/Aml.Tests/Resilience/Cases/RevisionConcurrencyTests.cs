@@ -21,7 +21,7 @@ public sealed class RevisionConcurrencyTests : ServiceTestBase
 
         Assert.Equal(1, (await Assert.Single(analyses, a => a.IsCompletedSuccessfully)).CurrentRevision);
         Assert.IsType<CaseInputSupersededException>(Assert.Single(analyses, a => a.IsFaulted).Exception!.InnerException);
-        Assert.Equal((1, 1), ((await _cases.GetAsync(opened.CaseId, ct))!.CurrentRevision, (await _cases.RevisionsAsync(opened.CaseId, ct)).Count));
+        Assert.Equal((1, 1), ((await _cases.GetAsync(opened.CaseId, ct))!.CurrentRevision, (await _cases.RevisionsAsync(opened.CaseId, new(0, 10), ct)).Count));
     }
 
     [Fact]

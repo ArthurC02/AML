@@ -144,9 +144,9 @@ public sealed class CaseStore(SqliteDatabase db) : ICaseStore, IJobOwner
         new((int)quality.Alerts, (int)quality.ComparisonCells, (int)quality.MissingCells, (int)quality.UncertainCells, (int)quality.ConflictCells,
             (int)quality.NotEvaluated, Read<Dictionary<string, int>>(quality.FindingsJson));
 
-    public async Task<IReadOnlyList<RevisionLine>> RevisionsAsync(CaseId caseId, CancellationToken ct)
+    public async Task<IReadOnlyList<RevisionLine>> RevisionsAsync(CaseId caseId, NumberedPage page, CancellationToken ct)
     {
-        var rows = await db.AllAsync<RevisionRow>("Case.Revisions", new { caseId = caseId.ToString() }, ct).ConfigureAwait(false);
+        var rows = await db.AllAsync<RevisionRow>("Case.Revisions", new { caseId = caseId.ToString(), after = page.After, limit = page.Size }, ct).ConfigureAwait(false);
         return rows.ConvertAll(r => new RevisionLine((int)r.Revision, ParseTime(r.CreatedAt), ParseCode<ScreeningAssessment>(r.CaseResult), r.Effective, (int?)r.Changes));
     }
 

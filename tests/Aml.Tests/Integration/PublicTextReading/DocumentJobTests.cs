@@ -110,6 +110,25 @@ public sealed class DocumentJobTests : FetchedPagesTestBase
         Assert.Equal(["j-other"], await db.QueryAsync<string>("SELECT job_id FROM job WHERE job_type = 'FETCH_PAGE'"));
     }
 
+    [Fact]
+    public async Task One_round_removes_at_most_500_documents_past_their_bound_and_the_next_one_the_rest()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var documents = Documents();
+        await using var db = await _db.OpenAsync(ct);
+        await db.ExecuteAsync("""
+            WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 501)
+            INSERT INTO document (document_id, canonical_url, status, requested_at, transient, last_requested_at)
+            SELECT printf('%064x', i), 'https://news.example.test/' || i, 'FAILED', '2000-01-01', 1, '2000-01-01' FROM n
+            """);
+
+        await Worker(documents).RunOnceAsync(ct);
+        Assert.Equal(1, await db.ExecuteScalarAsync<long>("SELECT COUNT(*) FROM document"));
+
+        await Worker(documents).RunOnceAsync(ct);
+        Assert.Equal(0, await db.ExecuteScalarAsync<long>("SELECT COUNT(*) FROM document"));
+    }
+
     [Theory]
     [InlineData("Document.RequestAgain", "SEARCH document USING INDEX sqlite_autoindex_document_1 (document_id=?)")]
     [InlineData("Document.RemoveExpiredDocuments", "SEARCH document USING INDEX sqlite_autoindex_document_1 (document_id=?)")]
@@ -120,7 +139,7 @@ public sealed class DocumentJobTests : FetchedPagesTestBase
         var ct = TestContext.Current.CancellationToken;
         await using var c = await _db.OpenAsync(ct);
 
-        var rows = await c.QueryAsync("EXPLAIN QUERY PLAN " + _db.Sql[statement], new { documentIds = TwoIds, before = "x", now = "x" });
+        var rows = await c.QueryAsync("EXPLAIN QUERY PLAN " + _db.Sql[statement], new { documentIds = TwoIds, before = "x", now = "x", limit = 2 });
 
         Assert.Equal(plan, string.Join('|', rows.Select(r => (string)((IDictionary<string, object>)r)["detail"])));
     }

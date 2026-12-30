@@ -28,8 +28,6 @@ public sealed record NewJob(JobId JobId, string JobType, IdempotencyKey Idempote
     }
 }
 
-public sealed record PageAsked(int Size, (DateTimeOffset At, string Id)? After = null);
-
 public interface IJobStore
 {
     Task<bool> EnqueueAsync(NewJob job, DateTimeOffset now, CancellationToken ct);

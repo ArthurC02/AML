@@ -31,7 +31,7 @@ public sealed class ListImportTests : ServiceTestBase
         var html = await _listService.ImportAsync(new Dictionary<string, string> { ["名單資料_123.html"] = ProfileHtml }, ct);
 
         Assert.Equal((1, false), (html.Profiles[0].Version, html.Profiles[0].Changed));
-        Assert.Single(await _lists.HistoryAsync(new("123"), ct));
+        Assert.Single(await _lists.VersionsAsync(new("123"), new(0, 10), ct));
     }
 
     [Fact]
@@ -56,7 +56,19 @@ public sealed class ListImportTests : ServiceTestBase
         var twoFormats = await _listService.ImportAsync(new Dictionary<string, string> { ["名單資料_123.txt"] = ProfileTxt, ["名單資料_123.html"] = ProfileHtml }, ct);
         Assert.Equal(2, twoFormats.Rejected.Count);
         Assert.Empty(twoFormats.Profiles);
-        Assert.Empty(await _lists.HistoryAsync(new("123"), ct));
+        Assert.Empty(await _lists.VersionsAsync(new("123"), new(0, 10), ct));
+    }
+
+    [Fact]
+    public async Task Versions_come_a_page_at_a_time_and_an_earlier_one_is_read_by_its_number()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        foreach (var hash in new[] { "ha", "hb", "hc" }) await _lists.CaptureAsync(new(new("101"), hash, "text " + hash), T0, ct);
+
+        Assert.Equal([(1, "ha"), (2, "hb")], (await _lists.VersionsAsync(new("101"), new(0, 2), ct)).Select(v => (v.Version, v.ContentHash)));
+        Assert.Equal([(3, "hc")], (await _lists.VersionsAsync(new("101"), new(2, 2), ct)).Select(v => (v.Version, v.ContentHash)));
+        Assert.Equal("text hb", (await _lists.GetAsync(new("101"), 2, ct))!.SourceText);
+        Assert.Equal("text hc", (await _lists.GetAsync(new("101"), null, ct))!.SourceText);
     }
 
     [Fact]

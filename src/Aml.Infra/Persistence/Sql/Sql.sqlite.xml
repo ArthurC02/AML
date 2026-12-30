@@ -132,15 +132,16 @@
     </statement>
 
     <statement id="Case.Revisions" kind="Select">
-      <description>Every revision of one Case with its effective flag and the number of changes from the previous effective revision.</description>
+      <description>The revisions of one Case after a number, oldest first, each with its effective flag and the number of changes from the previous effective revision.</description>
       <sql><![CDATA[
         SELECT a.revision, a.created_at, a.case_result,
                a.revision IS c.effective_revision AS effective,
                json_array_length(a.explanation_json, '$.changesFromPreviousRevision') AS changes
         FROM case_analysis a
         JOIN aml_case c ON c.case_id = a.case_id
-        WHERE a.case_id = @caseId
+        WHERE a.case_id = @caseId AND a.revision > @after
         ORDER BY a.revision
+        LIMIT @limit
       ]]></sql>
     </statement>
 
@@ -334,13 +335,13 @@
       ]]></sql>
     </statement>
 
-    <statement id="List.GetLatestProfile" kind="Select">
-      <description>The current version of one Profile.</description>
+    <statement id="List.GetProfile" kind="Select">
+      <description>One version of one Profile, the current one when none is named.</description>
       <sql><![CDATA[
         SELECT p.profile_id, p.version, p.content_hash, p.source_text, p.captured_at
         FROM list_profile p
         WHERE p.profile_id = @profileId
-          AND p.version = (SELECT MAX(x.version) FROM list_profile x WHERE x.profile_id = p.profile_id)
+          AND p.version = COALESCE(@version, (SELECT MAX(x.version) FROM list_profile x WHERE x.profile_id = @profileId))
       ]]></sql>
     </statement>
 
@@ -353,13 +354,14 @@
       ]]></sql>
     </statement>
 
-    <statement id="List.ProfileHistory" kind="Select">
-      <description>Every captured version of one Profile, oldest first.</description>
+    <statement id="List.ProfileVersions" kind="Select">
+      <description>The captured versions of one Profile after a number, oldest first; without the source text.</description>
       <sql><![CDATA[
-        SELECT p.profile_id, p.version, p.content_hash, p.source_text, p.captured_at
+        SELECT p.version, p.content_hash, p.captured_at
         FROM list_profile p
-        WHERE p.profile_id = @profileId
+        WHERE p.profile_id = @profileId AND p.version > @after
         ORDER BY p.version
+        LIMIT @limit
       ]]></sql>
     </statement>
 
@@ -424,10 +426,11 @@
     </statement>
 
     <statement id="Document.ExpiredTransientDocuments" kind="Select">
-      <description>The transient bound: every transient document whose latest request is at or before @before, read through the partial index ix_document_last_request (transient documents only); never one still PENDING (its fetch job would find no document to store).</description>
+      <description>The transient bound: at most @limit transient documents whose latest request is at or before @before, read through the partial index ix_document_last_request (transient documents only); never one still PENDING (its fetch job would find no document to store).</description>
       <sql><![CDATA[
         SELECT document_id FROM document
         WHERE transient = 1 AND last_requested_at <= @before AND status <> 'PENDING'
+        LIMIT @limit
       ]]></sql>
     </statement>
 
@@ -451,12 +454,13 @@
     </statement>
 
     <statement id="Document.StrandedDocuments" kind="Select">
-      <description>The ids of the documents PENDING since at or before @before whose job id names no job, from the partial index ix_document_pending alone, which holds every column read here: no document row is read. A FETCH_PAGE job row is deleted only by Document.DeleteFetchJobs, never while its document is PENDING, and stays when its job finishes: a PENDING document with no row under its job id was never given its job.</description>
+      <description>The ids of at most @limit documents PENDING since at or before @before whose job id names no job, from the partial index ix_document_pending alone, which holds every column read here: no document row is read. A FETCH_PAGE job row is deleted only by Document.DeleteFetchJobs, never while its document is PENDING, and stays when its job finishes: a PENDING document with no row under its job id was never given its job.</description>
       <sql><![CDATA[
         SELECT p.document_id
         FROM document p
         WHERE p.status = 'PENDING' AND p.requested_at <= @before AND p.job_id IS NOT NULL
           AND NOT EXISTS (SELECT 1 FROM job j WHERE j.job_id = p.job_id)
+        LIMIT @limit
       ]]></sql>
     </statement>
 

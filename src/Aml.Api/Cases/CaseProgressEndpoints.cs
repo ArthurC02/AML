@@ -1,4 +1,3 @@
-using System.Globalization;
 using Aml.Api.Host;
 using Aml.Core.Cases.State;
 using Aml.Core.SharedKernel.Ids;
@@ -35,11 +34,8 @@ internal static class CaseProgressEndpoints
 
     private static async Task<Results<JsonHttpResult<CaseChanges>, ProblemHttpResult>> ListChangesAsync(string? after, int? pageSize, StoredCases stored, CancellationToken ct)
     {
-        if (Problems.Paging(pageSize, null, out var page) is { } paging) return paging;
-        var read = 0L;
-        if (!string.IsNullOrEmpty(after) && !long.TryParse(after, NumberStyles.None, CultureInfo.InvariantCulture, out read))
-            return ProblemResponses.Invalid("after was not issued by this API.", "Send the cursor of the last answer unchanged, or leave it out to read from the first Case that finished.", new { parameter = "after" });
-        return View(await stored.GetChangesAsync(read, page.Size, ct));
+        if (Problems.Numbered(after, pageSize, out var page) is { } paging) return paging;
+        return View(await stored.GetChangesAsync(page.After, page.Size, ct));
     }
 
     private static async Task<Results<JsonHttpResult<CaseSummary>, NotFound>> ResumeCaseAsync(CaseId caseId, HttpRequest request, CaseIntake intake, CancellationToken ct)

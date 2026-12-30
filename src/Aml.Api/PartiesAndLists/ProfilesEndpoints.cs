@@ -60,11 +60,11 @@ internal static class ProfilesEndpoints
 
     private static void MapListProfileVersions(this RouteGroupBuilder profiles) =>
         profiles.MapGet("/{profileId}/versions", ListProfileVersionsAsync)
-        .WithSummary("Every captured version of one Profile, with its content hash")
-        .WithDescription("When a Profile changed; the content of a version is at GET /api/v1/profiles/{profileId}?version=.")
+        .WithSummary("The captured versions of one Profile, oldest first, each with its content hash")
+        .WithDescription("When a Profile changed, pageSize versions at a time (1 to 100, 20 when left out). Send the last version number as after for the next ones; fewer than pageSize means there are no more. The content of a version is at GET /api/v1/profiles/{profileId}?version=.")
         .WithName("listProfileVersions")
         .WithTags(Tags.Profiles)
-        .ProducesProblems(404);
+        .ProducesProblems(400, 404);
 
     private static async Task<Results<Ok<ImportReport>, ProblemHttpResult>> ImportProfilesAsync(IFormFileCollection files, HttpRequest request, ListService service, CancellationToken ct)
     {
@@ -95,10 +95,16 @@ internal static class ProfilesEndpoints
         return view == "summary" ? TypedResults.Ok(ProfileSummary.Of(p)) : TypedResults.Ok(p);
     }
 
-    private static async Task<Results<Ok<IReadOnlyList<ProfileVersionResponse>>, NotFound>> ListProfileVersionsAsync(string profileId, IListStore lists, CancellationToken ct) =>
-        await lists.HistoryAsync(ProfileKey.Of(profileId).Id, ct) is { Count: > 0 } history
-            ? TypedResults.Ok<IReadOnlyList<ProfileVersionResponse>>(history.Select(v => new ProfileVersionResponse(v.ProfileId, ProfileKey.Of(v.ProfileId), v.Version, v.ContentHash, v.CapturedAt)).ToList())
-            : TypedResults.NotFound();
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "AML0023", Justification = "Route handler: its parameters are bound from the request")]
+    private static async Task<Results<Ok<IReadOnlyList<ProfileVersionResponse>>, NotFound, ProblemHttpResult>> ListProfileVersionsAsync(
+        string profileId, string? after, int? pageSize, IListStore lists, CancellationToken ct)
+    {
+        if (Problems.Numbered(after, pageSize, out var page) is { } paging) return paging;
+        var key = ProfileKey.Of(profileId);
+        var versions = await lists.VersionsAsync(key.Id, page, ct);
+        if (versions.Count == 0 && await lists.GetAsync(key.Id, null, ct) is null) return TypedResults.NotFound();
+        return TypedResults.Ok<IReadOnlyList<ProfileVersionResponse>>([.. versions.Select(v => new ProfileVersionResponse(key.Id, key, v.Version, v.ContentHash, v.CapturedAt))]);
+    }
 
     private static RouteHandlerBuilder WithOkOneOfProfileViews(this RouteHandlerBuilder builder) =>
         builder.AddOpenApiOperationTransformer(async (op, ctx, ct) =>

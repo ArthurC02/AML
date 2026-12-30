@@ -39,8 +39,8 @@ public sealed class StoredCases(ICaseStore store, IJudgmentLookupStore lookups, 
         return analysis?.Explanation.Alerts.FirstOrDefault(a => a.AlertNumber == alertNumber) is { } alert ? (read, alert) : null;
     }
 
-    public async Task<IReadOnlyList<RevisionLine>?> GetRevisionsAsync(CaseId caseId, CancellationToken ct) =>
-        await store.GetAsync(caseId, ct).ConfigureAwait(false) is null ? null : await store.RevisionsAsync(caseId, ct).ConfigureAwait(false);
+    public async Task<IReadOnlyList<RevisionLine>?> GetRevisionsAsync(CaseId caseId, NumberedPage page, CancellationToken ct) =>
+        await store.GetAsync(caseId, ct).ConfigureAwait(false) is null ? null : await store.RevisionsAsync(caseId, page, ct).ConfigureAwait(false);
 
     public async Task<CasePage> SearchAsync(CaseQuery query, PageAsked page, CancellationToken ct)
     {

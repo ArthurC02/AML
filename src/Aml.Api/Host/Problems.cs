@@ -1,3 +1,4 @@
+using System.Globalization;
 using Aml.Hosting.Host;
 using Aml.Services.Host;
 using Aml.Services.Ports;
@@ -26,5 +27,15 @@ internal static class Problems
             return ProblemResponses.Invalid("pageToken was not issued by this API.", "Send the nextPageToken of the previous page unchanged, or leave it out for the first page.", new { parameter = "pageToken" });
         page = page with { After = key };
         return null;
+    }
+
+    public static ProblemHttpResult? Numbered(string? after, int? pageSize, out NumberedPage page)
+    {
+        var refused = Paging(pageSize, null, out var asked);
+        var last = 0L;
+        var isNumber = string.IsNullOrEmpty(after) || long.TryParse(after, NumberStyles.None, CultureInfo.InvariantCulture, out last);
+        page = new(last, asked.Size);
+        return refused ?? (isNumber ? null
+            : ProblemResponses.Invalid("after is not where an earlier answer ended.", "Send the cursor of the last answer, or the number of its last item, or leave it out to read from the start.", new { parameter = "after" }));
     }
 }

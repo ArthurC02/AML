@@ -26,7 +26,10 @@ public sealed class ListSearchSnapshotTests : ServiceTestBase
             return await inner.LatestAsync(ct);
         }
 
-        public Task<IReadOnlyList<Aml.Services.Ports.ListProfileRecord>> HistoryAsync(ProfileId profileId, CancellationToken ct) => inner.HistoryAsync(profileId, ct);
+        public Task<Aml.Services.Ports.ListProfileRecord?> GetAsync(ProfileId profileId, int? version, CancellationToken ct) => inner.GetAsync(profileId, version, ct);
+
+        public Task<IReadOnlyList<Aml.Services.Ports.ListProfileVersion>> VersionsAsync(ProfileId profileId, Aml.Services.Ports.NumberedPage page, CancellationToken ct) =>
+            inner.VersionsAsync(profileId, page, ct);
 
         public Task<IReadOnlyList<Aml.Services.Ports.ListContentVersion>> ContentVersionsAsync(IReadOnlyCollection<ProfileId> profileIds, CancellationToken ct) =>
             inner.ContentVersionsAsync(profileIds, ct);

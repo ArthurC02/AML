@@ -71,9 +71,10 @@ internal static class CasesEndpointWords
         + "Codes are explained at /api/v1/codes/{code}. "
         + "Example (view=summary): GC-03 alert 1 has sourceConditions [OFFICIAL_WANTED_LIST], identityDecision PROBABLE_MATCH at stage 3 row 4 and pairResult REVIEW.";
 
-    public const string ListRevisionsSummary = "Every analysis revision: time, result, whether it is effective and how many changes it made";
+    public const string ListRevisionsSummary = "The analysis revisions, oldest first: time, result, whether it is effective and how many changes it made";
 
-    public const string ListRevisionsDescription = "The analysis history of a Case and which revision is effective.";
+    public const string ListRevisionsDescription = "The analysis history of a Case and which revision is effective, pageSize revisions at a time (1 to 100, 20 when left out). "
+        + "Send the last revision number as after for the next ones; fewer than pageSize means there are no more.";
 
     public const string GetRevisionSummary = "The full record of one revision: result, explanation, lineage and data quality";
 

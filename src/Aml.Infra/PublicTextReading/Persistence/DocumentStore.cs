@@ -79,12 +79,10 @@ public sealed class DocumentStore(SqliteDatabase db) : IDocumentStore, IJobOwner
     public async Task<int> RemoveExpiredAsync(DateTimeOffset requestedBefore, CancellationToken ct)
     {
         var before = FormatTime(requestedBefore);
-        var expired = await db.AllAsync<string>("Document.ExpiredTransientDocuments", new { before }, ct).ConfigureAwait(false);
-        foreach (var documentIds in expired.Chunk(IdsPerStatement))
-        {
-            await db.ChangeAsync("Document.DeleteFetchJobs", documentIds.Select(documentId => new { documentId, before }), ct).ConfigureAwait(false);
-            await db.ChangeAsync("Document.RemoveExpiredDocuments", new { documentIds, before }, ct).ConfigureAwait(false);
-        }
+        var documentIds = await db.AllAsync<string>("Document.ExpiredTransientDocuments", new { before, limit = IdsPerStatement }, ct).ConfigureAwait(false);
+        if (documentIds.Count == 0) return 0;
+        await db.ChangeAsync("Document.DeleteFetchJobs", documentIds.Select(documentId => new { documentId, before }), ct).ConfigureAwait(false);
+        await db.ChangeAsync("Document.RemoveExpiredDocuments", new { documentIds, before }, ct).ConfigureAwait(false);
         return 0;
     }
 
@@ -123,7 +121,7 @@ public sealed class DocumentStore(SqliteDatabase db) : IDocumentStore, IJobOwner
 
     public async Task<int> QueueStrandedAsync(DateTimeOffset before, Func<DocumentReceipt, NewJob> job, CancellationToken ct)
     {
-        var ids = await db.AllAsync<string>("Document.StrandedDocuments", new { before = FormatTime(before) }, ct).ConfigureAwait(false);
+        var ids = await db.AllAsync<string>("Document.StrandedDocuments", new { before = FormatTime(before), limit = IdsPerStatement }, ct).ConfigureAwait(false);
         if (ids.Count == 0) return 0;
         var jobs = (await GetAllAsync([.. ids.Select(DocumentId.Parse)], ct).ConfigureAwait(false)).Where(s => s is { Record.Status: DocumentStatus.Pending, JobId: not null }).Select(s =>
         {

@@ -878,8 +878,8 @@
         "tags": [
           "Cases"
         ],
-        "summary": "Every analysis revision: time, result, whether it is effective and how many changes it made",
-        "description": "The analysis history of a Case and which revision is effective.",
+        "summary": "The analysis revisions, oldest first: time, result, whether it is effective and how many changes it made",
+        "description": "The analysis history of a Case and which revision is effective, pageSize revisions at a time (1 to 100, 20 when left out). Send the last revision number as after for the next ones; fewer than pageSize means there are no more.",
         "operationId": "listRevisions",
         "parameters": [
           {
@@ -888,6 +888,25 @@
             "required": true,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
             }
           }
         ],
@@ -921,6 +940,16 @@
                   "items": {
                     "$ref": "#/components/schemas/RevisionLine"
                   }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -1393,8 +1422,8 @@
         "tags": [
           "Profiles"
         ],
-        "summary": "Every captured version of one Profile, with its content hash",
-        "description": "When a Profile changed; the content of a version is at GET /api/v1/profiles/{profileId}?version=.",
+        "summary": "The captured versions of one Profile, oldest first, each with its content hash",
+        "description": "When a Profile changed, pageSize versions at a time (1 to 100, 20 when left out). Send the last version number as after for the next ones; fewer than pageSize means there are no more. The content of a version is at GET /api/v1/profiles/{profileId}?version=.",
         "operationId": "listProfileVersions",
         "parameters": [
           {
@@ -1403,6 +1432,25 @@
             "required": true,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
             }
           }
         ],
@@ -1432,6 +1480,16 @@
           },
           "404": {
             "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
             "content": {
               "application/problem+json": {
                 "schema": {

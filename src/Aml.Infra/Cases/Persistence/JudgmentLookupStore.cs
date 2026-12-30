@@ -6,7 +6,6 @@ using Aml.Core.SharedKernel.Ids;
 using Aml.Infra.Jobs;
 using Aml.Infra.Persistence;
 using Aml.Services.Ports;
-using Dapper;
 using Microsoft.Data.Sqlite;
 using static Aml.Infra.Persistence.SqliteValues;
 
@@ -19,12 +18,11 @@ public sealed class JudgmentLookupStore(SqliteDatabase db) : IJudgmentLookupStor
     private readonly JobQueue _queue = new(db);
 
     public Task QueueAsync(JudgmentLookupRun run, NewJob job, CancellationToken ct) =>
-        db.WriteAsync(async (c, tx) =>
+        db.WriteAsync(async tx =>
         {
             if (!await _queue.TryEnqueueAsync(tx, job, FormatTime(run.RequestedAt), ct).ConfigureAwait(false))
                 throw new InvalidOperationException($"Lookup {run.LookupId}: its job is already queued");
-            await c.ExecuteAsync(new CommandDefinition(db.Sql["JudgmentLookup.InsertRun"], Args(run), tx, cancellationToken: ct)).ConfigureAwait(false);
-            return 0;
+            return await tx.ExecuteAsync(db.Sql["JudgmentLookup.InsertRun"], Args(run), ct).ConfigureAwait(false);
         }, ct);
 
     public Task<JudgmentLookupRun?> GetAsync(LookupId lookupId, CancellationToken ct) => ReadAsync("JudgmentLookup.GetRun", new { lookupId = lookupId.ToString() }, ct);
@@ -33,9 +31,7 @@ public sealed class JudgmentLookupStore(SqliteDatabase db) : IJudgmentLookupStor
 
     private async Task<JudgmentLookupRun?> ReadAsync(string statement, object args, CancellationToken ct)
     {
-        await using var c = await db.OpenAsync(ct).ConfigureAwait(false);
-        var row = await c.QuerySingleOrDefaultAsync<Row>(new CommandDefinition(db.Sql[statement], args, cancellationToken: ct)).ConfigureAwait(false);
-        if (row is null) return null;
+        if (await db.OneAsync<Row>(statement, args, ct).ConfigureAwait(false) is not { } row) return null;
         return JsonSerializer.Deserialize<JudgmentLookupRun>(row.RunJson, AmlJson.Options)! with
         {
             Status = EnumCodes.ParseCode<LookupRunStatus>(row.Status),
@@ -45,10 +41,9 @@ public sealed class JudgmentLookupStore(SqliteDatabase db) : IJudgmentLookupStor
     }
 
     public async Task<bool> SaveAsync(JudgmentLookupRun run, string leaseOwner, CancellationToken ct) =>
-        await db.WriteAsync((c, tx) => c.ExecuteAsync(new CommandDefinition(db.Sql["JudgmentLookup.SaveRun"], Args(run, leaseOwner), tx, cancellationToken: ct)), ct).ConfigureAwait(false) == 1;
+        await db.ChangeAsync("JudgmentLookup.SaveRun", Args(run, leaseOwner), ct).ConfigureAwait(false) == 1;
 
-    Task IJobOwner.FailDeadLetteredAsync(SqliteTransaction tx, CancellationToken ct) =>
-        tx.Connection!.ExecuteAsync(new CommandDefinition(db.Sql["JudgmentLookup.FailDeadLettered"], null, tx, cancellationToken: ct));
+    Task IJobOwner.FailDeadLetteredAsync(SqliteTransaction tx, CancellationToken ct) => tx.ExecuteAsync(db.Sql["JudgmentLookup.FailDeadLettered"], null, ct);
 
     private static object Args(JudgmentLookupRun run, string? leaseOwner = null) => new
     {

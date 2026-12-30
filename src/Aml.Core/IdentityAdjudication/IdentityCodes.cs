@@ -1,10 +1,10 @@
 using Aml.Core.SharedKernel.Codes;
+using static Aml.Core.SharedKernel.Codes.CodeDocuments;
 
 namespace Aml.Core.IdentityAdjudication;
 
 public static class IdentityCodes
 {
-    private const string Identity = "docs/feature/identity-adjudication.md";
     private const string WouldChange = "docs/domain/case-and-explanation.md#what-would-change-the-decision";
 
     private static readonly Dictionary<Type, string> Kinds = new()

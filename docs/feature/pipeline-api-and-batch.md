@@ -520,7 +520,7 @@ SQLite for the PoC, replaced later by Microsoft SQL Server or Oracle; Dapper + D
 
 ### Structure
 
-`Aml.Infra/Persistence/` holds `SqliteDatabase` (connections, DbUp upgrade, the only place aware of the provider), `SqlCatalog`, `Sql/` and `Scripts/Sqlite/`. Each store lives with its owner: `Cases/Persistence/CaseStore` and `JudgmentLookupStore`, `PartiesAndLists/Persistence/ListStore`, `PublicTextReading/Persistence/DocumentStore`, `Search/Persistence/SearchStore`, and the cross-cutting `Jobs/JobStore`. When a second provider is chosen, the provider-specific parts of `SqliteDatabase` move behind an `IDbConnectionFactory` and an `ISqlDialect`.
+`Aml.Infra/Persistence/` holds `SqliteDatabase` (connections, DbUp upgrade, the only place aware of the provider), `SqliteStatements` (running a named statement: one row, all rows, a change, an insert that may be a duplicate), `SqlCatalog`, `Sql/` and `Scripts/Sqlite/`. Each store lives with its owner: `Cases/Persistence/CaseStore` and `JudgmentLookupStore`, `PartiesAndLists/Persistence/ListStore`, `PublicTextReading/Persistence/DocumentStore`, `Search/Persistence/SearchStore`, and the cross-cutting `Jobs/JobStore`. When a second provider is chosen, the provider-specific parts of `SqliteDatabase` move behind an `IDbConnectionFactory` and an `ISqlDialect`.
 
 | Table | Holds |
 |---|---|

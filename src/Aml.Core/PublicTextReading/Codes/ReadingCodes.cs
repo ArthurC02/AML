@@ -9,16 +9,12 @@ using Aml.Core.PublicTextReading.Stages;
 using Aml.Core.PublicTextReading.Stages.SecondLooks;
 using Aml.Core.PublicTextReading.Stages.Vote;
 using Aml.Core.SharedKernel.Codes;
+using static Aml.Core.SharedKernel.Codes.CodeDocuments;
 
 namespace Aml.Core.PublicTextReading.Codes;
 
 public static class ReadingCodes
 {
-    private const string Sources = "docs/feature/external-sources.md";
-    private const string Watchlist = "docs/feature/watchlist-and-adverse-information.md";
-    private const string Screening = "docs/domain/screening-and-sources.md";
-    private const string Platform = "docs/feature/platform-contract.md";
-
     private static readonly Dictionary<Type, string> Kinds = new()
     {
         [typeof(LegalStage)] = "LEGAL_STAGE",

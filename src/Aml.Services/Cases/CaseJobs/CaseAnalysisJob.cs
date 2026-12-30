@@ -24,7 +24,7 @@ public sealed class CaseAnalysisJob(ICaseStore store, CaseInputGathering gatheri
     {
         if (JobPayload.Read<CaseAnalysisRequest>(attempt.Payload) is not { CaseId: not null, Sent: null or { Files: not null } } request)
             return new JobOutcome.DeadLetter(JobOutcome.InvalidPayload);
-        var basis = await store.GetAsync(request.CaseId, ct).ConfigureAwait(false) ?? throw new InvalidOperationException($"Case {request.CaseId} is not stored");
+        var basis = await store.StoredAsync(request.CaseId, ct).ConfigureAwait(false);
         var gathered = await (request.Sent is { } sent ? gathering.SentAsync(request.CaseId, sent, ct) : gathering.AskedAgainAsync(request.CaseId, ct)).ConfigureAwait(false);
         var write = new RevisionWrite(attempt.BeforeWrite, IfStageAnswerMissing: attempt.LastAttempt) { IfNewsNotRead = UnreadNews.Pending, Ends = new(attempt.JobId, attempt.LeaseOwner) };
         await cases.AnalyzeAsync(basis, gathered, write, ct).ConfigureAwait(false);

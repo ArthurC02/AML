@@ -61,7 +61,7 @@ public static partial class PageUrl
         return path.Length + query.Length == 0 ? null : (host, InOneCase(path), InOneCase(query));
     }
 
-    private static string InOneCase(string escaped) => Escape().Replace(escaped, octet => octet.Value.ToUpperInvariant());
+    public static string InOneCase(string escaped) => Escape().Replace(escaped, octet => octet.Value.ToUpperInvariant());
 
     [GeneratedRegex("%[0-9A-Fa-f]{2}")]
     private static partial Regex Escape();

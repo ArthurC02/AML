@@ -17,12 +17,8 @@ public sealed class CaseDocumentReanalysis(ICaseStore cases, CaseService analyse
 {
     public const string InputSuperseded = "INPUT_SUPERSEDED";
 
-    public async Task<CaseBasis> BasisAsync(CaseId caseId, CancellationToken ct)
-    {
-        var current = await cases.GetAsync(caseId, ct).ConfigureAwait(false) ?? throw new InvalidOperationException($"Case {caseId} is not stored");
-        var files = await cases.LatestInputAsync(caseId, ct).ConfigureAwait(false) ?? throw new InvalidOperationException($"Case {caseId} has no stored input");
-        return new(current, files);
-    }
+    public async Task<CaseBasis> BasisAsync(CaseId caseId, CancellationToken ct) =>
+        new(await cases.StoredAsync(caseId, ct).ConfigureAwait(false), await cases.StoredInputAsync(caseId, ct).ConfigureAwait(false));
 
     public async Task<AnalysisRecord?> WrittenAsync(CaseBasis basis, int after, Func<AnalysisRecord, bool> own, CancellationToken ct) =>
         await Enumerable.Range(after + 1, basis.Case.CurrentRevision - after).ToAsyncEnumerable()

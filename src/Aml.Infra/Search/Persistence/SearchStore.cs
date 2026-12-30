@@ -6,7 +6,6 @@ using Aml.Core.SharedKernel.Ids;
 using Aml.Infra.Jobs;
 using Aml.Infra.Persistence;
 using Aml.Services.Ports;
-using Dapper;
 using Microsoft.Data.Sqlite;
 using static Aml.Infra.Persistence.SqliteValues;
 
@@ -19,12 +18,11 @@ public sealed class SearchStore(SqliteDatabase db) : ISearchStore, IJobOwner
     private readonly JobQueue _queue = new(db);
 
     public Task QueueAsync(SearchRun run, NewJob job, CancellationToken ct) =>
-        db.WriteAsync(async (c, tx) =>
+        db.WriteAsync(async tx =>
         {
             if (!await _queue.TryEnqueueAsync(tx, job, FormatTime(run.RequestedAt), ct).ConfigureAwait(false))
                 throw new InvalidOperationException($"Search {run.SearchId}: its job is already queued");
-            await c.ExecuteAsync(new CommandDefinition(db.Sql["Search.InsertRun"], Args(run), tx, cancellationToken: ct)).ConfigureAwait(false);
-            return 0;
+            return await tx.ExecuteAsync(db.Sql["Search.InsertRun"], Args(run), ct).ConfigureAwait(false);
         }, ct);
 
     public Task<SearchRun?> GetAsync(SearchId searchId, CancellationToken ct) => ReadAsync("Search.GetRun", new { searchId = searchId.ToString() }, ct);
@@ -33,9 +31,7 @@ public sealed class SearchStore(SqliteDatabase db) : ISearchStore, IJobOwner
 
     private async Task<SearchRun?> ReadAsync(string statement, object args, CancellationToken ct)
     {
-        await using var c = await db.OpenAsync(ct).ConfigureAwait(false);
-        var row = await c.QuerySingleOrDefaultAsync<Row>(new CommandDefinition(db.Sql[statement], args, cancellationToken: ct)).ConfigureAwait(false);
-        if (row is null) return null;
+        if (await db.OneAsync<Row>(statement, args, ct).ConfigureAwait(false) is not { } row) return null;
         return JsonSerializer.Deserialize<SearchRun>(row.RunJson, AmlJson.Options)! with
         {
             Status = EnumCodes.ParseCode<SearchRunStatus>(row.Status),
@@ -45,21 +41,17 @@ public sealed class SearchStore(SqliteDatabase db) : ISearchStore, IJobOwner
     }
 
     public async Task<bool> SaveAsync(SearchRun run, string leaseOwner, CancellationToken ct) =>
-        await db.WriteAsync((c, tx) => c.ExecuteAsync(new CommandDefinition(db.Sql["Search.SaveRun"], Args(run, leaseOwner), tx, cancellationToken: ct)), ct).ConfigureAwait(false) == 1;
+        await db.ChangeAsync("Search.SaveRun", Args(run, leaseOwner), ct).ConfigureAwait(false) == 1;
 
     public async Task<bool> SaveIntentAsync(SearchId searchId, SearchWriteIntent intent, string leaseOwner, CancellationToken ct) =>
-        await db.WriteAsync((c, tx) => c.ExecuteAsync(new CommandDefinition(db.Sql["Search.SaveWriteIntent"],
-            new { searchId = searchId.ToString(), writeIntent = JsonSerializer.Serialize(intent, AmlJson.Options), leaseOwner }, tx, cancellationToken: ct)), ct).ConfigureAwait(false) == 1;
+        await db.ChangeAsync("Search.SaveWriteIntent", new { searchId = searchId.ToString(), writeIntent = JsonSerializer.Serialize(intent, AmlJson.Options), leaseOwner }, ct)
+            .ConfigureAwait(false) == 1;
 
-    public async Task<SearchWriteIntent?> GetIntentAsync(SearchId searchId, CancellationToken ct)
-    {
-        await using var c = await db.OpenAsync(ct).ConfigureAwait(false);
-        var json = await c.QuerySingleOrDefaultAsync<string?>(new CommandDefinition(db.Sql["Search.GetWriteIntent"], new { searchId = searchId.ToString() }, cancellationToken: ct)).ConfigureAwait(false);
-        return json is null ? null : JsonSerializer.Deserialize<SearchWriteIntent>(json, AmlJson.Options);
-    }
+    public async Task<SearchWriteIntent?> GetIntentAsync(SearchId searchId, CancellationToken ct) =>
+        await db.OneAsync<string>("Search.GetWriteIntent", new { searchId = searchId.ToString() }, ct).ConfigureAwait(false) is { } json
+            ? JsonSerializer.Deserialize<SearchWriteIntent>(json, AmlJson.Options) : null;
 
-    Task IJobOwner.FailDeadLetteredAsync(SqliteTransaction tx, CancellationToken ct) =>
-        tx.Connection!.ExecuteAsync(new CommandDefinition(db.Sql["Search.FailDeadLettered"], null, tx, cancellationToken: ct));
+    Task IJobOwner.FailDeadLetteredAsync(SqliteTransaction tx, CancellationToken ct) => tx.ExecuteAsync(db.Sql["Search.FailDeadLettered"], null, ct);
 
     private static object Args(SearchRun run, string? leaseOwner = null) => new
     {

@@ -17,12 +17,12 @@ public sealed class JobRetryTests : ServiceTestBase
     {
         var ct = TestContext.Current.CancellationToken;
         var release = new TaskCompletionSource();
-        var holding = _db.WriteAsync(async (c, tx) => { await release.Task; return 0; }, ct);
-        var first = _db.WriteAsync((c, tx) => Task.FromResult(tx), ct);
+        var holding = _db.WriteAsync(async _ => { await release.Task; return 0; }, ct);
+        var first = _db.WriteAsync(Task.FromResult, ct);
         var writes = Enumerable.Range(0, 40).Select(i => _jobs.EnqueueAsync($"j{i}", "T", $"k{i}", "{}", T0, ct)).ToList();
         var failing = InsertThenFailAsync(ct);
         var duplicate = _jobs.EnqueueAsync("d1", "T", "k0", "{}", T0, ct);
-        var last = _db.WriteAsync((c, tx) => Task.FromResult(tx), ct);
+        var last = _db.WriteAsync(Task.FromResult, ct);
         release.SetResult();
 
         await holding;
@@ -35,9 +35,9 @@ public sealed class JobRetryTests : ServiceTestBase
         Assert.DoesNotContain(items, j => j.JobId == new JobId("bad"));
     }
 
-    private Task<int> InsertThenFailAsync(CancellationToken ct) => _db.WriteAsync<int>(async (c, tx) =>
+    private Task<int> InsertThenFailAsync(CancellationToken ct) => _db.WriteAsync<int>(async tx =>
     {
-        await c.ExecuteAsync(new CommandDefinition(_db.Sql["Job.Enqueue"],
+        await tx.Connection!.ExecuteAsync(new CommandDefinition(_db.Sql["Job.Enqueue"],
             new { jobId = "bad", jobType = "T", idempotencyKey = "bad", payload = "{}", caseId = (string?)null, now = T0.UtcDateTime.ToString("O") }, tx, cancellationToken: ct));
         throw new InvalidOperationException("fails after its insert");
     }, ct);

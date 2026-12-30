@@ -11,8 +11,7 @@ public static partial class PersonLookupConfiguration
 {
     public static void AddPersonLookup(this IServiceCollection services, IConfiguration configuration)
     {
-        var section = configuration.GetSection("GoogleCloud");
-        services.AddSingleton(FactStoreSettings.Read(section["Project"], section["Dataset"], section["Location"]));
+        services.AddFactStoreSettings(configuration);
         services.AddSingleton<PersonIndex>();
         services.AddSingleton<IPersonIndex>(sp =>
             ActivatorUtilities.CreateInstance<FreshPersonIndex>(sp, ObserveReads(sp.GetRequiredService<ILogger<FreshPersonIndex>>())));

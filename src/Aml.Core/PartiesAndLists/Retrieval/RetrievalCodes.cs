@@ -1,12 +1,11 @@
 using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Codes;
+using static Aml.Core.SharedKernel.Codes.CodeDocuments;
 
 namespace Aml.Core.PartiesAndLists.Retrieval;
 
 public static class RetrievalCodes
 {
-    private const string Identity = "docs/feature/identity-adjudication.md";
-
     public static readonly CodeTable Table = new(new Dictionary<Type, string> { [typeof(RetrievalMode)] = "RETRIEVAL_MODE" },
     [
         ("MERGE", "SHARED_DOCUMENT_KEY", "共同證件鍵", "兩筆名單有相同的可比對證件，合併為一組。", "ProfileMerge", Identity + "#profile-level-deduplication"),

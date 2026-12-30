@@ -25,6 +25,18 @@ public interface ICaseStore
     Task<IReadOnlyDictionary<string, string>?> LatestInputAsync(CaseId caseId, CancellationToken ct);
 }
 
+internal static class StoredCase
+{
+    extension(ICaseStore cases)
+    {
+        public async Task<CaseRecord> StoredAsync(CaseId caseId, CancellationToken ct) =>
+            await cases.GetAsync(caseId, ct).ConfigureAwait(false) ?? throw new InvalidOperationException($"Case {caseId} is not stored");
+
+        public async Task<IReadOnlyDictionary<string, string>> StoredInputAsync(CaseId caseId, CancellationToken ct) =>
+            await cases.LatestInputAsync(caseId, ct).ConfigureAwait(false) ?? throw new InvalidOperationException($"Case {caseId} has no stored input");
+    }
+}
+
 public sealed record RevisionInput(IReadOnlyDictionary<string, string> Files, NewJob? Next = null, JobLease? Ends = null);
 
 public sealed record CaseQuery(string? SubjectRef, TriggerEventId? TriggerEventId);

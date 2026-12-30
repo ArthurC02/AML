@@ -138,8 +138,7 @@ internal static class CasesEndpoints
     private static async Task<Results<JsonHttpResult<CaseDetail>, JsonHttpResult<CaseSummary>, NotFound, ProblemHttpResult>> GetCaseAsync(
         CaseId caseId, string? view, StoredCases stored, CancellationToken ct)
     {
-        if (view is not (null or "full" or "summary"))
-            return ProblemResponses.Invalid($"Unknown view '{view}'.", "Send view=full or view=summary.", new { parameter = "view" });
+        if (Problems.View(view, whole: "full") is { } unknown) return unknown;
         if (view == "summary") return await stored.GetSummaryAsync(caseId, ct) is { } summary ? View(summary) : TypedResults.NotFound();
         return await stored.GetDetailAsync(caseId, ct) is { } detail ? View(detail) : TypedResults.NotFound();
     }
@@ -148,8 +147,7 @@ internal static class CasesEndpoints
     private static async Task<Results<JsonHttpResult<AlertExplanation>, JsonHttpResult<AlertSummary>, NotFound, ProblemHttpResult>> GetAlertAsync(
         CaseId caseId, int alert, string? view, int? revision, StoredCases stored, CancellationToken ct)
     {
-        if (view is not (null or "detail" or "summary"))
-            return ProblemResponses.Invalid($"Unknown view '{view}'.", "Send view=detail or view=summary.", new { parameter = "view" });
+        if (Problems.View(view, whole: "detail") is { } unknown) return unknown;
         if (await stored.GetAlertAsync(caseId, alert, revision, ct) is not var (rev, explained)) return TypedResults.NotFound();
         return view == "summary" ? View(CaseViews.Alert(caseId, rev, explained)) : View(explained);
     }

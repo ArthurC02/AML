@@ -10,8 +10,6 @@ namespace Aml.Infra.Persistence;
 [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1001", Justification = "The writer slot lives as long as the database and never creates a wait handle.")]
 public sealed class SqliteDatabase
 {
-    private const int UniqueViolation = 2067, PrimaryKeyViolation = 1555;
-
     private const string WriteSavepoint = "write";
 
     private readonly string _connectionString;
@@ -26,8 +24,6 @@ public sealed class SqliteDatabase
 
     public SqlCatalog Sql { get; } = SqlCatalog.Load("sqlite");
 
-    public static bool IsDuplicate(SqliteException e) => e.SqliteExtendedErrorCode is UniqueViolation or PrimaryKeyViolation;
-
     public async Task<SqliteConnection> OpenAsync(CancellationToken ct)
     {
         var c = new SqliteConnection(_connectionString);
@@ -36,11 +32,11 @@ public sealed class SqliteDatabase
         return c;
     }
 
-    public async Task<T> WriteAsync<T>(Func<SqliteConnection, SqliteTransaction, Task<T>> write, CancellationToken ct)
+    public async Task<T> WriteAsync<T>(Func<SqliteTransaction, Task<T>> write, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
         T result = default!;
-        var pending = new PendingWrite(async (c, tx) => result = await write(c, tx).ConfigureAwait(false), durable: !WriteDurability.IsReplayable);
+        var pending = new PendingWrite(async tx => result = await write(tx).ConfigureAwait(false), durable: !WriteDurability.IsReplayable);
         _pending.Enqueue(pending);
         await _writer.WaitAsync(CancellationToken.None).ConfigureAwait(false);
         try
@@ -55,21 +51,21 @@ public sealed class SqliteDatabase
         return result;
     }
 
-    private sealed class PendingWrite(Func<SqliteConnection, SqliteTransaction, Task> write, bool durable)
+    private sealed class PendingWrite(Func<SqliteTransaction, Task> write, bool durable)
     {
-        public Func<SqliteConnection, SqliteTransaction, Task> Write { get; } = write;
+        public Func<SqliteTransaction, Task> Write { get; } = write;
 
         public bool Durable { get; } = durable;
 
         public TaskCompletionSource Done { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        public async Task<Exception?> RunAsync(SqliteConnection c, SqliteTransaction tx)
+        public async Task<Exception?> RunAsync(SqliteTransaction tx)
         {
             Exception? failure = null;
             tx.Save(WriteSavepoint);
             try
             {
-                await Write(c, tx).ConfigureAwait(false);
+                await Write(tx).ConfigureAwait(false);
             }
 #pragma warning disable CA1031
             catch (Exception e)
@@ -112,7 +108,7 @@ public sealed class SqliteDatabase
             await c.ExecuteAsync(Sql[batch.Any(w => w.Durable) ? "System.SyncFull" : "System.SyncNormal"]).ConfigureAwait(false);
             await using var tx = (SqliteTransaction)await c.BeginTransactionAsync(CancellationToken.None).ConfigureAwait(false);
             failures = await batch.ToAsyncEnumerable()
-                .Select(async (PendingWrite write, CancellationToken _) => await write.RunAsync(c, tx).ConfigureAwait(false))
+                .Select(async (PendingWrite write, CancellationToken _) => await write.RunAsync(tx).ConfigureAwait(false))
                 .ToArrayAsync().ConfigureAwait(false);
             await tx.CommitAsync(CancellationToken.None).ConfigureAwait(false);
         }

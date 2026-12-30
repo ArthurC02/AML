@@ -12,6 +12,10 @@ internal static class Problems
     public static ProblemHttpResult FilesRefused(object[] errors) =>
         new CodedProblem(StatusCodes.Status400BadRequest, UnsupportedFile, "Some files cannot be read", Uploads.FileFix).With(errors);
 
+    public static ProblemHttpResult? View(string? view, string whole) =>
+        view is null or "summary" || view == whole ? null
+            : ProblemResponses.Invalid($"Unknown view '{view}'.", $"Send view={whole} or view=summary.", new { parameter = "view" });
+
     public static ProblemHttpResult? Paging(int? pageSize, string? pageToken, out PageAsked page)
     {
         page = new(pageSize ?? PageToken.DefaultSize, null);

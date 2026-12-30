@@ -7,9 +7,11 @@ namespace Aml.Core.IdentityAdjudication.PairEvidence;
 
 internal static class BirthDateComparison
 {
+    internal static bool IsBeyondTolerance(PartialDate dob, PartialDate other) => dob.IsMoreThanYearsApart(other, IdentityParameters.DobToleranceYears);
+
     internal static Evidence? WithinTolerance(PartialDate dob, IReadOnlyList<PartialDate> profileDobs)
     {
-        var near = profileDobs.Where(d => !dob.IsMoreThanYearsApart(d, IdentityParameters.DobToleranceYears)).OrderByDescending(d => d.Precision).ToList();
+        var near = profileDobs.Where(d => !IsBeyondTolerance(dob, d)).OrderByDescending(d => d.Precision).ToList();
         if (near.Count == 0) return null;
         if (AreScattered(profileDobs))
             return new(EvidenceGroup.DateOfBirth, Direction.Neutral, ComparisonStatus.Partial, Strength.None, Findings.ProfileMultipleDob);

@@ -55,7 +55,7 @@ internal sealed class HardConflictGate(ComparedPair pair)
 
     private string? DeathBeforeCustomerBirth() =>
         !s.IsEntity && s.DateOfBirth is { } born && p.DateOfDeath is { } death
-        && death.IsBefore(born) && death.IsMoreThanYearsApart(born, IdentityParameters.DobToleranceYears)
+        && death.IsBefore(born) && BirthDateComparison.IsBeyondTolerance(born, death)
             ? ReasonCodes.DeathBeforeCustomerBirth : null;
 
     private string? StatedConflict()
@@ -64,7 +64,7 @@ internal sealed class HardConflictGate(ComparedPair pair)
         if (s.DateOfBirth is not { } born || p.DatesOfBirth.Count > 0 || evidence.HasStrongSupport()) return null;
         var compared = new[] { EvidenceGroup.StatedAge, EvidenceGroup.StatedBirthDate }.Select(evidence.GetValueOrDefault)
             .OfType<Evidence>().Where(v => v.Status is not (ComparisonStatus.Uncertain or ComparisonStatus.SubjectMissing)).ToList();
-        bool FarDates(List<PartialDate> dates) => dates.Count > 0 && dates.TrueForAll(d => born.IsMoreThanYearsApart(d, IdentityParameters.DobToleranceYears));
+        bool FarDates(List<PartialDate> dates) => dates.Count > 0 && dates.TrueForAll(d => BirthDateComparison.IsBeyondTolerance(born, d));
         bool Far(Evidence v) => v.Status == ComparisonStatus.Conflict && (v.Group != EvidenceGroup.StatedBirthDate || FarDates(NewsStatedCheck.StatedBirthDates(news)));
         if (compared.Count == 0 || !compared.All(Far)) return null;
         if (!StatedAges.SearchesEveryName(p.Names) || !news.All(n => n.Stated.ReadsCompletely)) return null;

@@ -8,6 +8,7 @@ using Aml.Core.PublicTextReading.Codes;
 using Aml.Core.Search;
 using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Codes;
+using static Aml.Core.SharedKernel.Codes.CodeDocuments;
 
 namespace Aml.Core.Cases.Codes;
 
@@ -15,17 +16,12 @@ public static class CodeCatalog
 {
     public const string Version = "codes-88";
 
-    private const string Lookup = "docs/feature/external-sources.md#the-judgment-lookup-of-a-case";
-    private const string Sources = "docs/feature/external-sources.md";
-    private const string Identity = "docs/feature/identity-adjudication.md";
-    private const string Watchlist = "docs/feature/watchlist-and-adverse-information.md";
-    private const string Screening = "docs/domain/screening-and-sources.md";
-    private const string Api = "docs/feature/pipeline-api-and-batch.md";
+    private const string Lookup = Sources + "#the-judgment-lookup-of-a-case";
     private const string Scoring = "docs/feature/scoring-rule.md";
-    private const string Workflow = "docs/domain/screening-and-sources.md#order-of-the-sources";
+    private const string Workflow = Screening + "#order-of-the-sources";
     private const string CaseStates = "docs/domain/case-and-explanation.md#case-states";
-    private const string Relevance = "docs/domain/screening-and-sources.md#aml-relevance-of-adverse-news";
-    private const string LeaningDoc = "docs/domain/screening-and-sources.md#leaning-of-a-review";
+    private const string Relevance = Screening + "#aml-relevance-of-adverse-news";
+    private const string LeaningDoc = Screening + "#leaning-of-a-review";
 
     private static readonly Dictionary<Type, string> Kinds = new()
     {

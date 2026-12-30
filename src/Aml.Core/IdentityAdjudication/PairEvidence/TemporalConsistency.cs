@@ -60,7 +60,7 @@ public static class TemporalConsistency
     {
         if (s.DateOfBirth is not { Precision: DatePrecision.Day } dob || p.DatesOfBirth.Count > 0 || p.Notes is null) return null;
         if (notes is not { Events.Count: > 0 } r || r.StatesAge
-            || r.BirthDates.Any(b => !dob.IsMoreThanYearsApart(b, IdentityParameters.DobToleranceYears))) return null;
+            || r.BirthDates.Any(b => !BirthDateComparison.IsBeyondTolerance(dob, b))) return null;
         var first = r.Events.MinBy(e => dob.MaxAgeAt(e.On))!;
         var age = dob.MaxAgeAt(first.On);
         return age < IdentityParameters.MinimumRoleAge ? new(first.On, first.Act, age, first.Location) : null;

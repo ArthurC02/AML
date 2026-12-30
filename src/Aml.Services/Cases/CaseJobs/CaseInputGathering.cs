@@ -15,8 +15,7 @@ public sealed class CaseInputGathering(ICaseStore cases, CaseDocumentsService do
     {
         var (files, input) = (sent.Files, caseFiles.Read(sent.Files));
         if (sent.SearchList) (files, input) = With(files, await CaseListSearch.FilesAsync(lists, input.Subject, files.Keys, ct).ConfigureAwait(false));
-        var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(clock.GetUtcNow(), timeZone).DateTime);
-        var pages = await documents.ReceiveAsync(caseId, (sent.PageUrls ?? []).Union(input.NewsUrlsToRead(today, rules), StringComparer.Ordinal), ct).ConfigureAwait(false);
+        var pages = await documents.ReceiveAsync(caseId, (sent.PageUrls ?? []).Union(input.NewsUrlsToRead(clock.Today(timeZone), rules), StringComparer.Ordinal), ct).ConfigureAwait(false);
         if (pages.Count > 0) (files, input) = With(files, pages);
         return new(input, caseFiles.Texts(files));
     }
@@ -30,7 +29,7 @@ public sealed class CaseInputGathering(ICaseStore cases, CaseDocumentsService do
 
     public async Task<GatheredInput> AskedAgainAsync(CaseId caseId, CancellationToken ct)
     {
-        var held = await cases.LatestInputAsync(caseId, ct).ConfigureAwait(false) ?? throw new InvalidOperationException($"Case {caseId} has no stored input");
+        var held = await cases.StoredInputAsync(caseId, ct).ConfigureAwait(false);
         var files = new Dictionary<string, string>(held);
         if (CaseFiles.RequestedDocuments.In(held) is { } pages)
             files[CaseFiles.RequestedDocuments.FileName] = CaseFiles.RequestedDocuments.Write([.. pages.Select(page => page.AskedAgain(clock.GetUtcNow()))]);

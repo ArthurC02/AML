@@ -1,4 +1,5 @@
 using Aml.Core.SharedKernel.Codes;
+using static Aml.Core.SharedKernel.Codes.CodeDocuments;
 
 namespace Aml.Core.Search;
 
@@ -9,9 +10,6 @@ public static class WebSearchCodes
     public const string QuotaSpent = "SEARCH_QUOTA_SPENT";
     public const string Rejected = "SEARCH_REJECTED";
     public const string ProviderFault = "SEARCH_PROVIDER_FAULT";
-
-    private const string Sources = "docs/feature/external-sources.md";
-    private const string Screening = "docs/domain/screening-and-sources.md";
 
     private static readonly Dictionary<Type, string> Kinds = new()
     {

@@ -60,7 +60,7 @@ internal sealed record ComparedPair(CandidatePair Candidate, ComparedEvidence Ev
         if (Subject.DateOfBirth is not { } born || Profile.DatesOfBirth.Count > 0 || Profile.Notes is null || AStatedValueAgrees()) return null;
         if (Candidate.Texts.Notes is not { PersonBirths.Count: > 0, StatesAge: false } notes
             || notes.Years.Any(y => Math.Abs(y - born.Year) <= IdentityParameters.DobToleranceYears)) return null;
-        bool Far(PartialDate d) => born.IsMoreThanYearsApart(d, IdentityParameters.DobToleranceYears);
+        bool Far(PartialDate d) => BirthDateComparison.IsBeyondTolerance(born, d);
         return notes.BirthDates.All(Far) && notes.PersonBirths.All(b => Far(b.On)) ? notes.PersonBirths[0] : null;
     }
 

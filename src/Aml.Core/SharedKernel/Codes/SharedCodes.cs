@@ -1,15 +1,12 @@
 using Aml.Core.SharedKernel.Dates;
 using Aml.Core.SharedKernel.Ids;
+using static Aml.Core.SharedKernel.Codes.CodeDocuments;
 
 namespace Aml.Core.SharedKernel.Codes;
 
 public static class SharedCodes
 {
-    private const string Sources = "docs/feature/external-sources.md";
-    private const string Identity = "docs/feature/identity-adjudication.md";
     private const string Extraction = "docs/feature/extraction-and-normalization.md";
-    private const string Api = "docs/feature/pipeline-api-and-batch.md";
-    private const string Platform = "docs/feature/platform-contract.md";
     private const string StrengthDoc = "docs/domain/identity-rules.md#support-strength";
     private const string GroupDoc = "docs/domain/identity-rules.md#evidence";
     private const string DatesDoc = "docs/domain/identity-rules.md#dates";

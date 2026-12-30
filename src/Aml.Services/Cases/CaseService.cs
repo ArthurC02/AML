@@ -19,8 +19,7 @@ public sealed class CaseService(ICaseStore store, TimeProvider clock, TimeZoneIn
     {
         using var activity = AmlTelemetry.Source.StartActivity("AnalyzeCase")?.SetTag("aml.case_id", basis.CaseId.ToString());
         var started = Stopwatch.GetTimestamp();
-        var asOf = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(clock.GetUtcNow(), timeZone).DateTime);
-        var (analysed, digests) = await reading.ReadAsync(gathered.Input, asOf, write, ct).ConfigureAwait(false);
+        var (analysed, digests) = await reading.ReadAsync(gathered.Input, clock.Today(timeZone), write, ct).ConfigureAwait(false);
         var explanation = ExplanationBuilder.Build(analysed, digests);
         var lineage = await profiles.OfAsync(gathered, analysed, ct).ConfigureAwait(false);
         explanation = explanation with { ChangesFromPreviousRevision = await ChangesSinceEffectiveRevisionAsync(basis, analysed.Analysis, ct).ConfigureAwait(false) };

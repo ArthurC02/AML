@@ -1,4 +1,3 @@
-using Aml.Core.IdentityAdjudication.PairEvidence.Parameters;
 using Aml.Core.PartiesAndLists.Parties;
 using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.PublicTextReading;
@@ -32,7 +31,7 @@ public static class NewsStatedCheck
             return new(EvidenceGroup.StatedBirthDate, Direction.Neutral, ComparisonStatus.SubjectMissing, Strength.None, null, EvidenceNoteWords.NewsBirthDates(written),
                 SourcesStating(news, _ => true));
 
-        bool Near(PartialDate d) => !dob.IsMoreThanYearsApart(d, IdentityParameters.DobToleranceYears);
+        bool Near(PartialDate d) => !BirthDateComparison.IsBeyondTolerance(dob, d);
         var profileAgrees = EvidenceBuilder.DateOfBirthEvidence(subject, profile).IsSupport;
         var note = EvidenceNoteWords.NewsBirthDatesBeside(written, dob);
         if (BirthDateComparison.AgreedPrecision(dob, stated) is not { } precision)

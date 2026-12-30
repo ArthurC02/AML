@@ -90,8 +90,7 @@ internal static class ProfilesEndpoints
     private static async Task<Results<Ok<ProfileSummary>, Ok<ProfileView>, NotFound, ProblemHttpResult>> GetProfileAsync(
         string profileId, int? version, string? view, ListService service, CancellationToken ct)
     {
-        if (view is not (null or "full" or "summary"))
-            return ProblemResponses.Invalid($"Unknown view '{view}'.", "Send view=full or view=summary.", new { parameter = "view" });
+        if (Problems.View(view, whole: "full") is { } unknown) return unknown;
         if (await service.GetProfileAsync(ProfileKey.Of(profileId).Id, version, ct) is not { } p) return TypedResults.NotFound();
         return view == "summary" ? TypedResults.Ok(ProfileSummary.Of(p)) : TypedResults.Ok(p);
     }

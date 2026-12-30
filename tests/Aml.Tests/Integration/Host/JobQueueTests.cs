@@ -37,7 +37,7 @@ public sealed class JobQueueTests : IDisposable
     }
 
     private Task<long> SyncModeAsync(CancellationToken ct) =>
-        _db.WriteAsync((c, tx) => c.ExecuteScalarAsync<long>(new CommandDefinition("PRAGMA synchronous", transaction: tx, cancellationToken: ct)), ct);
+        _db.WriteAsync(tx => tx.Connection!.ExecuteScalarAsync<long>(new CommandDefinition("PRAGMA synchronous", transaction: tx, cancellationToken: ct)), ct);
 
     [Fact]
     public async Task Replayable_writes_alone_commit_without_a_log_sync_and_a_durable_write_syncs_its_whole_batch()
@@ -47,7 +47,7 @@ public sealed class JobQueueTests : IDisposable
         using (WriteDurability.Replayable()) Assert.Equal(Normal, await SyncModeAsync(ct));
 
         var release = new TaskCompletionSource();
-        var holding = _db.WriteAsync(async (c, tx) => { await release.Task; return 0L; }, ct);
+        var holding = _db.WriteAsync(async _ => { await release.Task; return 0L; }, ct);
         Task<long> replayable;
         using (WriteDurability.Replayable()) replayable = SyncModeAsync(ct);
         var durable = SyncModeAsync(ct);

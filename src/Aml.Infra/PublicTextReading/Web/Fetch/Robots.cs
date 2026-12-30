@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
+using Aml.Core.PublicTextReading.Documents;
 
 namespace Aml.Infra.PublicTextReading.Web.Fetch;
 
@@ -17,7 +18,7 @@ public sealed partial class Robots
         {
             if (Path.Length < best.Length || Path.Length == best.Length && !Allow) return false;
             if (_pattern is not null) return _pattern.IsMatch(path);
-            var encoded = UpperHex(string.Concat(Path.TrimEnd('$').EnumerateRunes().Select(r => r.IsAscii ? r.ToString() : Uri.EscapeDataString(r.ToString()))));
+            var encoded = PageUrl.InOneCase(string.Concat(Path.TrimEnd('$').EnumerateRunes().Select(r => r.IsAscii ? r.ToString() : Uri.EscapeDataString(r.ToString()))));
             _pattern = new Regex("^" + Regex.Escape(encoded).Replace(@"\*", ".*", StringComparison.Ordinal) + (Path.EndsWith('$') ? "$" : ""),
                 RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
             return _pattern.IsMatch(path);
@@ -87,16 +88,11 @@ public sealed partial class Robots
 
     public bool Allows(string pathAndQuery)
     {
-        var path = UpperHex(pathAndQuery);
+        var path = PageUrl.InOneCase(pathAndQuery);
         (int Length, bool Allow) best = (-1, true);
         foreach (var rule in _rules) best = rule.Beats(best, path) ? (rule.Path.Length, rule.Allow) : best;
         return best.Allow;
     }
-
-    private static string UpperHex(string s) => Escape().Replace(s, m => m.Value.ToUpperInvariant());
-
-    [GeneratedRegex("%[0-9a-fA-F]{2}")]
-    private static partial Regex Escape();
 
     [GeneratedRegex(@"[A-Za-z_\-]+")]
     private static partial Regex ProductToken();

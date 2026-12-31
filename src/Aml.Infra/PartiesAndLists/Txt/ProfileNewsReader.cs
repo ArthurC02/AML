@@ -2,7 +2,6 @@ using System.Text.RegularExpressions;
 using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.SharedKernel.Dates;
 using Aml.Core.SharedKernel.Normalization;
-using Aml.Core.SharedKernel.TextCleaning;
 
 namespace Aml.Infra.PartiesAndLists.Txt;
 
@@ -19,8 +18,7 @@ internal static partial class ProfileNewsReader
     {
         var lines = rawLines.Select(l => l.Trim()).ToArray();
         var dateIndex = Array.FindIndex(lines, 0, Math.Min(lines.Length, MediaHeaderLines), l => NewsDate().IsMatch(l));
-        var item = (dateIndex < 0 ? ReadCourtRelease(lines) : null) ?? ReadArticle(lines, dateIndex);
-        return item with { Text = TextFolding.ForReading(item.Text) };
+        return ((dateIndex < 0 ? ReadCourtRelease(lines) : null) ?? ReadArticle(lines, dateIndex)).ForReading();
     }
 
     private static NewsItem ReadArticle(string[] lines, int dateIndex)

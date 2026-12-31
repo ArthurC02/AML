@@ -6,7 +6,6 @@ using Aml.Core.PublicTextReading.Documents;
 using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Ids;
 using Aml.Core.SharedKernel.Normalization.NameForms;
-using Aml.Core.SharedKernel.TextCleaning;
 
 namespace Aml.Core.Cases;
 
@@ -58,10 +57,10 @@ public static class DocumentCandidates
     public static NewsItem News(DocumentRecord document)
     {
         var update = document.PublishedOnSource == PublicationSource.UpdateDate;
-        return new(document.JudgmentId is null ? document.DocumentId.ToString() : document.DocumentKey, document.Title ?? "", Uri.TryCreate(document.Url, UriKind.Absolute, out var u) ? u.Host : null,
-            update ? null : document.PublishedOn, TextFolding.ForReading(document.Text ?? ""), document.Url,
+        return new NewsItem(document.JudgmentId is null ? document.DocumentId.ToString() : document.DocumentKey, document.Title ?? "", Uri.TryCreate(document.Url, UriKind.Absolute, out var u) ? u.Host : null,
+            update ? null : document.PublishedOn, document.Text ?? "", document.Url,
             document.FetchedAt?.UtcDateTime.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture), update ? document.PublishedOn : null,
-            document.DocumentId);
+            document.DocumentId).ForReading();
     }
 
     private static DocumentFirmScreening ScreenFirm(ScreenedSubject subject, (ProfileKey Key, string Name) firm)

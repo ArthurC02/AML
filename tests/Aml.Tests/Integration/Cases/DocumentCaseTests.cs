@@ -2,6 +2,7 @@ using Aml.Core.Cases;
 using Aml.Core.Cases.Assessment;
 using Aml.Core.Cases.Conditions;
 using Aml.Core.Cases.State;
+using Aml.Core.PublicTextReading.Digest;
 using Aml.Core.PublicTextReading.Documents;
 using Aml.Core.SharedKernel;
 using Aml.Infra.Cases.Txt;
@@ -94,6 +95,21 @@ public sealed class DocumentCaseTests : ServiceTestBase
         var row = string.Join("|", (await conn.QuerySingleAsync("SELECT * FROM document WHERE document_id = @id", new { id = document.DocumentId.ToString() }) as IDictionary<string, object>)!.Values);
         Assert.DoesNotContain(c.CaseId.ToString(), row, StringComparison.Ordinal);
         Assert.DoesNotContain("s-page", row, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_stored_Case_quotes_a_sentence_of_a_page_as_the_page_writes_it()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        const string sentence = "他遭逮捕並以１０萬元交保";
+        var document = await FetchAsync($"被告{Customer}涉嫌詐欺。{sentence}。", ct);
+
+        var c = await CaseNamingAsync(document, ct);
+
+        var digest = Assert.Single((await _cases.GetAnalysisAsync(c.CaseId, 1, ct))!.Explanation.Alerts.Single(a => a.NewsDigests.Any(d => d.Summary[0].Contains(document.Title!, StringComparison.Ordinal))).NewsDigests);
+        var quote = Assert.Single(UnresolvedQuote.In(digest.Events, document.Text!));
+        Assert.Equal((2, sentence), (quote.Rows.Count, quote.Place!.Text));
+        Assert.EndsWith($"「{sentence}」[{digest.SourceRef}]。", digest.Summary[^1], StringComparison.Ordinal);
     }
 
     [Fact]

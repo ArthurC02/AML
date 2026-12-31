@@ -22,7 +22,7 @@ public class UnresolvedSummaryTests
     [InlineData("他遭逮捕並起訴。他遭逮捕並起訴。", "他遭逮捕並起訴", 4)]
     [InlineData("他遭逮捕並起訴。後來他遭逮捕並起訴。", "他遭逮捕並起訴", 2)]
     [InlineData("他遭逮捕並以１０萬元交保。他遭逮捕並以10萬元交保。", "他遭逮捕並以10萬元交保", 4)]
-    [InlineData("他遭逮捕並以１０萬元交保。", "他遭逮捕並以10萬元交保", 1)]
+    [InlineData("他遭逮捕並以１０萬元交保。", "他遭逮捕並以１０萬元交保", 1)]
     public void A_sentence_is_quoted_for_each_event_only_where_its_words_stand_twice_in_the_text_as_read(string news, string quote, int times) =>
         Assert.Equal(times, Digest(news).Summary[^1].Split($"「{quote}」").Length - 1);
 

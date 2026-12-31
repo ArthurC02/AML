@@ -79,7 +79,7 @@ public class DocumentCandidateTests
         const string stored = "被告\U0000F9E1小明（Ａ１）涉嫌詐欺。";
         var document = Document(stored);
         var news = DocumentCandidates.News(document);
-        Assert.Equal(("被告李小明（A1）涉嫌詐欺。", stored), (news.Text, document.Text));
+        Assert.Equal(("被告李小明（A1）涉嫌詐欺。", stored, stored), (news.Text, news.Written, document.Text));
     }
 
     [Theory]

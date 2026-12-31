@@ -28,7 +28,7 @@ public class SearchedTextTests
     }
 
     private static readonly List<(char Written, char Named)> ReadAsOneKeptApart =
-        [.. Characters.Zip(WrittenText.ForCues(new string(Characters))).GroupBy(c => c.Second, c => c.First).SelectMany(g => g.SelectMany(a => g.Where(b => a != b && !SameName($"張文{a}", $"張文{b}")).Select(b => (a, b))))];
+        [.. Characters.Zip(WrittenText.ForCues(new string(Characters))).GroupBy(c => c.Second, c => c.First).SelectMany(g => g.SelectMany(a => g.Where(b => a < b && !SameName($"張文{a}", $"張文{b}")).SelectMany(b => new[] { (a, b), (b, a) })))];
 
     [Fact]
     public void The_reading_table_joins_characters_names_keep_apart() =>

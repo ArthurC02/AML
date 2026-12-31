@@ -10,6 +10,7 @@ internal sealed partial class NewsClause(NewsSentence sentence, int start, strin
     private int? _modalEnd;
 
     public NewsSentence Sentence => sentence;
+    public string Read => blanked;
     public int Start => start;
     public int End => start + blanked.Length;
     public required bool UnderCondition { get; init; }

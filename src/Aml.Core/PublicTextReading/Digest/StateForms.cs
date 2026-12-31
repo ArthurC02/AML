@@ -1,0 +1,47 @@
+using System.Text.RegularExpressions;
+
+namespace Aml.Core.PublicTextReading.Digest;
+
+internal static partial class StateForms
+{
+    public const string RequestWords = "聲請|聲押|提請|報請|呈請";
+    public const string ApprovalWords = "裁定|裁准|裁押|獲准|准予|批准|核准|諭令|諭知";
+    public const string SameDayWords = "[當翌隔次同][日天晚夜]";
+
+    private const string One = "(?:\uE000\uE001*|\uE002+|\uE003+)(?:（\\d{1,3}歲?）)?";
+    private const string Person = $"{One}(?:(?:以及|[、及與和]){One})*(?:等(?:[\\d兩二三四五六七八九十]*人)?)?";
+    private const string Place = @"(?:[臺台]灣|最高|\p{IsCJKUnifiedIdeographs}{2,3}[省市縣區]|[臺台][北中南東]|新北|士林|桃園|新竹|苗栗|南投|彰化|雲林|嘉義|高雄|橋頭|屏東|花蓮|宜蘭|基隆|澎湖|金門|連江)";
+    private const string Court = $"{Place}{{0,2}}(?:(?:地方|高等|人民|(?:中級|高級)人民)?(?:法院|檢察院)|地院|高院|地檢署|公安局)|法官|合議庭|檢察官|檢方|檢警|警方|公安機關";
+    private const string Authority = $"(?:{Court})";
+    private const string When = @"(?>(?:[\d民國年月日時分昨今去晚（）()]|日前|前[天日年]|[上下]午|晚間|凌晨|上[週周月])+|" + SameDayWords + ")";
+    private const string Adverbial = $"(?:{When}|依法|依職權|當[庭場]|隨即|隨後|旋即|立即|業已|已經?|並且?|且|而|但|再|另|也|亦|均|[一二三]審|後(?![天日])|\\s)";
+    private const string Adverb = $"(?>{Adverbial}*)";
+    private const string Because = "(?:(?:因|涉嫌?|犯)[^，,遭被獲經疑傳否]{1,20}|[^，,遭被獲經疑傳否]{1,4}期間)";
+    private const string By = $"(?:[遭被獲經]{Authority}?{Adverb})";
+    private const string Whom = $"(?:[對將]{Person}{Adverb}(?:作出)?)";
+    private const string Front = $"^{Adverb}(?:{Authority}{Adverb}{Whom}?|{Person}{Adverb}(?:{Because}?{By})?|{By})?";
+    private const string Ruled = $"(?:{ApprovalWords})";
+    private const string Paid = @"(?:以?(?:新?[臺台]幣)?[\d,.一兩二三四五六七八九十百千萬億]+元)?";
+    private const string Ordered = $"(?:{Authority}?{Adverb}(?:[明後][天日])?(?:[對將]?{Person})?{Adverb}{Paid}(?:執行|延長)?)";
+    private const string Rest = $@"(?:{Person}|決定|禁見|[\d一二三四五六七八九十兩]+個?月|確定|在案|{When}|\s)*$";
+    private const string Allowed = $"(?:裁准|准予|批准|核准){Authority}?\uE004(?:{Person})?[之的]?聲請\\s*$";
+    private const string Obtained = $"(?:獲准|(?:獲得?|經)(?:{Authority})?(?:裁准|裁定|批准|核准|准予))";
+
+    [GeneratedRegex($"{Front}(?:{Ruled}{Ordered}\uE004{Rest}|{Allowed}|(?:聲請)?\uE004(?:{Person}|[之的]|聲請)*{Adverb}{Obtained}\\s*$)")]
+    public static partial Regex Granted();
+
+    [GeneratedRegex($"{Front}(?:(?:{Ruled})(?:後(?![天日])|並){Adverb})?執行\uE004{Rest}")]
+    public static partial Regex Executed();
+
+    [GeneratedRegex($"{Front}\uE004{Rest}")]
+    public static partial Regex Plain();
+
+    [GeneratedRegex("[並且]|後(?![天日])")]
+    public static partial Regex NextStep();
+
+    [GeneratedRegex("將(?:依法|立即|隨即|再|[明翌隔][日天]|(?:[於對由]|在(?!場))[^，,遭被獲經]{0,10})?$|(?:準備|等候|等待|(?<![模虛])擬|預定|打算)[^，,遭被獲經]{0,10}$|待(?:法院|法官|檢方|檢察官|警方)?(?:(?:裁定|裁准|核准|批准)後)?$")]
+    public static partial Regex Planned();
+
+    [GeneratedRegex("(?:不|未|免|撤回)$")]
+    public static partial Regex NotAsked();
+}

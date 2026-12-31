@@ -20,8 +20,14 @@ internal sealed class EventOwners(NewsText news, List<Mention> mentions)
     public IEnumerable<Telling> In(NewsSentence sentence)
     {
         Telling? last = null;
-        return sentence.Clauses.SelectMany(c => c.Triggers, (clause, trigger) => last = new(clause, trigger, Owners(clause, trigger, last), clause.Certainty(trigger)));
+        return sentence.Clauses.SelectMany(c => c.Triggers, (clause, trigger) => last = Tell(clause, trigger, last));
     }
+
+    public Telling Tell(NewsClause clause, EventTrigger trigger, Telling? last) => new(clause, trigger, Owners(clause, trigger, last), clause.Certainty(trigger));
+
+    public string Marked(NewsClause clause) => _marked[clause.Start..clause.End];
+
+    public char MarkOf(Mention person) => _marked[person.At];
 
     public NewsActorBlank? Blank(Telling told)
     {

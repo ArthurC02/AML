@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using Aml.Core.PublicTextReading.NamedPersons;
+using Aml.Core.PublicTextReading.Sentences;
 
 namespace Aml.Core.PublicTextReading.ProcedureEvents;
 
@@ -23,7 +24,17 @@ internal sealed class EventOwners(NewsText news, List<Mention> mentions)
         return sentence.Clauses.SelectMany(c => c.Triggers, (clause, trigger) => last = Tell(clause, trigger, last));
     }
 
-    public Telling Tell(NewsClause clause, EventTrigger trigger, Telling? last) => new(clause, trigger, Owners(clause, trigger, last), clause.Certainty(trigger));
+    public Telling Tell(NewsClause clause, EventTrigger trigger, Telling? last)
+    {
+        var told = new Telling(clause, trigger, Owners(clause, trigger, last), clause.Certainty(trigger));
+        if (told.Owners.Count == 0 && !IsDoneToSomebody(trigger.Type)) return told with { LastPerson = last?.LastPerson, AfterAnothers = last is { AfterAnothers: true } };
+        var refused = (trigger.Type, told.Certainty) == (NewsEventType.Detention, NewsCertainty.Negated);
+        return told with
+        {
+            LastPerson = (told.Whose, clause.Start + trigger.End, clause),
+            AfterAnothers = !refused && last is { LastPerson: { } person } && (last.AfterAnothers || person.Whose != told.Whose),
+        };
+    }
 
     public string Marked(NewsClause clause) => _marked[clause.Start..clause.End];
 
@@ -41,19 +52,44 @@ internal sealed class EventOwners(NewsText news, List<Mention> mentions)
     private List<Mention> Owners(NewsClause clause, EventTrigger trigger, Telling? last)
     {
         var (at, end) = (clause.Start + trigger.At, clause.Start + trigger.End);
-        if (_marked.AsSpan(clause.Start, trigger.At).Contains(OwnerForms.Named)) return Whose(Before(trigger.Type), clause.Start, at);
+        var nobodys = trigger.Type == NewsEventType.Bail && !IsNamedFor(clause, at, last) && (last is { AfterAnothers: true } || !StaysWithTheMatter(clause, at, last));
+        if (_marked.AsSpan(clause.Start, trigger.At).Contains(OwnerForms.Named)) return nobodys ? [] : Whose(Before(trigger.Type), clause.Start, at);
         var after = TakesPerson(trigger.Type) && _marked.AsSpan(end, clause.End - end).Contains(OwnerForms.Named) ? Whose(OwnerForms.Object(), end, clause.End) : [];
         if (after.Count > 0) return after;
         if (last is { Owners.Count: 0 } && IsDoneToSomebody(last.Trigger.Type)) return [];
-        if (!OwnerForms.Subjectless().IsMatch(_marked[clause.Start..at] + OwnerForms.Procedure + _marked[end..clause.End])) return [];
+        var before = _marked[clause.Start..at];
+        var paid = trigger.Type == NewsEventType.Bail && before.EndsWith('元') && OwnerForms.SameMatter().IsMatch(before);
+        if (nobodys || !(paid || OwnerForms.Subjectless().IsMatch(before + OwnerForms.Procedure + _marked[end..clause.End]))) return [];
         return OwnersBefore(clause, last);
+    }
+
+    private bool IsNamedFor(NewsClause clause, int at, Telling? last)
+    {
+        var (whose, end) = last?.LastPerson is { } step && step.End > clause.Start ? (step.Whose, step.End) : (null, clause.Start);
+        return Between(end, at).Any(p => CanOwn(p) && p.Key != whose);
+    }
+
+    private bool StaysWithTheMatter(NewsClause clause, int at, Telling? last)
+    {
+        var step = last?.LastPerson;
+        var named = Between(step?.End ?? clause.Sentence.Start, at).LastOrDefault(CanOwn);
+        if (named is null && step is null) return true;
+        if (named is not null && step is { } told && !told.Whose.Split('|').Contains(named.Key, StringComparer.Ordinal)) return false;
+        var from = named is null ? step!.Value.End : named.At + named.Length;
+        if (from > clause.Start) return OwnerForms.SameMatter().IsMatch(_marked.AsSpan(from, at - from));
+        var rest = from <= step?.Clause.End ? step.Value.Clause.End : _marked.IndexOfAny(SentenceText.ClauseEnds, from);
+        var leaves = step is null ? OwnerForms.OtherCase() : OwnerForms.NotSurelyThisCase();
+        return !leaves.IsMatch(_marked.AsSpan(from, rest - from))
+            && !OwnerForms.NotSurelyThisCase().IsMatch(_marked.AsSpan(clause.Start, at - clause.Start))
+            && OwnerForms.SameMatter().IsMatch(_marked.AsSpan(rest, clause.Start - rest));
     }
 
     private List<Mention> OwnersBefore(NewsClause clause, Telling? last)
     {
         var since = last is { Owners.Count: > 0 } ? last.Clause.Start + last.Trigger.End : clause.Sentence.Start;
         var from = Between(since, clause.Start).LastOrDefault() is { } latest ? latest.At + latest.Length : since;
-        if (OwnerForms.SomebodyElse().IsMatch(news.Blanked.AsSpan(from, Math.Max(0, clause.Start - from)))) return [];
+        if (OwnerForms.SomebodyElse().IsMatch(WrittenBefore(clause, from))) return [];
+        if (last?.LastPerson is { } step && OwnerForms.OtherCase().IsMatch(WrittenBefore(clause, Math.Max(from, step.End)))) return [];
         return People(since, clause.Start) switch
         {
             [] => last?.Owners ?? [],
@@ -61,6 +97,8 @@ internal sealed class EventOwners(NewsText news, List<Mention> mentions)
             _ => [],
         };
     }
+
+    private ReadOnlySpan<char> WrittenBefore(NewsClause clause, int from) => news.Blanked.AsSpan(from, Math.Max(0, clause.Start - from));
 
     private static bool IsDoneToSomebody(NewsEventType type) => type is not (NewsEventType.Investigation or NewsEventType.Search or NewsEventType.Questioning
         or NewsEventType.AssetRestraint or NewsEventType.Appeal or NewsEventType.Confiscation or NewsEventType.Fine);

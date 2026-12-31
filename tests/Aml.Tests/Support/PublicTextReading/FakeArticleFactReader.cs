@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Aml.Core.PublicTextReading.Digest;
 using Aml.Services.Ports;
 
@@ -9,11 +10,11 @@ public sealed class FakeArticleFactReader(Func<string, TimeSpan, IReadOnlyList<A
 
     public StageLimits Limits => FakeStageReader.LlmLimits;
 
-    public List<(string Passages, TimeSpan Timeout)> Calls { get; } = [];
+    public ConcurrentQueue<(string Passages, TimeSpan Timeout)> Calls { get; } = [];
 
     public Task<IReadOnlyList<ArticleFactClaim>?> ReadAsync(string passages, TimeSpan timeout, CancellationToken ct)
     {
-        Calls.Add((passages, timeout));
+        Calls.Enqueue((passages, timeout));
         return Task.FromResult(answer(passages, timeout));
     }
 }

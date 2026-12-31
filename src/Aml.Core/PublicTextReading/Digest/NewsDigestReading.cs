@@ -1,6 +1,7 @@
 using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.PublicTextReading.NewsModels;
 using Aml.Core.PublicTextReading.ProcedureEvents;
+using Aml.Core.SharedKernel.TextCleaning;
 
 namespace Aml.Core.PublicTextReading.Digest;
 
@@ -17,10 +18,23 @@ public sealed record NewsDigestReading(IReadOnlyList<NewsPerson> People, IReadOn
         var actors = People.Select(p => p.Name).Concat(Events.Select(e => e.Actor).OfType<string>()).Distinct(StringComparer.Ordinal);
         lines.AddRange(actors.Select(actor => ActorLine(actor, Events.Where(e => e.Actor == actor), cite)).OfType<string>());
         if (ActorLine(NewsSummaryWords.NotNamed, Events.Where(e => e.ActorBlank == NewsActorBlank.NotNamed), cite) is { } notNamed) lines.Add(notNamed);
-        var unresolved = Events.Where(e => e.ActorBlank == NewsActorBlank.Unresolved).Take(MaxPhrases).ToList();
-        if (unresolved.Count > 0) lines.Add(NewsSummaryWords.ActorEvents(NewsSummaryWords.Unresolved, unresolved.Select(e => NewsSummaryWords.Quoted(e.Phrase(), e.Quote)), cite));
+        var unresolved = UnresolvedByQuote(TextFolding.ForReading(news.Text));
+        if (unresolved.Count > 0) lines.Add(NewsSummaryWords.ActorEvents(NewsSummaryWords.Unresolved, QuotedOnce(unresolved), cite));
         if (Events.Count == 0) lines.Add(NewsSummaryWords.NoEvents);
         return lines;
+    }
+
+    private List<List<NewsEvent>> UnresolvedByQuote(string text) =>
+        [.. Events.Index().Where(e => e.Item.ActorBlank == NewsActorBlank.Unresolved)
+            .GroupBy(e => IsWrittenOnce(e.Item.Quote, text) ? (e.Item.Quote, -1) : ("", e.Index), e => e.Item).Select(told => told.ToList())];
+
+    private static bool IsWrittenOnce(string quote, string text) =>
+        quote.Length > 0 && !quote.EndsWith('…') && text.IndexOf(quote, StringComparison.Ordinal) is >= 0 and var at && at == text.LastIndexOf(quote, StringComparison.Ordinal);
+
+    private static IEnumerable<string> QuotedOnce(List<List<NewsEvent>> groups)
+    {
+        var shown = groups.Take(MaxPhrases).Select(told => NewsSummaryWords.Quoted(string.Join("、", told.Select(e => e.Phrase())), told[0].Quote));
+        return groups.Skip(MaxPhrases).Sum(told => told.Count) is > 0 and var left ? shown.Append(NewsSummaryWords.MoreUnresolved(left)) : shown;
     }
 
     private static string? ActorLine(string actor, IEnumerable<NewsEvent> events, string cite)

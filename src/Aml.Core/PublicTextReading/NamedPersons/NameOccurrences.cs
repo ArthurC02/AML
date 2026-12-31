@@ -13,6 +13,6 @@ internal static class NameOccurrences
     {
         var next = at + length;
         return length == 2 && next < text.Length && TextCharacters.IsCjk(text[next]) && !NameCandidates.AfterName.Contains(text[next], StringComparison.Ordinal)
-            && !SentenceText.StartsWithAny(text.AsSpan(next), NewsRoles.Roles);
+            && !SentenceText.StartsWithAny(text.AsSpan(next), NewsRoles.Roles) && !NameCandidates.InCourt().IsMatch(text, next);
     }
 }

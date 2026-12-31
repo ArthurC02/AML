@@ -40,6 +40,8 @@ internal static class NewsSummaryWords
 
     public static string More(int events) => string.Create(CultureInfo.InvariantCulture, $"另有 {events} 項見引用來源的原句");
 
+    public static string MoreUnresolved(int events) => string.Create(CultureInfo.InvariantCulture, $"另有 {events} 項事件對象待核，見本則新聞的事件清單");
+
     public static string LeadOf(string quote, string cite) => $"報導原句：「{quote}」{cite}。";
 
     public static string GainsOf(IEnumerable<string> gains) => $"報導所載涉案金額（未認定屬於誰）：{Join(gains)}";

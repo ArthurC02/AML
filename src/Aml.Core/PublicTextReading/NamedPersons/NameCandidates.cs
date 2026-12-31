@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Text.RegularExpressions;
 using Aml.Core.PartiesAndLists.NameStatistics;
 using Aml.Core.PublicTextReading.Sentences;
 using Aml.Core.SharedKernel.Normalization.NameForms;
@@ -6,8 +7,17 @@ using Aml.Core.SharedKernel.TextCleaning;
 
 namespace Aml.Core.PublicTextReading.NamedPersons;
 
-internal static class NameCandidates
+internal static partial class NameCandidates
 {
+    [GeneratedRegex(@"\G當庭(?![訊審期外長上後])")]
+    internal static partial Regex InCourt();
+
+    internal static string BeforeInCourt(string text, Group name)
+    {
+        var at = Enumerable.Range(name.Index, name.Length).Skip(2).FirstOrDefault(i => InCourt().IsMatch(text, i), name.Index + name.Length);
+        return text[name.Index..at];
+    }
+
     internal static string? TrimName(string candidate)
     {
         var compound = candidate.Length >= 3 && NativeNameForms.CompoundSurnames.Contains(candidate[..2]);

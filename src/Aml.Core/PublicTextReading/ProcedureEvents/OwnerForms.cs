@@ -16,18 +16,28 @@ internal static partial class OwnerForms
     private const string Undergone = "(?:涉[嫌犯]|接受|[併並]科|(?<!公司|集團|銀行|帳戶|資產|財產|辦公室)[遭被獲經])";
     private const string Paid = @"以?(?:新?[臺台]幣)?[\d,.一兩二三四五六七八九十百千萬億]+元";
     private const string Authority = $"(?:{EventWords.CourtWords}|檢察官|檢方|檢警|檢調|警方|\\p{{IsCJKUnifiedIdeographs}}{{2}}地檢署)";
-    private const string Acting = "(?:向法院|裁定|諭知|諭令|改判|判決|聲請|駁回|依法|准予|許可|不予|獲准|停止|撤銷){0,3}";
+    private const string Acting = "(?:向法院|裁定|諭知|諭令|改判|判決|聲請|駁回|依法|准予|許可|不予|獲准|停止|撤銷|當庭|仍|改){0,3}";
     private const string Opening = @"(?:並且|並|且|而後|隨後|其後|嗣後|隨即|旋即|另|再|後|又|也|亦|仍|已|均|嗣|全案|[於在]?[\d民國昨今前去上本年月日天（）()]{1,16}|[一二三更]{1,2}審){0,3}";
     private const string NobodyNamed = $"(?:$|[^\\p{{L}}\\p{{Co}}]|禁見|[有無]期徒刑|拘役|死刑|求刑|在案|確定|獲准|法辦|偵辦|地檢|{Authority})";
     private const string Pronoun = "(?<!其)他(?![們人])|她(?!們)|該男|該女|渠(?!道)|(?<![尤極])其(?![他中餘實後次])";
 
+    private const string OtherCaseWords = "(?:另案|他案|別案|另件|另宗|另外?一[案起件宗])";
     private const string Unnamed = $"共同被告|被告(?!知)|(?<!涉)嫌犯|犯嫌|嫌疑人|主嫌|{NewsClause.AnotherPersonWords}|{SentenceWords.RelationWords}";
 
     [GeneratedRegex($"(?:{Unnamed}|{NewsClause.SomePeopleWords})(?!\uE000)|{Pronoun}")]
     public static partial Regex Unread();
 
-    [GeneratedRegex($"{Unnamed}|{Pronoun}|[，,][另有0-9]{{0,3}}{NewsClause.SomePeopleWords}")]
+    [GeneratedRegex($"{Unnamed}|{Pronoun}|[，,][另有0-9]{{0,3}}{NewsClause.SomePeopleWords}|[，,][^，,]*{OtherCaseWords}")]
     public static partial Regex SomebodyElse();
+
+    [GeneratedRegex(OtherCaseWords)]
+    public static partial Regex OtherCase();
+
+    [GeneratedRegex($"{OtherCaseWords}|至[於于]|另[一外]|(?<![本全該此同到歸在]|(?<!另)涉)案(?![發情經由])")]
+    public static partial Regex NotSurelyThisCase();
+
+    [GeneratedRegex($@"^(?>[，,、\s]|[本全該此同]案(?:另一場)?|至[於于](?=[^，,]*[本全該此同]案)|(?:偵辦|審理)的(?=[本全該此同]案)|{Paid}|{Authority}|[有無]?(?:羈押之?必要|逃亡之虞|串證之虞)|(?:坦承|否認)(?:犯行|犯罪)|(?:犯罪)?嫌疑重大|情節(?:尚?非)?重大|犯後態度|到案|說明|庭訊|開庭|出庭|訊問|複訊|偵訊|審理|審酌|考量|搜索住處|地院|地檢署|部分|裁定|諭[知令]|當庭|獲准|准予|駁回|禁見|認為|認定|表示|不服|隨[後即]|[\d昨今前年月日時晚上下午天的經由於于後復仍改並且但因])*$")]
+    public static partial Regex SameMatter();
 
     [GeneratedRegex(@"\uE000\uE001*(?=\p{L}{0,8}?(?:表示|指出|說明|強調|認為|透露|指稱|宣布|指控|批評|質疑|呼籲))")]
     public static partial Regex Speaker();

@@ -24,7 +24,7 @@ internal static partial class NewsNames
 
     private static IEnumerable<(int At, int Length)> Names(string text, Regex pattern) =>
         pattern.Matches(text).Take(Mention.MaxMentions)
-            .Select(m => (At: m.Groups["name"].Index, NameCandidates.TrimName(m.Groups["name"].Value)?.Length))
+            .Select(m => (At: m.Groups["name"].Index, NameCandidates.TrimName(NameCandidates.BeforeInCourt(text, m.Groups["name"]))?.Length))
             .Where(x => x.Length is { } length && !NameCandidates.HoldsOrganisation(text, x.At, length)).Select(x => (x.At, x.Length!.Value));
 
     private static (int At, int Length) Dotted(Match m)

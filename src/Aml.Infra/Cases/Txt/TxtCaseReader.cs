@@ -27,7 +27,7 @@ public sealed class TxtCaseReader : ICaseInputFiles
     public const string NotInCaseTable = "NOT_IN_CASE_TABLE";
 
     private static readonly Func<string, bool>[] AnswerKinds =
-        [CaseFiles.ListSearch.IsFile, CaseFiles.RequestedDocuments.IsFile, CaseFiles.JudgmentLookup.IsFile, CaseFiles.LatestSearch.IsFile];
+        [CaseFiles.ListSearch.IsFile, CaseFiles.RequestedDocuments.IsFile, CaseFiles.JudgmentLookup.IsFile, CaseFiles.LatestSearch.IsFile, CaseFiles.NewsReadings.IsFile];
 
     public static CaseInput ReadFiles(IReadOnlyDictionary<string, string> files) =>
         ReadFiles(files.ToDictionary(f => f.Key, f => Encoding.UTF8.GetBytes(f.Value)));
@@ -38,6 +38,7 @@ public sealed class TxtCaseReader : ICaseInputFiles
         var requested = Given(CaseFiles.RequestedDocuments, files);
         var lookup = Given(CaseFiles.JudgmentLookup, files);
         var latest = Given(CaseFiles.LatestSearch, files);
+        Given(CaseFiles.NewsReadings, files);
         var input = ReadExport(CaseExport.Of(files.Where(f => !IsGiven(f.Key)).Select(f => (ProfileFileNames.LastSegment(f.Key), f.Value))),
             retrieved?.Candidates.Select(c => c.ProfileId) ?? []);
         if (!files.Keys.Any(IsGiven)) return input;

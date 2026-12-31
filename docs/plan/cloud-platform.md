@@ -153,3 +153,8 @@ Only the first deployment shows that Cloud Logging reads the line so, what Googl
 - **Where Vertex AI processes a query**, which holds a customer's name: Google's pages do not promise that a regional endpoint keeps the processing in its region, only that the multi-regions `us` and `eu` keep it in theirs ([on Vertex AI](../feature/external-sources.md#on-vertex-ai)), and which Gemini models `asia-east1` serves was not established.
 - **Who holds the judgment source's account**, and which kinds and courts are collected: criminal judgments of every court until set otherwise. Without the account nothing is collected.
 - **The Gemini API's rate limit** for `llm_model`, and its price: at 520 Cases a day with 12 short articles each and three calls an article, about 320 USD a month for Gemini 3.5 Flash-Lite, from the token counts of invented short texts. Real articles are longer.
+
+## Integration checks
+
+- **Local split (`deploy/compose.yaml`):** `powershell -File harness/verify-split.ps1 -Compose` runs under its own compose project name (removing its containers, volumes and images on exit) and checks bank `/health`, internal platform `/health`, `POST /v1/documents` NDJSON `"end":true`, a Case with attached news read by the platform, and a degraded run with `platform` stopped confirming `NotRead` (`PENDING` / `WAIT_OVER`) on the Case's news digest.
+- **Cloud smoke (`deploy/cloud/smoke.sh`):** checks `/health`, WIF bearer auth, unauthenticated refusal, NDJSON `"end":true` through the internal load balancer, `readUrls` / `getDocuments` / `lookupPersons` / `readText`, alert policies, audit logs, and private `*.run.app` refusal (`sh deploy/cloud/tests/scripts.sh smoke` offline).

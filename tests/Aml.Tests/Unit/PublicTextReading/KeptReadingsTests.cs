@@ -100,12 +100,22 @@ public class KeptReadingsTests
     }
 
     [Fact]
-    public async Task Another_analysis_date_is_asked()
+    public async Task When_publication_date_is_missing_the_same_year_is_reused_and_the_next_year_is_asked()
+    {
+        await ReadAsync(Convicted);
+        await _kept.ReadAsync([Convicted], Day.AddDays(1), TestContext.Current.CancellationToken).AllAsync();
+        await _kept.ReadAsync([Convicted], Day.AddYears(1), TestContext.Current.CancellationToken).AllAsync();
+
+        Assert.Equal(["P-2", "P-2"], _platform.Asked);
+    }
+
+    [Fact]
+    public async Task When_publication_date_is_present_another_analysis_date_is_reused()
     {
         await ReadAsync(Indicted);
-        await _kept.ReadAsync([Indicted], Day.AddDays(1), TestContext.Current.CancellationToken).AllAsync();
+        await _kept.ReadAsync([Indicted], Day.AddYears(1), TestContext.Current.CancellationToken).AllAsync();
 
-        Assert.Equal(["P-1", "P-1"], _platform.Asked);
+        Assert.Equal(["P-1"], _platform.Asked);
     }
 
     [Fact]

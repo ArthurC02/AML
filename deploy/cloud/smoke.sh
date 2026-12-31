@@ -8,7 +8,7 @@ U=$(tofu output -raw platform_url) A=$(tofu output -raw platform_address) H=${U#
 BH="aml-bank-host@$P.iam.gserviceaccount.com"
 [ -n "$P" ] && [ -n "$U" ] && [ -n "$A" ] || { fail "no project_id in terraform.tfvars, or no outputs (tofu init)"; exit 1; }
 TOKEN=${SMOKE_TOKEN:-$(gcloud auth print-identity-token --impersonate-service-account="$BH" --audiences="$U" 2>/dev/null)}
-api() { curl -s -w '\n%{http_code}' --resolve "$H:443:$A" -X "$1" -H "${4:+Authorization: Bearer $4}" -H 'Content-Type: application/json' ${3:+-d "$3"} "$U$2"; }
+api() { curl -sN -w '\n%{http_code}' --resolve "$H:443:$A" -X "$1" -H "${4:+Authorization: Bearer $4}" -H 'Content-Type: application/json' ${3:+-d "$3"} "$U$2"; }
 code() { printf '%s\n' "$1" | tail -n 1; }
 
 [ -n "$TOKEN" ] || { fail "token: set SMOKE_TOKEN, or get the right to impersonate $BH"; exit 1; }
@@ -21,6 +21,7 @@ c=$(code "$(api GET /health)"); case $c in 401|403) ok "no credentials refused (
 r=$(api POST /v1/documents "{\"urls\":[\"${SMOKE_PAGE_URL:-}\"],\"waitSeconds\":60}" "$TOKEN"); id=$(printf '%s\n' "$r" | grep -o '"documentId":"[0-9a-f]\{64\}"' | head -1 | cut -d'"' -f4)
 [ -n "$id" ] && ok "page received ($id)" || { fail "readUrls: no document id (SMOKE_PAGE_URL set? status $(code "$r"))"; exit 1; }
 i=0; while [ $i -lt 5 ] && ! printf '%s\n' "$r" | grep -q '"complete":true'; do r=$(api POST /v1/documents/lookup "{\"documentIds\":[\"$id\"],\"waitSeconds\":60}" "$TOKEN"); i=$((i+1)); done
+printf '%s\n' "$r" | grep -q '"end":true' && ok "NDJSON stream ended cleanly" || fail "NDJSON stream missing end marker"
 printf '%s\n' "$r" | grep -q '"status":"READ"' && ok "page READ" || fail "page not READ: $(printf '%s\n' "$r" | grep -o '"status":"[A-Z]*"\|"problem":"[^"]*"' | head -2 | tr '\n' ' ')"
 printf '%s\n' "$r" | grep -qE '張文華|[\]u5F35[\]u6587[\]u83EF' && ok "page names the person" || fail "page reading does not name 張文華"
 i=0; f=; while [ $i -lt 16 ] && [ -z "$f" ]; do r=$(api POST /v1/lookups '{"nameForms":["張文華"],"subjectKind":"NATURAL_PERSON","sources":["WEB_PAGE"]}' "$TOKEN"); printf '%s\n' "$r" | grep '"complete":true' | grep -q "$id" && f=1 || { i=$((i+1)); sleep "${POLL:-30}"; }; done

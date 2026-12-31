@@ -23,8 +23,10 @@ case "$auth" in
     /v1/documents/lookup) if ! cnt lk 1; then out "{\"end\":true,\"complete\":false,\"pending\":[\"$id\"]}" 200; else
         if f read; then st='"status":"FAILED","problem":"TIMEOUT"'; else st='"status":"READ"'; fi
         pn=$name; f name && pn=nobody
-        out "{\"documentId\":\"$id\",\"document\":{$st,\"persons\":[{\"name\":\"$pn\"}]}}
-{\"end\":true,\"complete\":true,\"pending\":[]}" 200; fi ;;
+        end='
+{"end":true,"complete":true,"pending":[]}'
+        f stream && end=
+        out "{\"documentId\":\"$id\",\"document\":{$st,\"persons\":[{\"name\":\"$pn\"}]}}$end" 200; fi ;;
     /v1/lookups) p="\"coverage\":{\"indexReadAt\":\"2026-12-24T00:00:00+00:00\"},\"persons\":[{\"document\":{\"documentId\":\"$id\"}}],\"leftOut\":0}"
         case "$body" in *'"subjectKind":"NATURAL_PERSON"'*) ;; *) out '{"type":"/api/v1/codes/INVALID_REQUEST"}' 400; exit 0 ;; esac
         case "$body" in *'"sources":["WEB_PAGE"]'*) ;; *) out "{\"complete\":false,\"incomplete\":[\"JUDGMENTS_NOT_COLLECTED\"],$p" 200; exit 0 ;; esac

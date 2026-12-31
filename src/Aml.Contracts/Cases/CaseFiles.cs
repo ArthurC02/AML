@@ -4,6 +4,7 @@ using Aml.Contracts.Json;
 using Aml.Core.Cases;
 using Aml.Core.Cases.JudgmentLookups;
 using Aml.Core.PartiesAndLists.Retrieval;
+using Aml.Core.PublicTextReading;
 using Aml.Core.PublicTextReading.Documents;
 using Aml.Core.Search;
 
@@ -65,4 +66,7 @@ public static class CaseFiles
 
     public static CaseFile<LatestSearch> LatestSearch { get; } =
         new("網頁搜尋.json", search => search is { SearchId: not null, DocumentsNotRead: >= 0 }, "Not a Case's latest search");
+
+    public static CaseFile<IReadOnlyDictionary<string, NewsReading>> NewsReadings { get; } =
+        new("新聞閱讀.json", readings => readings.Values.All(reading => reading is not null), "Not a Case's news readings");
 }

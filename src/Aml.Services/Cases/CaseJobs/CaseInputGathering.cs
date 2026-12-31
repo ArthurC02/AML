@@ -13,7 +13,8 @@ public sealed class CaseInputGathering(ICaseStore cases, CaseDocumentsService do
 {
     public async Task<GatheredInput> SentAsync(CaseId caseId, CaseUpload sent, CancellationToken ct)
     {
-        var (files, input) = (sent.Files, caseFiles.Read(sent.Files));
+        IReadOnlyDictionary<string, byte[]> files = sent.Files.Where(f => !CaseFiles.NewsReadings.IsFile(f.Key)).ToDictionary(f => f.Key, f => f.Value, StringComparer.OrdinalIgnoreCase);
+        var input = caseFiles.Read(files);
         if (sent.SearchList) (files, input) = With(files, await CaseListSearch.FilesAsync(lists, input.Subject, files.Keys, ct).ConfigureAwait(false));
         var pages = await documents.ReceiveAsync(caseId, (sent.PageUrls ?? []).Union(input.NewsUrlsToRead(clock.Today(timeZone), rules), StringComparer.Ordinal), ct).ConfigureAwait(false);
         if (pages.Count > 0) (files, input) = With(files, pages);

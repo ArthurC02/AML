@@ -106,6 +106,7 @@ row health smoke.sh "OK   evidence-api /health 200" "FAIL evidence-api /health n
 row ready smoke.sh "OK   aml-search Ready" "FAIL aml-search not Ready"
 row noauth smoke.sh "OK   no credentials refused (403)" "FAIL no credentials answered 200"
 row receive smoke.sh "OK   page received" "FAIL readUrls: no document id"
+row stream smoke.sh "OK   NDJSON stream ended cleanly" "FAIL NDJSON stream missing end marker"
 row read smoke.sh "OK   page READ" "FAIL page not READ"
 row name smoke.sh "OK   page names the person" "FAIL page reading does not name"
 row lookup smoke.sh "OK   lookupPersons finds the page" "FAIL lookupPersons does not find"

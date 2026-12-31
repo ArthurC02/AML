@@ -1,10 +1,12 @@
 using System.Diagnostics;
+using Aml.Contracts.Cases;
 using Aml.Core.Cases;
 using Aml.Core.Cases.Explanation;
 using Aml.Core.Cases.State;
 using Aml.Core.IdentityAdjudication.MatchWeights;
 using Aml.Core.PublicTextReading;
 using Aml.Core.PublicTextReading.Digest;
+using Aml.Core.PublicTextReading.Documents;
 using Aml.Core.SharedKernel;
 using Aml.Services.Host;
 using Aml.Services.Ports;
@@ -19,13 +21,14 @@ public sealed class CaseService(ICaseStore store, TimeProvider clock, TimeZoneIn
     {
         using var activity = AmlTelemetry.Source.StartActivity("AnalyzeCase")?.SetTag("aml.case_id", basis.CaseId.ToString());
         var started = Stopwatch.GetTimestamp();
-        var (analysed, digests) = await reading.ReadAsync(gathered.Input, clock.Today(timeZone), write, ct).ConfigureAwait(false);
+        var pinned = await PinnedReadingsAsync(basis, ct).ConfigureAwait(false);
+        var (analysed, digests, files) = await reading.ReadAsync(gathered, new(clock.Today(timeZone), write, pinned), ct).ConfigureAwait(false);
         var explanation = ExplanationBuilder.Build(analysed, digests);
         var lineage = await profiles.OfAsync(gathered, analysed, ct).ConfigureAwait(false);
         explanation = explanation with { ChangesFromPreviousRevision = await ChangesSinceEffectiveRevisionAsync(basis, analysed.Analysis, ct).ConfigureAwait(false) };
         var record = new AnalysisRecord(basis.CaseId, basis.NextRevision(), analysed.Analysis, explanation,
             lineage with { NewsModelVersion = NewsModelVersion(explanation) }, QualityOf(analysed, explanation), clock.GetUtcNow());
-        var accepted = await WriteAsync(basis, record, new(gathered.Files, CaseWorkflowJob.After(record, workflow), write.Ends), write.BeforeWrite, ct).ConfigureAwait(false);
+        var accepted = await WriteAsync(basis, record, new(files, CaseWorkflowJob.After(record, workflow), write.Ends), write.BeforeWrite, ct).ConfigureAwait(false);
         Observe(record, started, activity);
         return accepted;
     }
@@ -54,6 +57,12 @@ public sealed class CaseService(ICaseStore store, TimeProvider clock, TimeZoneIn
         activity?.SetTag("aml.case_result", record.CaseResult.ToString());
     }
 
+    private async Task<IReadOnlyDictionary<string, NewsReading>?> PinnedReadingsAsync(CaseRecord basis, CancellationToken ct)
+    {
+        if (basis.CurrentRevision == 0) return null;
+        return await store.LatestInputAsync(basis.CaseId, ct).ConfigureAwait(false) is { } held ? CaseFiles.NewsReadings.In(held) : null;
+    }
+
     private async Task<IReadOnlyList<PairChange>?> ChangesSinceEffectiveRevisionAsync(CaseRecord basis, CaseAnalysis analysis, CancellationToken ct)
     {
         if (basis.EffectiveRevision is not { } effective) return null;
@@ -62,18 +71,49 @@ public sealed class CaseService(ICaseStore store, TimeProvider clock, TimeZoneIn
     }
 }
 
+internal sealed record ReadingContext(DateOnly AsOf, RevisionWrite Write, IReadOnlyDictionary<string, NewsReading>? Pinned);
+
 public sealed class CaseReading(INewsStageReadings readings, IdentityRules rules)
 {
-    internal async Task<(AnalysedCase Analysed, IReadOnlyList<IReadOnlyList<NewsDigest>> Digests)> ReadAsync(CaseInput input, DateOnly asOf, RevisionWrite write, CancellationToken ct)
+    internal async Task<(AnalysedCase Analysed, IReadOnlyList<IReadOnlyList<NewsDigest>> Digests, IReadOnlyDictionary<string, string> Files)> ReadAsync(GatheredInput gathered, ReadingContext context, CancellationToken ct)
     {
-        var made = await MadeAsync(CaseAnalyzer.NewsReadingRequests(input), asOf, write.IfNewsNotRead, ct).ConfigureAwait(false);
+        var (input, asOf, requests) = (gathered.Input, context.AsOf, CaseAnalyzer.NewsReadingRequests(gathered.Input));
+        var keys = requests.ToDictionary(r => r.ReadingKey, r => KeptReadings.ContentKey(r, asOf), StringComparer.Ordinal);
+        var made = await ReadAllAsync(requests, keys, context, ct).ConfigureAwait(false);
         var stages = made.Where(r => r.Value.Stage is not null).ToDictionary(r => r.Key, r => r.Value.Stage!, StringComparer.Ordinal);
         var analysis = CaseAnalyzer.Analyze(input, asOf, stages, rules);
-        if (!write.IfStageAnswerMissing && analysis.StageAnswerMissing()) throw new StageAnswerMissingException();
-        return (new(input, analysis, asOf, rules, readings.NewsModel), CaseNews.Digests(input, made));
+        if (!context.Write.IfStageAnswerMissing && analysis.StageAnswerMissing()) throw new StageAnswerMissingException();
+        var files = WithReadings(gathered.Files, keys, made);
+        return (new(input with { SourceHashes = WithReadingsHash(input.SourceHashes, files) }, analysis, asOf, rules, readings.NewsModel), CaseNews.Digests(input, made), files);
     }
 
-    private async Task<IReadOnlyDictionary<string, NewsReading>> MadeAsync(IReadOnlyList<NewsStageRequest> requests, DateOnly asOf, UnreadNews? ifNotRead, CancellationToken ct)
+    private static Dictionary<string, string>? WithReadingsHash(IReadOnlyDictionary<string, string>? hashes, Dictionary<string, string> files)
+    {
+        if (hashes is null) return null;
+        var named = new Dictionary<string, string>(hashes.Where(h => !CaseFiles.NewsReadings.IsFile(h.Key)), StringComparer.Ordinal);
+        if (files.GetValueOrDefault(CaseFiles.NewsReadings.FileName) is { } kept) named[CaseFiles.NewsReadings.FileName] = DocumentRecord.TextHash(kept);
+        return named;
+    }
+
+    private async Task<IReadOnlyDictionary<string, NewsReading>> ReadAllAsync(IReadOnlyList<NewsStageRequest> requests, Dictionary<string, string> keys, ReadingContext context, CancellationToken ct)
+    {
+        var pinned = context.Pinned;
+        var reused = requests.Where(r => pinned is not null && pinned.TryGetValue(keys[r.ReadingKey], out var held) && held.IsWhole())
+            .ToDictionary(r => r.ReadingKey, r => pinned![keys[r.ReadingKey]], StringComparer.Ordinal);
+        var missing = requests.Where(r => !reused.ContainsKey(r.ReadingKey)).ToList();
+        var made = await MadeAsync(missing, context.AsOf, context.Write.IfNewsNotRead, ct).ConfigureAwait(false);
+        return reused.Concat(made).ToDictionary(r => r.Key, r => r.Value, StringComparer.Ordinal);
+    }
+
+    private static Dictionary<string, string> WithReadings(IReadOnlyDictionary<string, string> files, Dictionary<string, string> keys, IReadOnlyDictionary<string, NewsReading> made)
+    {
+        var whole = made.Where(r => r.Value.IsWhole()).GroupBy(r => keys[r.Key], StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First().Value, StringComparer.Ordinal);
+        var updated = new Dictionary<string, string>(files.Where(f => !CaseFiles.NewsReadings.IsFile(f.Key)), StringComparer.Ordinal);
+        if (whole.Count > 0) updated[CaseFiles.NewsReadings.FileName] = CaseFiles.NewsReadings.Write(whole);
+        return updated;
+    }
+
+    private async Task<IReadOnlyDictionary<string, NewsReading>> MadeAsync(List<NewsStageRequest> requests, DateOnly asOf, UnreadNews? ifNotRead, CancellationToken ct)
     {
         var made = new Dictionary<string, NewsReading>(StringComparer.Ordinal);
         if (requests.Count == 0) return made;

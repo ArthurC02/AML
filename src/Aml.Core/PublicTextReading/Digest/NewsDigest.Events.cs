@@ -19,9 +19,9 @@ public static partial class NewsDigests
     private static IEnumerable<PlacedEvent> OnePerOwner(List<Telling> told, SentenceAmounts amounts)
     {
         var read = Event(told, amounts.Of(told));
-        var at = told[0].Clause.Sentence.TextStart;
-        if (amounts.Owners.Blank(told[0]) is { } blank) return [new(read with { ActorBlank = blank }, at)];
-        return told[0].Owners.Select(o => new PlacedEvent(read with { Actor = amounts.Owners.ShownAs(o), ActorMatch = o.Match }, at));
+        var placed = new PlacedEvent(read, told[0].Clause.Sentence.TextStart) { Steps = told.ConvertAll(t => t.At) };
+        if (amounts.Owners.Blank(told[0]) is { } blank) return [placed with { Event = read with { ActorBlank = blank } }];
+        return told[0].Owners.Select(o => placed with { Event = read with { Actor = amounts.Owners.ShownAs(o), ActorMatch = o.Match } });
     }
 
     private static NewsEvent Event(List<Telling> told, string? amount)

@@ -36,7 +36,7 @@ internal sealed partial class JudgmentOrder
         var sentenced = ordered.Where(o => o.Event.Type == NewsEventType.Conviction).Select(o => o.Event.Actor).ToHashSet();
         var ownCharge = _people.Exists(p => p.Ruling.OnlyDefendant) ? charges.FirstOrDefault()?.Event : null;
         return ordered.Select(o => sentenced.Contains(o.Event.Actor) ? o : Charged(o, ownCharge))
-            .Concat(told.Except(charges).Where(t => !(places.Contains(t.At) && t.Event.Type is NewsEventType.Conviction or NewsEventType.Acquittal))).OrderBy(t => t.At);
+            .Concat(told.Except(charges).DistinctBy(t => (t.Event, t.At)).Where(t => !(places.Contains(t.At) && t.Event.Type is NewsEventType.Conviction or NewsEventType.Acquittal))).OrderBy(t => t.At);
     }
 
     private static PlacedEvent Charged(PlacedEvent told, NewsEvent? charge) => told.Event is { Actor: not null, Offences.Count: 0 } && charge is not null

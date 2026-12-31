@@ -23,6 +23,8 @@ internal sealed record ProcedureOccurrence(NewsEventType Type, ProcedureState St
     public required NewsActorBlank? Blank { get; init; }
     public required IReadOnlyList<CandidateOwner> Candidates { get; init; }
     public required DigestStanding Digest { get; init; }
+    public required SourcePlace Clause { get; init; }
+    public required IReadOnlyList<int> Rows { get; init; }
 }
 
 internal sealed partial class ProcedureTrace
@@ -50,8 +52,8 @@ internal sealed partial class ProcedureTrace
     {
         var read = _owners.In(sentence).ToList();
         var unread = sentence.Clauses.SelectMany(c => UnreadWord().Matches(c.Read),
-            (c, m) => _owners.Tell(c, new(NewsEventType.Detention, m), read.LastOrDefault(t => At(t) < c.Start + m.Index)));
-        var told = read.Concat(unread).OrderBy(At).ToList();
+            (c, m) => _owners.Tell(c, new(NewsEventType.Detention, m), read.LastOrDefault(t => t.At < c.Start + m.Index)));
+        var told = read.Concat(unread).OrderBy(t => t.At).ToList();
         return told.Select((t, i) => Occurrence(t, new(t, Marked(t.Clause), Part(t, told.ElementAtOrDefault(i - 1), told.ElementAtOrDefault(i + 1))), read.Contains(t)));
     }
 
@@ -65,8 +67,6 @@ internal sealed partial class ProcedureTrace
             after?.Clause == told.Clause ? Parted(told.Trigger.End, after.Trigger.At, after.Trigger.At) : clause.Length);
     }
 
-    private static int At(Telling told) => told.Clause.Start + told.Trigger.At;
-
     private ProcedureOccurrence Occurrence(Telling told, SaidState said, bool read) =>
         new(told.Trigger.Type, said.State, told.Certainty, Step(told))
         {
@@ -76,6 +76,8 @@ internal sealed partial class ProcedureTrace
             Blank = _owners.Blank(told),
             Candidates = [.. Candidates(told)],
             Digest = read ? Kept(told) : DigestStanding.WordNotRead,
+            Clause = Place(told.Clause.Start, told.Clause.End - told.Clause.Start),
+            Rows = [.. _digest.Index().Where(row => row.Item.Event.Type == told.Trigger.Type && row.Item.Steps.Contains(told.At)).Select(row => row.Index)],
         };
 
     private SourcePlace Step(Telling told)

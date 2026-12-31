@@ -1,4 +1,5 @@
 using Aml.Core.PublicTextReading.Digest;
+using Aml.Core.PublicTextReading.ProcedureEvents;
 
 namespace Aml.Tests.Unit.PublicTextReading;
 
@@ -138,6 +139,38 @@ public sealed class ProcedureTraceTests
     [InlineData("被告李小乞說逮捕王大明。", "李小乞 NameNotSettled, 王大明 Owner")]
     public void A_person_who_is_not_the_one_has_the_reason_from_the_reading(string news, string expected) =>
         Assert.Equal(expected, string.Join(", ", Assert.Single(ProcedureTrace.Of(new(news), ["王大明"])).Candidates.Select(c => $"{c.Name} {c.Standing}")));
+
+    [Theory]
+    [InlineData("王男遭逮捕，林女遭起訴。", "逮捕@3 王男遭逮捕@0 [Arrest Stated 王男]", "起訴@9 林女遭起訴@6 [Indictment Stated 林女]")]
+    [InlineData("王男遭聲請羈押，法院駁回聲請。", "羈押@5 王男遭聲請羈押@0 [Detention Requested 王男]")]
+    [InlineData("王男遭逮捕，另案法院裁定交保。", "逮捕@3 王男遭逮捕@0 [Arrest Stated 王男]", "交保@12 另案法院裁定交保@6 [Bail Stated -]")]
+    [InlineData("王男遭逮捕，林女遭逮捕。", "逮捕@3 王男遭逮捕@0 [Arrest Stated 王男]", "逮捕@9 林女遭逮捕@6 [Arrest Stated 林女]")]
+    [InlineData("王男遭逮捕，王男遭逮捕。", "逮捕@3 王男遭逮捕@0 [Arrest Stated 王男]", "逮捕@9 王男遭逮捕@6 [Arrest Stated 王男]")]
+    [InlineData("法院裁定羈押王大明、被告李小文。", "羈押@4 法院裁定羈押王大明、被告李小文@0 [Detention Stated 王大明,Detention Stated 李小文]")]
+    [InlineData("🚓王男遭逮捕。", "逮捕@5 🚓王男遭逮捕@0 [Arrest Stated 王男]")]
+    [InlineData("王大明經裁准羈押，當晚送押。", "羈押@6 王大明經裁准羈押@0 [Detention Stated 王大明]", "送押@11 當晚送押@9 []")]
+    [InlineData("法院裁定羈押王大明、被告李小文，王大明遭羈押。", "羈押@4 法院裁定羈押王大明、被告李小文@0 [Detention Stated 王大明,Detention Stated 李小文]", "羈押@20 王大明遭羈押@16 [Detention Stated 王大明]")]
+    public void Each_step_has_its_clause_and_only_the_rows_that_are_surely_its_own(string news, params string[] expected)
+    {
+        var rows = NewsDigests.ReadDigest(new(news), ["王大明"]).Events;
+        Assert.Equal(expected, ProcedureTrace.Of(new(news), ["王大明"]).Select(o =>
+            $"{news[o.Trigger.Start..o.Trigger.End]}@{o.Trigger.Start} {news[o.Clause.Start..o.Clause.End]}@{o.Clause.Start} [{string.Join(",", o.Rows.Select(r => $"{rows[r].Type} {rows[r].Certainty} {rows[r].Actor ?? "-"}"))}]"));
+    }
+
+    [Fact]
+    public void A_row_read_from_a_judgments_order_stands_behind_no_step()
+    {
+        var news = RulingTexts.OrderedJudgment.Replace("，處有", "，判處有", StringComparison.Ordinal);
+        Assert.Equal([NewsEventType.Indictment, NewsEventType.Conviction], NewsDigests.ReadDigest(new(news), ["張文華"]).Events.Select(e => e.Type));
+        Assert.Equal(["Indictment 0", "Conviction "], ProcedureTrace.Of(new(news), ["張文華"]).Select(o => $"{o.Type} {string.Join(",", o.Rows)}"));
+    }
+
+    [Fact]
+    public void A_step_whose_row_the_limit_cut_takes_no_row_of_its_like()
+    {
+        var told = ProcedureTrace.Of(new(string.Concat(Enumerable.Repeat("王大明遭起訴。", 99)) + "已遭逮捕，亦遭逮捕。"), ["王大明"]);
+        Assert.Equal(["99", ""], told.TakeLast(2).Select(o => string.Join(",", o.Rows)));
+    }
 
     [Fact]
     public void An_event_past_the_digests_limit_is_told_as_dropped()

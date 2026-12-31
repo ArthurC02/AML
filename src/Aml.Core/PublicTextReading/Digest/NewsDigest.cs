@@ -116,7 +116,10 @@ public sealed record NewsDigest(
 
 internal sealed record PlacedPerson(NewsPerson Person, IReadOnlyList<DocumentMention> Mentions);
 
-internal sealed record PlacedEvent(NewsEvent Event, int At);
+internal sealed record PlacedEvent(NewsEvent Event, int At)
+{
+    public IReadOnlyList<int> Steps { get; init; } = [];
+}
 
 public static partial class NewsDigests
 {

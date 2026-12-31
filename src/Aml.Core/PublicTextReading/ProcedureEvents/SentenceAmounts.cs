@@ -7,7 +7,8 @@ internal sealed record Telling(NewsClause Clause, EventTrigger Trigger, List<Men
     public (string Whose, int End, NewsClause Clause)? LastPerson { get; init; }
     public bool AfterAnothers { get; init; }
 
-    public string Whose => Owners.Count > 0 ? string.Join('|', Owners.Select(o => o.Key)) : $"{Clause.Start + Trigger.At}";
+    public int At => Clause.Start + Trigger.At;
+    public string Whose => Owners.Count > 0 ? string.Join('|', Owners.Select(o => o.Key)) : $"{At}";
 }
 
 internal sealed record SentenceAmounts(List<Telling> Told, EventOwners Owners)

@@ -219,6 +219,8 @@ The event model is a multi-label classifier over event types, certainty variants
 
 A correct answer on an annotated row does not guarantee a correct document reading: an extra NER entity creates extra questions, a missed entity prevents a question, and the reader aggregates and filters afterwards. Count independent positive documents alongside rows before rebalancing.
 
+For person attribution, score each person at a particular procedure occurrence and also count how often the complete set of people is right. Use the [reading trace](../feature/watchlist-and-adverse-information.md#news-digest) to distinguish a missing trigger or an unresolved owner before grouping from a link lost when forming the digest. Keep unverified output separate. In 15 selected articles the experimental reader found 67 of 71 agreed links with 25 false positives. The experimental Case path matched 21 links, with only 1 of 10 shared procedures complete. These counts cannot tell how many links grouping lost. Check the same occurrence before and after grouping on fresh articles, including refusals, before considering wider use.
+
 ### Acceptance has three gates
 
 The acceptance gate is the Profile-person score below, passed for the **same selected NER/event pair** on dev (161 documents) and on dev2 (29 documents), each on its own, by the rule in [how a change is judged](#how-a-change-is-judged). The strict score over all persons, the primary NER and event scores and the [KYC aggregate](#kyc-acceptance-on-the-two-development-sets) are reported beside it and decide nothing.

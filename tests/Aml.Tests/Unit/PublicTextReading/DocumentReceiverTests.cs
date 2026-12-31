@@ -1,6 +1,7 @@
 using Aml.Core.PublicTextReading.Documents;
 using Aml.Services.Ports;
 using Aml.Services.PublicTextReading.Documents;
+using static Aml.Tests.PlatformDocumentWire;
 
 namespace Aml.Tests.Unit.PublicTextReading;
 
@@ -8,9 +9,6 @@ namespace Aml.Tests.Unit.PublicTextReading;
 public class DocumentReceiverTests
 {
     private const string Url = "https://news.example.test/a/1";
-    private static readonly DateTimeOffset T0 = new(2026, 12, 5, 0, 0, 0, TimeSpan.Zero);
-
-    private static DocumentId Id(int n) => DocumentId.Parse(n.ToString("x64", System.Globalization.CultureInfo.InvariantCulture));
 
     private sealed class Store : IDocumentStore
     {
@@ -43,11 +41,11 @@ public class DocumentReceiverTests
         var ct = TestContext.Current.CancellationToken;
         var store = new Store();
         foreach (var (n, status) in new[] { (1, DocumentStatus.Read), (3, DocumentStatus.Refused), (4, DocumentStatus.Failed) })
-            store.Documents[Id(n)] = new(Id(n), $"https://news.example.test/{n}", status, T0, FetchedAt: T0);
+            store.Documents[Numbered(n)] = new(Numbered(n), $"https://news.example.test/{n}", status, T0, FetchedAt: T0);
 
-        var read = await new DocumentReceiver(store, new ManualTimeProvider(T0)).GetAllAsync([Id(1), Id(2), Id(3), Id(4), Id(1)], TimeSpan.FromSeconds(30), ct).ToListAsync(ct);
+        var read = await new DocumentReceiver(store, new ManualTimeProvider(T0)).GetAllAsync([Numbered(1), Numbered(2), Numbered(3), Numbered(4), Numbered(1)], TimeSpan.FromSeconds(30), ct).ToListAsync(ct);
 
-        Assert.Equal([(Id(1), (DocumentStatus?)DocumentStatus.Read), (Id(2), null), (Id(3), DocumentStatus.Refused), (Id(4), DocumentStatus.Failed)],
+        Assert.Equal([(Numbered(1), (DocumentStatus?)DocumentStatus.Read), (Numbered(2), null), (Numbered(3), DocumentStatus.Refused), (Numbered(4), DocumentStatus.Failed)],
             read.Select(p => (p.DocumentId, p.Record?.Status)));
     }
 

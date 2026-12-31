@@ -14,13 +14,6 @@ public class ProfileExportReaderTests
         ProfileExportReader.ParseProfile(string.Concat(ProfileHead
             .Concat(cells.Split('|').Select((cell, i) => $"{i + 1}\t{kind}\t{cell}")).Select(l => l + "\n")));
 
-    private static SourceProfile TxtProfile(string notes) => ProfileExportReader.ParseProfile(string.Join('\n',
-        "Profile_ID:\t1", "記錄類型:\tPerson", "性別:\tMale", "已故?:\tFalse", "狀態:\tActive",
-        "主要名稱:", "編號\t名字\t姓", "1\tWen-hua\tChang", "OSN\t張文華",
-        "國家資料:", "編號\t類型\t國家", "1\tCitizenship\tTaiwan",
-        "類別:", "編號\t描述1\t描述2", "1\tSpecial Interest Person (SIP)\tFraud",
-        $"Watchlist ProfileNotes: {notes}") + "\n");
-
     [Fact]
     public void Blank_lines_and_padding_do_not_count_against_the_notes_cap()
     {
@@ -28,10 +21,10 @@ public class ProfileExportReaderTests
         var line = half + new string(' ', 33) + new string('\t', 33) + new string('　', 33) + half;
         var padded = string.Join("\n\n", Enumerable.Repeat(line, 101));
         Assert.InRange(padded.Length, 40_000, 41_000);
-        var p = TxtProfile("Profile: " + padded);
+        var p = PairInputs.TxtProfile("Profile: " + padded);
         Assert.DoesNotContain(Finding.NotesTruncated, p.Findings);
         Assert.DoesNotContain("  ", p.Notes!.Raw, StringComparison.Ordinal);
-        Assert.Contains(Finding.NotesTruncated, TxtProfile("Profile: " + string.Concat(Enumerable.Repeat("Sample text. ", 3077))).Findings);
+        Assert.Contains(Finding.NotesTruncated, PairInputs.TxtProfile("Profile: " + string.Concat(Enumerable.Repeat("Sample text. ", 3077))).Findings);
     }
 
     [Theory]

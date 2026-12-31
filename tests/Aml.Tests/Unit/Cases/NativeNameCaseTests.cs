@@ -3,7 +3,6 @@ using Aml.Core.Cases.Assessment;
 using Aml.Core.Cases.Explanation;
 using Aml.Core.IdentityAdjudication;
 using Aml.Core.IdentityAdjudication.DecisionOrder;
-using Aml.Core.PartiesAndLists.Parties;
 using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Dates;
@@ -15,17 +14,12 @@ public class NativeNameCaseTests
 {
     private const string Roman = "Chang Wen-Hua";
 
-    private static ScreenedSubject Customer(string[] names) =>
-        new(SubjectRole.Customer, null, names, Gender.Male, new PartialDate(1980, 5, 20), ["TW"], null, null, null, null, [], []);
-
-    private static SourceProfile Profile(string[] names) =>
-        new(ProfileKey.Of("DJ:1"), Gender.Male, names, [new PartialDate(1980)], ["TW"], [], [new SourceCategory("Special Interest Person (SIP)", "Fraud")],
-            [], [], [], null, [], []);
+    private static SourceProfile Profile(string[] names) => PairInputs.Listed(names) with { DatesOfBirth = [new PartialDate(1980)] };
 
     [Fact]
     public void The_name_evidence_and_the_explanation_show_both_forms()
     {
-        var s = Customer(["張文華", Roman]);
+        var s = PairInputs.Customer("張文華", Roman);
         var p = Profile([Roman, "章文華"]);
         var name = IdentityDecisionPolicy.Decide(s, p).Evidence[EvidenceGroup.Name];
         const string Note = "羅馬拼音姓名相同，但中文姓名不同：客戶姓名「張文華」、名單 DJ:1 姓名「章文華」；同音不同字可能是另一人，未自動判定，請覆核";

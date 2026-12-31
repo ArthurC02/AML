@@ -117,6 +117,8 @@ public sealed class JudgmentWorld : IDisposable
 
     public async Task<IReadOnlyList<DocumentId>> FindAsync(string name) => (await _index.ReadAsync(Ct)).Find([name], [DocumentSource.Judgment]);
 
+    public void SourceFails() => Server.Instead = operation => operation == "JDoc" ? new(HttpStatusCode.InternalServerError) : null;
+
     public bool Marked(string judgment) => Cloud.Names.Contains($"pending/judgment-{IdOf(judgment)}");
 
     public void Dispose()

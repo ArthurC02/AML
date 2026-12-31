@@ -5,7 +5,6 @@ using System.Text;
 using System.Text.Json.Nodes;
 using Aml.Core.PublicTextReading.Documents;
 using Aml.Core.PublicTextReading.NewsModels.Asking;
-using Aml.Core.Search;
 using Aml.Core.SharedKernel.TextCleaning;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
@@ -23,7 +22,7 @@ public sealed class PlatformRoleDocumentTests : PlatformRoleTestBase
     [InlineData(true, 0)]
     public async Task A_document_by_url_or_by_search_is_read_by_acquisition_and_answered_by_evidence_api(bool searched, int facts)
     {
-        await using var search = CloudRoles.Host("search", _cloud, _clock, services: s => s.AddSingleton<IWebSearch>(new RoleWebSearch(Url)));
+        await using var search = Search();
         using var arrivals = new Arrivals(search.Server.CreateHandler());
         await using var acquisition = CloudRoles.Host("acquisition", _cloud, _clock, web: CloudRoles.Web(() => (HttpStatusCode.OK, "text/html", Article)));
         await using var evidence = CloudRoles.Host("evidence-api", _cloud, _clock, arrivals);

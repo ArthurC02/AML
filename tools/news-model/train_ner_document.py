@@ -13,6 +13,7 @@ from transformers import AutoModelForTokenClassification
 sys.path.insert(0, str(Path(__file__).parent))
 import ner_document as document
 import train_ner as ner
+from ner_optimization import progress
 
 
 def digest(path):
@@ -132,7 +133,6 @@ def training_setup(epochs, lr, groups, head, parent):
 
 
 def epoch_step(head, groups, optimizer, steps, step):
-    steps, started = steps
     head.train()
     random.shuffle(groups)
     seen = 0
@@ -149,14 +149,9 @@ def epoch_step(head, groups, optimizer, steps, step):
         optimizer.zero_grad()
         step += 1
         seen += len(batch)
-        progress(step, steps, loss, started)
+        progress(step, loss, steps)
     assert seen == len(groups)
     return step
-
-
-def progress(step, steps, loss, started):
-    if step % 20 == 0:
-        print(f"step {step}/{steps} loss {loss.item():.4f} {time.time() - started:.0f}s", flush=True)
 
 
 def main():

@@ -1,15 +1,12 @@
 using Aml.Core.PublicTextReading.Documents;
 using Aml.Services.PublicTextReading.Documents;
+using static Aml.Tests.PlatformDocumentWire;
 
 namespace Aml.Tests.Resilience.PublicTextReading;
 
 [Resilience(typeof(DocumentReceiver))]
 public class DocumentReceiverWaitTests
 {
-    private static readonly DateTimeOffset T0 = new(2026, 12, 5, 0, 0, 0, TimeSpan.Zero);
-
-    private static DocumentId Id(int n) => DocumentId.Parse(n.ToString("x64", System.Globalization.CultureInfo.InvariantCulture));
-
     private static DocumentRecord Document(DocumentId id, DocumentStatus status) =>
         new(id, $"https://news.example.test/{id.ToString()[^4..]}", status, T0, Problem: status is DocumentStatus.Refused or DocumentStatus.Failed ? "ROBOTS_DISALLOWED" : null,
             FetchedAt: status == DocumentStatus.Pending ? null : T0);
@@ -32,12 +29,12 @@ public class DocumentReceiverWaitTests
     {
         var ct = TestContext.Current.CancellationToken;
         var store = new SettlingDocumentStore();
-        store.Documents[Id(1)] = Document(Id(1), DocumentStatus.Pending);
-        store.Documents[Id(2)] = Document(Id(2), DocumentStatus.Read);
+        store.Documents[Numbered(1)] = Document(Numbered(1), DocumentStatus.Pending);
+        store.Documents[Numbered(2)] = Document(Numbered(2), DocumentStatus.Read);
 
-        var read = await Service(store, new ManualTimeProvider(T0)).GetAllAsync([Id(1), Id(2)], TimeSpan.Zero, ct).ToListAsync(ct);
+        var read = await Service(store, new ManualTimeProvider(T0)).GetAllAsync([Numbered(1), Numbered(2)], TimeSpan.Zero, ct).ToListAsync(ct);
 
-        Assert.Equal([Id(2)], read.Select(p => p.DocumentId));
+        Assert.Equal([Numbered(2)], read.Select(p => p.DocumentId));
         Assert.Equal([2], store.Reads);
     }
 
@@ -47,21 +44,21 @@ public class DocumentReceiverWaitTests
         var ct = TestContext.Current.CancellationToken;
         var clock = new ManualTimeProvider(T0);
         var store = new SettlingDocumentStore();
-        store.Documents[Id(1)] = Document(Id(1), DocumentStatus.Pending);
-        store.Documents[Id(2)] = Document(Id(2), DocumentStatus.Read);
-        await using var read = Service(store, clock).GetAllAsync([Id(1), Id(2)], TimeSpan.FromSeconds(30), ct).GetAsyncEnumerator(ct);
+        store.Documents[Numbered(1)] = Document(Numbered(1), DocumentStatus.Pending);
+        store.Documents[Numbered(2)] = Document(Numbered(2), DocumentStatus.Read);
+        await using var read = Service(store, clock).GetAllAsync([Numbered(1), Numbered(2)], TimeSpan.FromSeconds(30), ct).GetAsyncEnumerator(ct);
 
         Assert.True(await read.MoveNextAsync());
-        Assert.Equal(Id(2), read.Current.DocumentId);
+        Assert.Equal(Numbered(2), read.Current.DocumentId);
         var next = read.MoveNextAsync().AsTask();
         await PollAsync(store, clock, ct);
         await WaitingAsync(clock, ct);
         Assert.False(next.IsCompleted);
-        store.Documents[Id(1)] = Document(Id(1), DocumentStatus.Read);
+        store.Documents[Numbered(1)] = Document(Numbered(1), DocumentStatus.Read);
         await PollAsync(store, clock, ct);
 
         Assert.True(await next);
-        Assert.Equal((Id(1), DocumentStatus.Read), (read.Current.DocumentId, read.Current.Record!.Status));
+        Assert.Equal((Numbered(1), DocumentStatus.Read), (read.Current.DocumentId, read.Current.Record!.Status));
         Assert.False(await read.MoveNextAsync());
         Assert.Equal([2, 1, 1], store.Reads);
         Assert.Equal(T0.AddSeconds(2), clock.GetUtcNow());
@@ -73,9 +70,9 @@ public class DocumentReceiverWaitTests
         var ct = TestContext.Current.CancellationToken;
         var clock = new ManualTimeProvider(T0);
         var store = new SettlingDocumentStore();
-        store.Documents[Id(1)] = Document(Id(1), DocumentStatus.Pending);
+        store.Documents[Numbered(1)] = Document(Numbered(1), DocumentStatus.Pending);
 
-        var reading = Service(store, clock).GetAllAsync([Id(1)], TimeSpan.FromSeconds(3), ct).ToListAsync(ct).AsTask();
+        var reading = Service(store, clock).GetAllAsync([Numbered(1)], TimeSpan.FromSeconds(3), ct).ToListAsync(ct).AsTask();
         for (var poll = 0; poll < 3; poll++) await PollAsync(store, clock, ct);
 
         Assert.Empty(await reading);
@@ -87,7 +84,7 @@ public class DocumentReceiverWaitTests
     {
         var ct = TestContext.Current.CancellationToken;
         var store = new SettlingDocumentStore();
-        DocumentId[] ids = [.. Enumerable.Range(1, 500).Select(Id)];
+        DocumentId[] ids = [.. Enumerable.Range(1, 500).Select(Numbered)];
         foreach (var id in ids) store.Documents[id] = Document(id, DocumentStatus.Read);
 
         var read = await Service(store, new ManualTimeProvider(T0)).GetAllAsync(ids, TimeSpan.Zero, ct).ToListAsync(ct);
@@ -104,7 +101,7 @@ public class DocumentReceiverWaitTests
     {
         var ct = TestContext.Current.CancellationToken;
         var store = new SettlingDocumentStore();
-        DocumentId[] ids = [.. Enumerable.Range(1, count).Select(Id), Id(1)];
+        DocumentId[] ids = [.. Enumerable.Range(1, count).Select(Numbered), Numbered(1)];
         foreach (var id in ids) store.Documents[id] = Document(id, DocumentStatus.Read);
 
         var reading = Service(store, new ManualTimeProvider(T0)).GetAllAsync(ids, TimeSpan.FromSeconds(waitSeconds), ct).ToListAsync(ct).AsTask();
@@ -119,8 +116,8 @@ public class DocumentReceiverWaitTests
         var ct = TestContext.Current.CancellationToken;
         var clock = new ManualTimeProvider(T0);
         var store = new SettlingDocumentStore();
-        store.Documents[Id(1)] = Document(Id(1), DocumentStatus.Pending);
-        var reading = Service(store, clock).GetAllAsync([Id(1)], TimeSpan.FromSeconds(2.5), ct).ToListAsync(ct).AsTask();
+        store.Documents[Numbered(1)] = Document(Numbered(1), DocumentStatus.Pending);
+        var reading = Service(store, clock).GetAllAsync([Numbered(1)], TimeSpan.FromSeconds(2.5), ct).ToListAsync(ct).AsTask();
 
         await PollAsync(store, clock, ct);
         await PollAsync(store, clock, ct);
@@ -136,8 +133,8 @@ public class DocumentReceiverWaitTests
         using var cancel = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
         var clock = new ManualTimeProvider(T0);
         var store = new SettlingDocumentStore();
-        store.Documents[Id(1)] = Document(Id(1), DocumentStatus.Pending);
-        var reading = Service(store, clock).GetAllAsync([Id(1)], TimeSpan.FromSeconds(30), cancel.Token).ToListAsync(cancel.Token).AsTask();
+        store.Documents[Numbered(1)] = Document(Numbered(1), DocumentStatus.Pending);
+        var reading = Service(store, clock).GetAllAsync([Numbered(1)], TimeSpan.FromSeconds(30), cancel.Token).ToListAsync(cancel.Token).AsTask();
 
         await WaitingAsync(clock, TestContext.Current.CancellationToken);
         await cancel.CancelAsync();
@@ -152,12 +149,12 @@ public class DocumentReceiverWaitTests
         var ct = TestContext.Current.CancellationToken;
         var clock = new ManualTimeProvider(T0);
         var store = new SettlingDocumentStore();
-        store.Documents[Id(1)] = Document(Id(1), DocumentStatus.Pending);
-        var reading = Service(store, clock).GetAllAsync([Id(1)], TimeSpan.FromSeconds(30), ct).ToListAsync(ct).AsTask();
+        store.Documents[Numbered(1)] = Document(Numbered(1), DocumentStatus.Pending);
+        var reading = Service(store, clock).GetAllAsync([Numbered(1)], TimeSpan.FromSeconds(30), ct).ToListAsync(ct).AsTask();
 
-        store.Documents.TryRemove(Id(1), out _);
+        store.Documents.TryRemove(Numbered(1), out _);
         await PollAsync(store, clock, ct);
 
-        Assert.Equal([(Id(1), (DocumentRecord?)null)], (await reading).Select(p => (p.DocumentId, p.Record)));
+        Assert.Equal([(Numbered(1), (DocumentRecord?)null)], (await reading).Select(p => (p.DocumentId, p.Record)));
     }
 }

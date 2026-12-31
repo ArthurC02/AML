@@ -1,19 +1,14 @@
-import hashlib
 import json
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 import train_ev_reviewed as trainer
+from reviewed_inputs import sha
 
 
 class SmokeComplete(Exception):
     pass
-
-
-def _sha(path):
-    with Path(path).open("rb") as f:
-        return hashlib.file_digest(f, "sha256").hexdigest()
 
 
 def _make_step_hook(original_step, state):
@@ -41,7 +36,7 @@ def _run_smoke(original_step, state, sources):
     else:
         raise AssertionError("GPU smoke did not stop after two optimizer calls")
     assert state["steps"] == 2 and state["mask_calls"] == 32
-    assert all(_sha(name) == digest for name, digest in sources.items())
+    assert all(sha(name) == digest for name, digest in sources.items())
     payload = {
         "optimizer_calls": state["steps"],
         "device": "cuda",
@@ -66,7 +61,7 @@ def main():
         "train_ev_reviewed.py",
         "reviewed_inputs.py",
     )
-    sources = {name: _sha(name) for name in names}
+    sources = {name: sha(name) for name in names}
     ev.OUT = "models/ev-gpu-smoke"
     originals = (trainer.random.shuffle, trainer.random.random, torch.optim.AdamW.step)
     state = {"mask_calls": 0, "steps": 0}

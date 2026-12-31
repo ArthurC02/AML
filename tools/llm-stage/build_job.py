@@ -36,10 +36,6 @@ def sha(b):
     return hashlib.sha256(b).hexdigest()
 
 
-def source(s):
-    return pathlib.Path(gold.COURT + s + ".jsonl" if s in gold.COURT_SETS else gold.REPORT + s + "-stage.jsonl")
-
-
 def forms(p):
     ms = list(dict.fromkeys(p["mentions"]))
     return [m for m in ms if len(m) >= 2] or ms
@@ -57,7 +53,7 @@ def data_line(d):
 def eval_bytes(s):
     if s == "fresh1":
         return (pathlib.Path(paths.TRAIN) / "measurements/fresh1/fresh1.jsonl").read_bytes()
-    with open(source(s), encoding="utf-8") as f:
+    with open(gold.source(s), encoding="utf-8") as f:
         return "".join(data_line(json.loads(line)) for line in f).encode("utf-8")
 
 

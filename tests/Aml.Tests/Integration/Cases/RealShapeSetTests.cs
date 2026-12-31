@@ -2,7 +2,6 @@ using Aml.Core.Cases.Conditions;
 using Aml.Core.IdentityAdjudication;
 using Aml.Core.PublicTextReading;
 using Aml.Core.PublicTextReading.Stages;
-using Aml.Core.SharedKernel;
 using Aml.Infra.Cases.Txt;
 using Aml.Tests.Synthetic;
 
@@ -68,7 +67,7 @@ public class RealShapeSetTests
         var outcomes = SyntheticMeasure.Run([.. Set.Value.Select(c => c.Case)], SyntheticAssumptions.Default.AsOf);
         string KindOf(PairOutcome o) => o.Truth.Tags.FirstOrDefault(t => t.StartsWith("dated-role:", StringComparison.Ordinal) || t.StartsWith("notes-event:", StringComparison.Ordinal)
             || t.StartsWith("notes-birth:", StringComparison.Ordinal) || t.StartsWith("death-opening:", StringComparison.Ordinal)) ?? "plain";
-        static bool Hinted(PairOutcome o) => o.Alert!.Identity.Evidence.GetValueOrDefault(EvidenceGroup.TemporalRole)?.Detail == ReasonCodes.AgeImplausibleAtDocument;
+        static bool Hinted(PairOutcome o) => DocumentAgeInputs.Hints(o.Alert!.Identity);
         Assert.All(outcomes.Where(Hinted), o => Assert.Equal((IdentityDecision.Review, 1), (o.Alert!.Identity.Decision, o.Alert.Identity.Stage3Row)));
         var noMatch = outcomes.Where(o => o.Alert!.Identity.Decision == IdentityDecision.NoMatch).ToList();
         Assert.Equal(3, noMatch.Count);

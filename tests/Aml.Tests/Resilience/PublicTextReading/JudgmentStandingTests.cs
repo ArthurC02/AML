@@ -1,4 +1,3 @@
-using System.Net;
 using Aml.Core.PublicTextReading.Documents;
 using Aml.Infra.PublicTextReading.GoogleCloud.Documents;
 using Aml.Services.Ports;
@@ -39,7 +38,7 @@ public sealed class JudgmentStandingTests : JudgmentCollectorTestBase
         Changed(9, JudgmentWorld.First);
         if (stored is Case.Read or Case.FactsDue) Published(JudgmentWorld.First);
         if (stored == Case.NoMainText) _world.Server.Texts[JudgmentWorld.First] = " ";
-        if (stored == Case.Failed) SourceFails();
+        if (stored == Case.Failed) _world.SourceFails();
         await _world.CollectAsync();
     }
 
@@ -50,8 +49,6 @@ public sealed class JudgmentStandingTests : JudgmentCollectorTestBase
         await _world.RunAsync(JudgmentWorld.First, stored == Case.Failed ? LastTry : 0);
         _world.Cloud.ChangesLeft = null;
     }
-
-    private void SourceFails() => _world.Server.Instead = operation => operation == "JDoc" ? new(HttpStatusCode.InternalServerError) : null;
 
     private async Task StoppedAfterItsMarkerAsync()
     {

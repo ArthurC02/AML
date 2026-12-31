@@ -132,5 +132,7 @@ Questions that need a decision of the bank or the user. When one is answered, th
 
 ## Models and training material
 
+- **Is Gemini 3.5 Flash-Lite as good a stage reader as the measured Gemma?** The [stage figures](model-training.md#stage-readers) are Gemma's, taken through Ollama's own `/api/chat`; the deployed model and the `chat/completions` endpoint were never run on those labelled sets. On 50 public articles (2026-12-28, 140 calls, about 0.07 USD) 6 of its 39 stages were wrong; the harmful two gave a person another's step (a victim read as indicted, a police spokesman as alleged), and two read a case that is not criminal as `ACQUITTED`. Comparing the two person by person needs the labelled sets sent to the API: the user's word, for the call and the cost. Whether `gemini-3.7-flash` is tried is open too.
+- **A key that expires.** `StageModels:LlmApiKey` is read once, at the start. The Gemini API key does not expire within a run; a Vertex access token does after an hour and would then answer 401, so Vertex needs a token source first.
 - **Token vectors sent to Colab.** The token vectors of 278 bank documents (233 MB, no text, no token numbers) were uploaded to Colab for a design that was then rejected. Such vectors can be turned back into approximate text. Was that within what the user allowed?
 - **Samples of public releases.** Each sample gathered after the first rests on the user's word as the tools' owner recorded it, not confirmed here ([samples](model-training.md#why-the-gate-is-not-passed)). Who reads them, and may they be used at all?

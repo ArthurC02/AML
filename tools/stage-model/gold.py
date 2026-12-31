@@ -49,8 +49,12 @@ def person_stage(doc, p):
     return stage(x for e in doc["events"] if e["mention"] in ms and "prior" not in e["labels"] for x in e["labels"])
 
 
-def _read_jsonl(path):
-    with open(path, encoding="utf-8") as f:
+def source(s):
+    return COURT + s + ".jsonl" if s in COURT_SETS else REPORT + s + "-stage.jsonl"
+
+
+def read_set(name):
+    with open(source(name), encoding="utf-8") as f:
         return [json.loads(line) for line in f]
 
 
@@ -59,9 +63,8 @@ def _read_tsv(path):
         return [line.rstrip("\r\n").split("\t") for line in f]
 
 
-def _verify_set(name, court, out):
-    src = COURT + name + ".jsonl" if court else REPORT + name + "-stage.jsonl"
-    docs = _read_jsonl(src)
+def _verify_set(name, out):
+    docs = read_set(name)
     mine = {(d["doc"], p["id"]): person_stage(d, p) for d in docs for p in suspects(d)}
     n_rows = sum(len(suspects(d)) for d in docs)
     lines = _read_tsv(os.path.join(out, name + ".tsv"))
@@ -83,7 +86,7 @@ def _verify_set(name, court, out):
 def verify(court=False, out=None):
     target = out or paths.STAGE_EVAL_OUT
     names = [s for s in (COURT_SETS if court else SETS) if not paths.held([s])]
-    results = [_verify_set(s, court, target) for s in names]
+    results = [_verify_set(s, target) for s in names]
     return all(results)
 
 

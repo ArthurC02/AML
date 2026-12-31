@@ -15,10 +15,6 @@ TAG = "gemma4_12b-it-q4_K_M"
 DL = paths.DOWNLOADS
 
 
-def source(s):
-    return gold.COURT + s + ".jsonl" if s in gold.COURT_SETS else gold.REPORT + s + "-stage.jsonl"
-
-
 def earlier(s):
     return DL + ("aml48" if s in gold.COURT_SETS else "aml45") + "/out/" + TAG + "/" + s + ".jsonl"
 
@@ -56,7 +52,7 @@ def _tally(ref, one, al):
 
 
 def score(s, one_path, all_path):
-    with open(source(s), encoding="utf-8") as f:
+    with open(gold.source(s), encoding="utf-8") as f:
         docs = [d for d in (json.loads(line) for line in f) if gold.suspects(d)]
     ref = {(d["doc"], str(p["id"])): gold.person_stage(d, p) for d in docs for p in gold.suspects(d)}
     one_recs, all_recs = load(one_path), load(all_path)

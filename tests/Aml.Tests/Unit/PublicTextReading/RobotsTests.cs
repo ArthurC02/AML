@@ -48,7 +48,7 @@ public class RobotsTests
     private static (HttpStatusCode, string, byte[]) Site(string path) => path switch
     {
         "/robots.txt" => (HttpStatusCode.OK, "text/plain", Encoding.UTF8.GetBytes("User-agent: *\nDisallow: /secret")),
-        "/page" => (HttpStatusCode.OK, "text/html", Encoding.UTF8.GetBytes("<p>ok</p>")),
+        "/page" => WebStub.Html("<p>ok</p>"),
         "/huge" => (HttpStatusCode.OK, "application/pdf", new byte[PoliteFetcher.MaxBytes + 1]),
         "/go-secret" => (HttpStatusCode.Found, "location:/secret/2", []),
         "/go-page" => (HttpStatusCode.MovedPermanently, "location:/page", []),
@@ -76,7 +76,7 @@ public class RobotsTests
         {
             "/robots.txt" => (HttpStatusCode.Found, "location:/robots", []),
             "/robots" => (HttpStatusCode.OK, "text/plain", "User-agent: *\nDisallow: /secret"u8.ToArray()),
-            _ => (HttpStatusCode.OK, "text/html", "<p>x</p>"u8.ToArray()),
+            _ => WebStub.Html("<p>x</p>"),
         });
         using var fetcher = new PoliteFetcher("test-agent", TimeSpan.Zero, WebStub.Dns(), handler);
         Assert.NotNull((await fetcher.GetAsync(new Uri("https://example.test/page"), TestContext.Current.CancellationToken)).Page);

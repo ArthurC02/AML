@@ -53,7 +53,9 @@ dotnet run --file tools/llm-stage/ProfileNames.cs -- http://127.0.0.1:11434 <out
 
 Set `AML_TRAIN` to the training workspace and `AML_COLAB_HOME` to the Colab runner's shared job directory. The host uses Python's standard library and Bash. On the L4 VM the job installs Ollama, pulls the listed tags and uses its local server.
 
-## Run the inference (the deployed 12B q4_K_M)
+## Run the measured Gemma 12B q4_K_M configuration
+
+Deployment uses Gemini 3.5 Flash-Lite.
 
 ```bash
 python -I -X utf8 tools/llm-stage/selfcheck.py

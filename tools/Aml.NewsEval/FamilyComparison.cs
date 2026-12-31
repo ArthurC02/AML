@@ -1,7 +1,5 @@
 using System.Globalization;
 using System.Numerics;
-using System.Security.Cryptography;
-using System.Text;
 using System.Text.Json;
 using Counts = NewsGate.Counts;
 
@@ -36,18 +34,16 @@ internal sealed class FamilyComparison
             _ => throw new InvalidDataException()
         };
         var canonical = string.Join('\n', assignment.OrderBy(x => x.Key, StringComparer.Ordinal).Select(x => $"{x.Key}={x.Value}"));
-        if (Hash(canonical) != expected) throw new InvalidDataException();
+        if (NewsGate.Digest(canonical) != expected) throw new InvalidDataException();
         return new(assignment);
     }
 
-    private static string Hash(string value) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
-
     internal int DocumentCount => _assignment.Count;
-    internal string FamilyOf(string document) => _assignment[Hash(document)[..16]];
+    internal string FamilyOf(string document) => _assignment[NewsGate.Digest(document)[..16]];
 
     internal void Add(string document, Counts before, Counts now, Counts removed, Counts added)
     {
-        var key = Hash(document)[..16];
+        var key = NewsGate.Digest(document)[..16];
         if (!_assignment.TryGetValue(key, out var id)) throw new InvalidDataException();
         _seen.Add(key);
         if (!_families.TryGetValue(id, out var f)) _families.Add(id, f = new Family());
@@ -148,7 +144,7 @@ internal sealed class FamilyComparison
         var rng = new FamilyDraws();
         if (!Enumerable.Range(0, 12).Select(_ => rng.Next(48)).SequenceEqual([27, 11, 7, 37, 15, 19, 41, 44, 18, 5, 33, 17]))
             throw new InvalidDataException();
-        var test = new FamilyComparison(new() { [Hash("a")[..16]] = "1", [Hash("b")[..16]] = "1", [Hash("c")[..16]] = "2" });
+        var test = new FamilyComparison(new() { [NewsGate.Digest("a")[..16]] = "1", [NewsGate.Digest("b")[..16]] = "1", [NewsGate.Digest("c")[..16]] = "2" });
         test.Add("a", new(4, 1, 2), new(5, 1, 1), default, new(1, 0, 0));
         test.Add("b", new(3, 0, 1), new(3, 0, 1), new(1, 0, 0), new(1, 0, 0));
         test.Add("c", new(0, 0, 2), new(1, 0, 1), default, new(1, 0, 0));

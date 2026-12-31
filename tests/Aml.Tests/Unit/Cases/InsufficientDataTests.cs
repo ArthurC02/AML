@@ -16,15 +16,9 @@ namespace Aml.Tests.Unit.Cases;
 public class InsufficientDataTests
 {
     private static readonly PartyIdentification Passport = new("PASSPORT", "P12345678", "TW");
-    private static readonly PartialDate Born = new(1980, 5, 20);
-
-    private static readonly ScreenedSubject Complete =
-        new(SubjectRole.Customer, null, ["張文華"], Gender.Male, Born, ["TW"], Passport, null, null, null, [], []);
-
-    private static readonly SourceProfile Listed =
-        new(ProfileKey.Of("DJ:1"), Gender.Male, ["張文華"], [], ["TW"], [], [new SourceCategory("Special Interest Person (SIP)", "Fraud")], [], [], [], null, [], []);
-
-    private static readonly SourceProfile ListedWithBirthDate = Listed with { DatesOfBirth = [Born] };
+    private static readonly ScreenedSubject Complete = PairInputs.Customer() with { Identification = Passport };
+    private static readonly SourceProfile Listed = PairInputs.Listed();
+    private static readonly SourceProfile ListedWithBirthDate = PairInputs.ListedBorn(PairInputs.Born);
     private static readonly SourceProfile ListedWithIdentification = Listed with { Identifications = [Passport] };
 
     private static (ScreenedSubject Subject, SourceProfile Profile) Pair(string input) => input switch

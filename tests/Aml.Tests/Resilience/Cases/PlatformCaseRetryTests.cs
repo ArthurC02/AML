@@ -1,13 +1,8 @@
 using System.Net;
 using System.Net.Http.Json;
-using Aml.Core.Cases;
 using Aml.Core.PublicTextReading.Digest;
-using Aml.Infra.Cases.Txt;
 using Aml.Services.Cases.CaseJobs;
-using Aml.Services.Ports;
-using Aml.Tests.Synthetic;
 using Microsoft.AspNetCore.Mvc.Testing;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace Aml.Tests.Resilience.Cases;
 
@@ -20,23 +15,17 @@ public sealed class PlatformCaseRetryTests : IAsyncDisposable
 
     public ValueTask DisposeAsync() => _api.DisposeAsync();
 
-    private static readonly SyntheticCase Case = SyntheticCaseGenerator.Generate()
-        .First(c => !c.Html && CaseAnalyzer.StageReadingRequests(TxtCaseReader.ReadFiles(c.Files)).Count > 0);
-
     private WebApplicationFactory<Program> Split(HttpMessageHandler platform) =>
         _api.OnPlatform(platform, ("Batch:MaxAttempts", "1"), ("Batch:RetryDelay", "00:00:00"), ("Batch:PollInterval", "00:00:00.050"));
 
     private static Task<HttpResponseMessage> CreateAsync(HttpClient client) =>
-        client.PostAsJsonAsync("/api/v1/cases", new { subjectRef = "s-down", triggerEventId = "evt-split", files = Case.Files }, Ct);
+        client.PostAsJsonAsync("/api/v1/cases", new { subjectRef = "s-down", triggerEventId = "evt-split", files = SplitCases.WithNews.Files }, Ct);
 
     private sealed class Down(HttpStatusCode status, string body) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
             Task.FromResult(new HttpResponseMessage(status) { Content = new StringContent(body, System.Text.Encoding.UTF8, "application/json") });
     }
-
-    private static async Task<UnreadNews?> NewsNotReadAsync(WebApplicationFactory<Program> host, string caseId, int revision) =>
-        (await host.Services.GetRequiredService<ICaseStore>().GetAnalysisAsync(new(caseId), revision, Ct))!.Explanation.NewsNotRead();
 
     [Theory]
     [InlineData(HttpStatusCode.ServiceUnavailable, "")]
@@ -49,7 +38,7 @@ public sealed class PlatformCaseRetryTests : IAsyncDisposable
         var analysed = await client.AnalysedAsync(CreateAsync(client));
 
         Assert.Equal(("1", "RUNNING", "READ_NEWS"), (analysed.At("currentRevision"), analysed.At("progress/state"), analysed.At("progress/step")));
-        Assert.Equal(UnreadNews.Pending, await NewsNotReadAsync(split, analysed.At("caseId")!, 1));
+        Assert.Equal(UnreadNews.Pending, (await split.AnalysisAsync(analysed.At("caseId")!)).Explanation.NewsNotRead());
     }
 
     [Fact]
@@ -62,6 +51,6 @@ public sealed class PlatformCaseRetryTests : IAsyncDisposable
         var finished = await client.FinishedCaseAsync(await client.AnalysedIdAsync(CreateAsync(client)));
 
         Assert.Equal("2", finished.At("currentRevision"));
-        Assert.Null(await NewsNotReadAsync(split, finished.At("caseId")!, 2));
+        Assert.Null((await split.AnalysisAsync(finished.At("caseId")!, 2)).Explanation.NewsNotRead());
     }
 }

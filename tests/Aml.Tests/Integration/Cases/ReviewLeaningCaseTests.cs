@@ -6,7 +6,6 @@ using Aml.Core.IdentityAdjudication;
 using Aml.Core.PartiesAndLists;
 using Aml.Core.PartiesAndLists.Parties;
 using Aml.Core.PartiesAndLists.Profiles;
-using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Dates;
 
 namespace Aml.Tests.Integration.Cases;
@@ -25,10 +24,9 @@ public class ReviewLeaningCaseTests
     [InlineData(false)]
     public void The_summary_and_the_report_word_a_leaning_REVIEW_as_not_matching_under_review(bool statedDifference)
     {
-        var s = new ScreenedSubject(SubjectRole.Customer, null, ["張文華"], Gender.Male, new PartialDate(1980, 5, 20), ["TW"], null, null, null, null, [], []);
-        var p = new SourceProfile(ProfileKey.Of("DJ:1"), null, ["張文華"], [], ["TW"], [], [new SourceCategory("Special Interest Person (SIP)", "Fraud")], [], [], [], null, [], []);
+        var p = PairInputs.Listed() with { Gender = null };
         IReadOnlyList<NewsItem> news = [new(null, "標題", "某報", new PartialDate(2026, 11, 20), statedDifference ? "張文華（女）涉嫌詐欺。" : "張文華涉嫌詐欺。")];
-        var input = new CaseInput(s, [new CandidateRow("張文華", new("1"), null)], new Dictionary<ProfileId, SourceProfile> { [new("1")] = p },
+        var input = new CaseInput(PairInputs.Customer(), [new CandidateRow("張文華", new("1"), null)], new Dictionary<ProfileId, SourceProfile> { [new("1")] = p },
             new Dictionary<ProfileId, IReadOnlyList<NewsItem>> { [new("1")] = news }, []);
         var analysis = CaseAnalyzer.Analyze(input, asOf: new DateOnly(2026, 12, 16));
         var explanation = ExplanationBuilder.Build(input, analysis);

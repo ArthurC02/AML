@@ -36,6 +36,9 @@ internal static partial class FsTrain
     private sealed record Settings(string Directory, int Cases, int Profiles, int Minimum, int Version,
         int[] TrainingSeeds, int[] CalibrationSeeds, int[] TestSeeds);
 
+    internal static int[] Seeds(IReadOnlyDictionary<string, string> options, string key, string fallback) =>
+        options.GetValueOrDefault(key, fallback).Split(',').Select(value => int.Parse(value, CultureInfo.InvariantCulture)).ToArray();
+
     private static Settings Read(IReadOnlyDictionary<string, string> options)
     {
         if (!options.TryGetValue("out", out var directory))
@@ -48,14 +51,11 @@ internal static partial class FsTrain
             return value;
         }
 
-        int[] Seeds(string key, string fallback) => options.GetValueOrDefault(key, fallback)
-            .Split(',').Select(value => int.Parse(value, CultureInfo.InvariantCulture)).ToArray();
-
         int cases = Positive("cases", "5000"), profiles = Positive("profiles", "12000"), minimum = Positive("minimum", "5");
         int version = Positive("version", "1");
-        var trainingSeeds = Seeds("trainingSeeds", "101,102,103");
-        var calibrationSeeds = Seeds("calibrationSeeds", "201,202,203");
-        var testSeeds = Seeds("testSeeds", "301,302,303");
+        var trainingSeeds = Seeds(options, "trainingSeeds", "101,102,103");
+        var calibrationSeeds = Seeds(options, "calibrationSeeds", "201,202,203");
+        var testSeeds = Seeds(options, "testSeeds", "301,302,303");
         int[] seeds = [.. trainingSeeds, .. calibrationSeeds, .. testSeeds];
         if (seeds.Distinct().Count() != seeds.Length)
             throw new ArgumentException("Seeds must be distinct within and across all three cohorts.");

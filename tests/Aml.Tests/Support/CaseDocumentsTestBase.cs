@@ -41,6 +41,9 @@ public abstract class CaseDocumentsTestBase : ServiceTestBase
 
     protected static DocumentId Id(int n) => DocumentId.Of(Url(n));
 
+    protected static CaseUpload Upload(IReadOnlyDictionary<string, string> files, params string[] urls) =>
+        new(files.ToDictionary(f => f.Key, f => System.Text.Encoding.UTF8.GetBytes(f.Value)), PageUrls: urls);
+
     protected static Task NoWrite() => Task.CompletedTask;
 
     protected void Serve(params int[] documents)

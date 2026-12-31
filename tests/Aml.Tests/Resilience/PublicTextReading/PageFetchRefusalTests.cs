@@ -1,5 +1,4 @@
 using System.Net;
-using System.Text;
 using Aml.Core.PublicTextReading.Documents;
 using Aml.Infra.PublicTextReading.Web;
 using Aml.Infra.PublicTextReading.Web.Fetch;
@@ -20,8 +19,8 @@ public class PageFetchRefusalTests
         var stub = new WebStub(u => u.AbsolutePath switch
         {
             "/huge" => (HttpStatusCode.OK, "text/html", new byte[PoliteFetcher.MaxBytes + 1]),
-            "/deep" => (HttpStatusCode.OK, "text/html", Encoding.UTF8.GetBytes(string.Concat(Enumerable.Repeat("<div>", 5_000)) + "內文")),
-            "/nested" => (HttpStatusCode.OK, "text/html", Encoding.UTF8.GetBytes(string.Concat(Enumerable.Repeat("<div>", 200_000)) + "內文")),
+            "/deep" => WebStub.Html(string.Concat(Enumerable.Repeat("<div>", 5_000)) + "內文"),
+            "/nested" => WebStub.Html(string.Concat(Enumerable.Repeat("<div>", 200_000)) + "內文"),
             _ => (HttpStatusCode.NotFound, "text/html", []),
         });
         using var fetcher = new PoliteFetcher("test-agent", TimeSpan.Zero, WebStub.Dns(), stub);
@@ -36,7 +35,7 @@ public class PageFetchRefusalTests
         {
             ("down.example.test", "/robots.txt") => (HttpStatusCode.BadGateway, "text/plain", []),
             ("news.example.test", "/robots.txt") => (HttpStatusCode.MovedPermanently, "location:http://10.0.0.5/robots.txt", []),
-            _ => (HttpStatusCode.OK, "text/html", "<p>x</p>"u8.ToArray()),
+            _ => WebStub.Html("<p>x</p>"),
         });
         using var fetcher = new PoliteFetcher("test-agent", TimeSpan.Zero, WebStub.Dns(), stub);
         var ct = TestContext.Current.CancellationToken;

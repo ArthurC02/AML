@@ -1,19 +1,13 @@
 using Aml.Core.PartiesAndLists.Parties;
-using Aml.Core.SharedKernel;
-using Aml.Core.SharedKernel.Dates;
 
 namespace Aml.Tests.Unit.PartiesAndLists;
 
 [Unit(typeof(ScreenedSubject))]
 public class ScreenedSubjectTests
 {
-    private static ScreenedSubject Subject(string name) =>
-        new(SubjectRole.Customer, null, [name], Gender.Male, new PartialDate(1980, 5, 20), ["TW"],
-            null, null, null, null, [], []);
-
     private static (bool Entity, bool LegalPerson) Read(string? partyType)
     {
-        var s = Subject("張文華") with { PartyType = partyType };
+        var s = PairInputs.Customer() with { PartyType = partyType };
         return (s.IsEntity, s.IsLegalPerson);
     }
 
@@ -74,7 +68,7 @@ public class ScreenedSubjectTests
     [InlineData("公司", "Atlantis", "PASSPORT:P00123456:TW;REGISTRATION_NUMBER:24536817:TW")]
     public void The_subject_is_identified_by_its_document_and_a_legal_persons_tax_registration(string partyType, string nationality, string documents)
     {
-        var s = Subject("福爾摩沙貿易") with { Nationalities = nationality is "" ? [] : [nationality], Identification = PairInputs.Passport, TaxId = "24536817", PartyType = partyType };
+        var s = PairInputs.Customer("福爾摩沙貿易") with { Nationalities = nationality is "" ? [] : [nationality], Identification = PairInputs.Passport, TaxId = "24536817", PartyType = partyType };
         Assert.Equal(documents, string.Join(";", s.AllIdentifications().Select(d => $"{d.Type}:{d.Number}:{d.Country}")));
     }
 }

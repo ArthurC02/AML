@@ -1,7 +1,6 @@
 using System.Collections.Concurrent;
 using System.Net;
 using System.Text.Json.Nodes;
-using Aml.Core.Search;
 using Aml.Hosting.Host;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -54,8 +53,6 @@ public sealed class PlatformUsageTests : PlatformRoleTestBase
         using var answer = await client.SendAsync(request, Ct);
         await answer.Content.ReadAsStringAsync(Ct);
     }
-
-    private PlatformHost Search() => CloudRoles.Host("search", _cloud, _clock, services: s => s.AddSingleton<IWebSearch>(new RoleWebSearch(Url)));
 
     private static string Line(string operation, int status, string name, string units, string caller = "agent") =>
         $"Request {operation}: status {status}, caller {CloudRoles.AccountOf(caller)}, request id {RequestId}, name {name}, units {units}";

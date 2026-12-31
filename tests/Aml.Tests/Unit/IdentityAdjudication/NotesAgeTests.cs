@@ -88,8 +88,6 @@ public class NotesAgeTests
         Assert.Equal(maxAge, MaxAge(string.Concat(Enumerable.Repeat("Chang Wen-hua was charged in 2005. ", count))));
     }
 
-    private static bool Hints(IdentityResult r) => r.Evidence.GetValueOrDefault(EvidenceGroup.TemporalRole)?.Detail == ReasonCodes.AgeImplausibleAtDocument;
-
     [Theory]
     [InlineData("Chang Wen-hua was charged by the Sample District Prosecutors Office on 12 March 2005 with fraud.", 2)]
     [InlineData("Chang defrauded investors between 1996 and 1999 and was indicted in 2004.", -6)]
@@ -114,7 +112,7 @@ public class NotesAgeTests
     public void The_earliest_event_of_the_profile_person_under_fourteen_is_hinted(string text, int? maxAge)
     {
         var r = IdentityDecisionPolicy.Decide(Customer(), Profile(text), []);
-        Assert.Equal((maxAge is not null, maxAge), (Hints(r), TemporalConsistency.ImplausibleAgeInNotes(Customer(), Profile(text))?.MaxAge));
+        Assert.Equal((maxAge is not null, maxAge), (DocumentAgeInputs.Hints(r), TemporalConsistency.ImplausibleAgeInNotes(Customer(), Profile(text))?.MaxAge));
         Assert.NotEqual(IdentityDecision.NoMatch, r.Decision);
         Assert.Null(r.HardConflict);
     }

@@ -11,6 +11,7 @@ public class RepositoryFilesTests
 {
     private static readonly DirectoryInfo Root = FindRoot();
     private static readonly Switches Switches = new(Rules(BuildSwitchesAnalyzer.RuleFileName));
+    private static readonly string[] OpenWork = ["ready", "taken", "built", "returned", "blocked"];
 
     [Fact]
     public void No_build_file_switches_the_rules_off() =>
@@ -77,6 +78,11 @@ public class RepositoryFilesTests
         Assert.NotEmpty(rules);
         Assert.Equal([], rules.Except(sections));
     }
+
+    [Fact]
+    public void Every_handoff_file_is_open_work() =>
+        Assert.All(Files("handoff/", "*.md").Where(f => f != "handoff/README.md"), f =>
+            Assert.Contains(Regex.Match(File.ReadAllText(Full(f)), @"\bStatus:\W*(\w+)").Groups[1].Value, OpenWork));
 
     private static string AnchorOf(string heading) =>
         Regex.Replace(heading.TrimStart('#').Trim().ToLowerInvariant(), @"[^\w\- ]", "").Replace(' ', '-');

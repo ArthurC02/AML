@@ -38,7 +38,7 @@ public sealed class JudgmentSettlingTests : JudgmentCollectorTestBase
     public async Task A_judgment_given_up_is_submitted_again_three_times_a_day_apart_and_stays_counted()
     {
         Changed(9, JudgmentWorld.First);
-        _world.Server.Instead = operation => operation == "JDoc" ? new(System.Net.HttpStatusCode.InternalServerError) : null;
+        _world.SourceFails();
         await _world.CollectAsync();
         for (var day = 0; day < 5; day++)
         {
@@ -66,9 +66,9 @@ public sealed class JudgmentSettlingTests : JudgmentCollectorTestBase
         _world.Cloud.ChangesLeft = null;
         Assert.Equal(DocumentStatus.Read, (await _world.DocumentAsync(JudgmentWorld.First))!.Status);
         _world.Clock.Advance(JudgmentSettling.WaitedFor - TimeSpan.FromTicks(1));
-        Assert.Equal((null, 1), await _world.CollectAsync() is var before ? (before.Coverage, before.Waiting) : default);
+        Assert.Equal((null, 1), await SettledAsync());
         _world.Clock.Advance(TimeSpan.FromTicks(1));
-        Assert.Equal((Covered(17, 17), 0), await _world.CollectAsync() is var after ? (Of(after.Coverage), after.Waiting) : default);
+        Assert.Equal((Covered(17, 17), 0), await SettledAsync());
         Assert.Equal(new UnreadJudgment(JudgmentId.Parse(JudgmentWorld.First), December(9), GivenUp: true), Assert.Single((await _world.Progress.ReadAsync(Ct)).Progress!.Unread));
     }
 

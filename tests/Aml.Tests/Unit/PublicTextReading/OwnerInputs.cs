@@ -8,15 +8,13 @@ namespace Aml.Tests.Unit.PublicTextReading;
 
 internal static class OwnerInputs
 {
-    internal static int Label(string label) => EventLabels.All.ToList().IndexOf(label);
-
     internal static (TaggedEntity Person, EventAnswers.ListedEvents Listed) Suspect(string name, params (NewsEventType Type, double P)[] events) =>
         (ParticipantInputs.Suspect(name), new(events.ToDictionary(e => new EventStep(e.Type, NewsCertainty.Stated), e => new ListedEvent(e.P, ""))));
 
     internal static LoggedAnswer Asked(string name, string sentence, bool first, string label, float p)
     {
         var probabilities = new float[EventLabels.All.Count];
-        probabilities[Label(label)] = p;
+        probabilities[ParticipantInputs.Label(label)] = p;
         return new(name, sentence, first, probabilities);
     }
 

@@ -5,7 +5,6 @@ using Aml.Core.IdentityAdjudication.DecisionOrder;
 using Aml.Core.PartiesAndLists;
 using Aml.Core.PartiesAndLists.Parties;
 using Aml.Core.PartiesAndLists.Profiles;
-using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Dates;
 
 namespace Aml.Tests.Unit.Cases;
@@ -13,18 +12,11 @@ namespace Aml.Tests.Unit.Cases;
 [Unit(typeof(ScoringRule), typeof(Aml.Core.Cases.Explanation.ExplanationBuilder), typeof(CaseAnalyzer))]
 public class CalendarPatternCaseTests
 {
-    private static ScreenedSubject Subject(PartialDate dob) =>
-        new(SubjectRole.Customer, null, ["張文華"], Gender.Male, dob, ["TW"], null, null, null, null, [], []);
-
-    private static SourceProfile Profile(PartialDate dob) =>
-        new(ProfileKey.Of("DJ:1"), Gender.Male, ["張文華"], [dob], ["TW"], [], [new SourceCategory("Special Interest Person (SIP)", "Fraud")],
-            [], [], [], null, [], []);
-
     [Fact]
     public void The_calendar_pattern_is_a_reason_code_and_its_note_leads_the_summary()
     {
-        var s = Subject(new PartialDate(1981, 3, 5));
-        var p = Profile(new PartialDate(1970, 3, 5));
+        var s = PairInputs.Customer() with { DateOfBirth = new PartialDate(1981, 3, 5) };
+        var p = PairInputs.ListedBorn(new PartialDate(1970, 3, 5));
         var r = IdentityDecisionPolicy.Decide(s, p);
         Assert.Equal((IdentityDecision.Review, (int?)6), (r.Decision, r.Stage3Row));
         Assert.Equal([ReasonCodes.NoNonPrerequisiteSupport, ReasonCodes.DobCalendarYearPattern], r.ReasonCodes);
@@ -39,13 +31,14 @@ public class CalendarPatternCaseTests
     public void The_calendar_pattern_caps_the_score_at_review()
     {
         var doc = new PartyIdentification("PASSPORT", "P00123456", "TW");
-        var s = Subject(new PartialDate(1981, 3, 5)) with
+        var s = PairInputs.Customer() with
         {
+            DateOfBirth = new PartialDate(1981, 3, 5),
             Identification = doc,
             ReferenceNumber = "REF-1",
             Employments = [new Employment("宏遠投資股份有限公司", null, new PartialDate(2020), new PartialDate(2024))],
         };
-        var p = Profile(new PartialDate(1970, 3, 5)) with
+        var p = PairInputs.ListedBorn(new PartialDate(1970, 3, 5)) with
         {
             Identifications = [doc],
             OtherIdentifiers = [new OtherIdentifier("Reference", "REF-1")],

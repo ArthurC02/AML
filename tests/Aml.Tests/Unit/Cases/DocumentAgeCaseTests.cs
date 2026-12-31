@@ -3,11 +3,8 @@ using Aml.Core.Cases.Assessment;
 using Aml.Core.Cases.Explanation;
 using Aml.Core.Cases.Scoring;
 using Aml.Core.IdentityAdjudication;
-using Aml.Core.IdentityAdjudication.DecisionOrder;
-using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.PublicTextReading.Documents;
 using Aml.Core.SharedKernel;
-using Aml.Core.SharedKernel.Dates;
 using static Aml.Tests.DocumentAgeInputs;
 
 namespace Aml.Tests.Unit.Cases;
@@ -15,12 +12,7 @@ namespace Aml.Tests.Unit.Cases;
 [Unit(typeof(ScoringRule), typeof(ExplanationBuilder), typeof(CaseAnalyzer))]
 public class DocumentAgeCaseTests
 {
-    private const string Director = "範例地方法院今天判決範例公司負責人林大華、董事張文華等4人各有期徒刑四月。";
     private const string Release = "臺灣高等法院有關105年度上訴字第1234號被告張文華等貪污案件之新聞稿。\n本院審理被告張文華等貪污案件，上訴駁回，於今(9日)宣判。";
-
-    private static IdentityResult Decide(PartialDate dob, params NewsItem[] news) => IdentityDecisionPolicy.Decide(Customer(dob), PairInputs.Listed(), news);
-
-    private static bool Hints(IdentityResult r) => r.Evidence.GetValueOrDefault(EvidenceGroup.TemporalRole)?.Detail == ReasonCodes.AgeImplausibleAtDocument;
 
     [Fact]
     public void A_sentenced_director_in_a_list_and_a_defendant_in_a_court_release_are_hinted_and_left_to_review()

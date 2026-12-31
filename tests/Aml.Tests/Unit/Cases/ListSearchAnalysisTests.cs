@@ -1,25 +1,19 @@
 using Aml.Core.Cases;
 using Aml.Core.Cases.Assessment;
-using Aml.Core.PartiesAndLists.Parties;
 using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.PartiesAndLists.Retrieval;
-using Aml.Core.SharedKernel;
-using Aml.Core.SharedKernel.Dates;
 
 namespace Aml.Tests.Unit.Cases;
 
 [Unit(typeof(CaseAnalyzer))]
 public class ListSearchAnalysisTests
 {
-    private static readonly ScreenedSubject Customer = new(SubjectRole.Customer, null, ["張文華"], Gender.Male, new PartialDate(1980, 5, 20), ["TW"], null, null, null, null, [], []);
-
-    private static SourceProfile Profile(string id) =>
-        new(ProfileKey.Of("DJ:" + id), Gender.Male, ["張文華"], [], ["TW"], [], [new SourceCategory("Special Interest Person (SIP)", "Fraud")], [], [], [], null, [], []);
+    private static SourceProfile Profile(string id) => PairInputs.Listed() with { ProfileKey = ProfileKey.Of("DJ:" + id) };
 
     private static RetrievedProfile Found(string id) => new(new(id), ProfileKey.Of("DJ:" + id), "張文華", ProfileIndex.ExactAlias);
 
     private static CaseInput Input(IEnumerable<string> withFiles, IReadOnlyList<CandidateRow> rows, params string[] retrieved) =>
-        new(Customer, rows, withFiles.ToDictionary(id => new ProfileId(id), Profile), new Dictionary<ProfileId, IReadOnlyList<NewsItem>>(), [],
+        new(PairInputs.Customer(), rows, withFiles.ToDictionary(id => new ProfileId(id), Profile), new Dictionary<ProfileId, IReadOnlyList<NewsItem>>(), [],
             Retrieved: new ListSearchSnapshot(7, [.. retrieved.Select(Found)]));
 
     [Fact]

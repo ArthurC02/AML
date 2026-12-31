@@ -1,12 +1,13 @@
 ---
 name: gemma-stage
-description: Use when running or changing the language-model stage reader (Gemma 4 via Ollama) or its prompt, and when re-measuring its answers on the stage sets.
+description: Use when changing the prompt of the language-model stage reader or re-measuring its answers on the labelled stage sets with Gemma 4, the measured baseline. The deployed reader is Gemini 3.5 Flash-Lite, which this job does not run.
 ---
 
 # Gemma stage reader
 
 ## Rules
 
+- The deployment reads with Gemini 3.5 Flash-Lite through the Gemini API (`docs/decisions.md#licences`). This job measures Gemma 4 12B, whose answers are the baseline in the document; it says nothing of Gemini. A paid Gemini call needs the user's word each time.
 - Colab runs (L4 for every Gemma 4 job) follow the rules of the skill `colab-job`: tell the user before and after, confirm the session closed.
 - Measure through `tools/Aml.StageEval` only, and adopt a change only by the rule in `docs/plan/model-training.md#stage-readers`
   (unanimous-vote precision not below the current one on each development set, coverage up where intended; held-back
@@ -22,7 +23,7 @@ Locations differ per host; no machine paths are written here. Find them on this 
 `tools/llm-stage/README.md`. If a location is missing or does not hold what is described, stop and ask the user.
 
 Prerequisites (`tools/llm-stage/README.md`, "Prerequisites"): the `colab` container signed in with the user's own
-account; Python and Bash on the host; the deployed Ollama tag is `gemma4:12b-it-q4_K_M` (pulled on the VM by `run.sh`; locally `ollama pull`).
+account; Python and Bash on the host; the measured Ollama tag is `gemma4:12b-it-q4_K_M` (pulled on the VM by `run.sh`; locally `ollama pull`).
 
 ## Steps
 

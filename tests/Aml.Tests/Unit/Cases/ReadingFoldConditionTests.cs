@@ -12,8 +12,7 @@ public class ReadingFoldConditionTests
 {
     private const string Li = "\U0000F9E1";
 
-    private static SourceProfile Person(string name) =>
-        new(ProfileKey.Of("DJ:1"), null, [name], [], [], [], [new("Special Interest Person (SIP)", "Fraud")], [], [], [], null, [], []);
+    private static SourceProfile Person(string name) => PairInputs.Listed(name) with { Gender = null, Citizenship = [] };
 
     private static void Same<T>(string raw, Func<string, T> read, T expected)
     {

@@ -91,8 +91,6 @@ public sealed class JudgmentCollectorTests : JudgmentCollectorTestBase
         await _world.RunAsync(JudgmentWorld.First);
         _world.Clock.Advance(TimeSpan.FromHours(12));
         Assert.Equal((Covered(9, 10), 0), await SettledAsync());
-
-        async Task<((DateOnly, DateOnly, int)?, int)> SettledAsync() => await _world.CollectAsync() is var run ? (Of(run.Coverage), run.Waiting) : default;
     }
 
     [Fact]

@@ -1,6 +1,5 @@
 using Aml.Core.Cases;
 using Aml.Core.Cases.Conditions;
-using Aml.Core.PartiesAndLists.Parties;
 using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.PublicTextReading.Stages.Vote;
 using Aml.Core.SharedKernel.Normalization;
@@ -13,8 +12,7 @@ public class StageVoteRetryTests
 {
     private const string News = "王大同涉嫌詐欺，檢方今日起訴張文華。";
 
-    private static readonly SourceProfile Person =
-        new(ProfileKey.Of("DJ:1"), null, ["張文華"], [], [], [], [new("Special Interest Person (SIP)", "Fraud")], [], [], [], null, [], []);
+    private static readonly SourceProfile Person = PairInputs.Listed() with { Gender = null, Citizenship = [] };
 
     [Theory]
     [InlineData(FlagValue.Yes, ConditionStatus.Hit, new[] { StageVote.ReaderNoAnswer }, true)]
@@ -23,8 +21,7 @@ public class StageVoteRetryTests
     public void Only_a_missing_answer_on_a_raised_condition_holds_a_batch_write_back(FlagValue adverseNews, ConditionStatus status, string[] codes, bool retry)
     {
         var reader = new FakeStageReader("llm", stage: null);
-        var subject = new ScreenedSubject(SubjectRole.Customer, null, ["張文華"], Core.SharedKernel.Gender.Male, new Core.SharedKernel.Dates.PartialDate(1980, 5, 20), ["TW"], null, null, null, null, [], []);
-        var a = Core.Cases.CaseAnalyzer.Analyze(new CaseInput(subject,
+        var a = Core.Cases.CaseAnalyzer.Analyze(new CaseInput(PairInputs.Customer(),
             [new CandidateRow("張文華", new("1"), null, new ListFlags(FlagValue.Missing, FlagValue.Missing, adverseNews))],
             new Dictionary<ProfileId, SourceProfile> { [new("1")] = Person }, new Dictionary<ProfileId, IReadOnlyList<NewsItem>> { [new("1")] = [new(null, "t", null, null, News)] }, []),
             TestDates.AsOf, stageReaders: [reader]);

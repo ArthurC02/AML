@@ -11,7 +11,7 @@ Read first: `docs/plan/model-training.md#stage-readers` ("What is judged", "Meas
 
 Nothing here is machine-specific; find the locations on this host before running anything:
 
-- the language model answers folder to replay (the two positional arguments of `prune.py` and `Aml.StageEval`): the deployed model's cached answers named in `docs/plan/model-training.md#stage-readers`, one `<set>.jsonl` per set;
+- the language model answers folder to replay (the two positional arguments of `prune.py` and `Aml.StageEval`): the measured model's cached answers (Gemma 4 12B, not the deployed Gemini) named in `docs/plan/model-training.md#stage-readers`, one `<set>.jsonl` per set;
 - `onnx=<dir>`: the deployed classifier folder (`model.onnx`, `vocab.txt`, `labels.json`); `sets=<dir>`: the folder with `report/` and `court/` measured sets; `out=<dir>` (evaluator only): where the per-person rows of the development sets go.
 
 Check the environment variables of `tools/stage-model/paths.py` (`AML_TRAIN`, `AML_DATA`), the paths `Aml.StageEval` prints first, and the READMEs. If a location is missing or the printed paths do not hold what is described, stop and ask the user; never guess and never point the tools at a held-back set's rows.

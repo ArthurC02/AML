@@ -60,9 +60,6 @@ public sealed class PlatformOutageTests : CaseDocumentsTestBase
         _intake = Intake();
     }
 
-    private static CaseUpload Upload(IReadOnlyDictionary<string, string> files, params string[] urls) =>
-        new(files.ToDictionary(f => f.Key, f => System.Text.Encoding.UTF8.GetBytes(f.Value)), PageUrls: urls);
-
     private async Task<CaseId> CreateAsync(CaseUpload upload)
     {
         var asked = new NewCase(new("c-1"), "s-1", new("e-1"));

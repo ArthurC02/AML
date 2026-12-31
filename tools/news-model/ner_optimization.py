@@ -8,6 +8,12 @@ import torch
 from transformers import AutoModelForTokenClassification, get_linear_schedule_with_warmup
 
 
+def progress(step, loss, timing):
+    steps, started = timing
+    if step % 20 == 0:
+        print(f"step {step}/{steps} loss {loss.item():.4f} {time.time() - started:.0f}s", flush=True)
+
+
 class Training:
     def __init__(self, ner):
         epochs = int(sys.argv[1]) if len(sys.argv) > 1 else 3
@@ -118,8 +124,7 @@ class Training:
                 ),
                 flush=True,
             )
-        if self.step % 20 == 0:
-            print(f"step {self.step}/{self.steps} loss {loss.item():.4f} {time.time() - self.t0:.0f}s", flush=True)
+        progress(self.step, loss, (self.steps, self.t0))
 
     def fit(self):
         train, dev = self.setup()

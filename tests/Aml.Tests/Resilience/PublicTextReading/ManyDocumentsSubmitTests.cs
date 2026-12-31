@@ -66,7 +66,7 @@ public sealed class ManyDocumentsSubmitTests : FetchedPagesTestBase
         var ct = TestContext.Current.CancellationToken;
         string[] urls = [.. Enumerable.Range(1, 1000).Select(i => $"https://news.example.test/many/{i}")];
         await Documents().SubmitAsync(urls, transient: false, ct);
-        DocumentId[] ids = [.. urls.Select(DocumentId.Of), .. Enumerable.Range(1, 200).Select(i => DocumentId.Parse(i.ToString("x64", System.Globalization.CultureInfo.InvariantCulture)))];
+        DocumentId[] ids = [.. urls.Select(DocumentId.Of), .. Enumerable.Range(1, 200).Select(PlatformDocumentWire.Numbered)];
 
         var found = await _documents.GetAllAsync(ids, ct);
         var receipts = await _documents.SubmittedAsync(ids, transient: false, _clock.GetUtcNow(), ct);

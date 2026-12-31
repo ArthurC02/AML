@@ -1,5 +1,4 @@
 using System.Net;
-using System.Text;
 using Aml.Core.PublicTextReading.Documents;
 using Aml.Infra.PublicTextReading.Web;
 using Aml.Infra.PublicTextReading.Web.Fetch;
@@ -37,9 +36,9 @@ public class PageFetchTests
     {
         var stub = new WebStub(u => u.AbsolutePath switch
         {
-            "/robots.txt" => (HttpStatusCode.NotFound, "text/plain", []),
+            "/robots.txt" => WebStub.NoRobots,
             "/redirect" => (HttpStatusCode.Found, "location:" + Uri.UnescapeDataString(u.Query["?to=".Length..]), []),
-            _ => (HttpStatusCode.OK, "text/html", "<p>x</p>"u8.ToArray()),
+            _ => WebStub.Html("<p>x</p>"),
         });
         using var fetcher = new PoliteFetcher("test-agent", TimeSpan.Zero, WebStub.Dns(Hosts), stub);
         var got = await fetcher.GetAsync(new Uri(url), TestContext.Current.CancellationToken);
@@ -113,13 +112,13 @@ public class PageFetchTests
         var stub = new WebStub(u => u.AbsolutePath switch
         {
             "/robots.txt" => (HttpStatusCode.OK, "text/plain", "User-agent: *\nDisallow: /secret"u8.ToArray()),
-            "/ok" => (HttpStatusCode.OK, "text/html", Encoding.UTF8.GetBytes("<html><body><article><p>被告王大明涉嫌詐欺，遭臺北地檢署提起公訴。</p></article></body></html>")),
+            "/ok" => WebStub.Html("<html><body><article><p>被告王大明涉嫌詐欺，遭臺北地檢署提起公訴。</p></article></body></html>"),
             "/image" => (HttpStatusCode.OK, "image/png", [1, 2, 3]),
             "/busy" => (HttpStatusCode.ServiceUnavailable, "text/html", []),
             "/slow-down" => (HttpStatusCode.TooManyRequests, "text/html", []),
-            "/empty" => (HttpStatusCode.OK, "text/html", "<html><head><title>空白</title></head><body> </body></html>"u8.ToArray()),
+            "/empty" => WebStub.Html("<html><head><title>空白</title></head><body> </body></html>"),
             "/broken.pdf" => (HttpStatusCode.OK, "application/pdf", "%PDF-1.7 not really"u8.ToArray()),
-            "/pdf-as-html" => (HttpStatusCode.OK, "text/html", "%PDF-1.7 not really"u8.ToArray()),
+            "/pdf-as-html" => WebStub.Html("%PDF-1.7 not really"),
             "/down" => throw new HttpRequestException("connection refused"),
             _ => (HttpStatusCode.NotFound, "text/html", []),
         });

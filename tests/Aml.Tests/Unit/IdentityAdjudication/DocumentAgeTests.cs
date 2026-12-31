@@ -2,7 +2,6 @@ using Aml.Core.IdentityAdjudication;
 using Aml.Core.IdentityAdjudication.DecisionOrder;
 using Aml.Core.IdentityAdjudication.PairEvidence;
 using Aml.Core.PartiesAndLists;
-using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Dates;
 using static Aml.Tests.DocumentAgeInputs;
@@ -12,12 +11,6 @@ namespace Aml.Tests.Unit.IdentityAdjudication;
 [Unit(typeof(TemporalConsistency), Rule = "identity-rules.md#implausible-age-at-a-dated-document")]
 public class DocumentAgeTests
 {
-    private const string Director = "範例地方法院今天判決範例公司負責人林大華、董事張文華等4人各有期徒刑四月。";
-
-    private static IdentityResult Decide(PartialDate dob, params NewsItem[] news) => IdentityDecisionPolicy.Decide(Customer(dob), PairInputs.Listed(), news);
-
-    private static bool Hints(IdentityResult r) => r.Evidence.GetValueOrDefault(EvidenceGroup.TemporalRole)?.Detail == ReasonCodes.AgeImplausibleAtDocument;
-
     [Fact]
     public void A_negated_mention_in_one_sentence_leaves_a_qualifying_one_in_another()
     {

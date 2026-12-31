@@ -21,6 +21,8 @@ public abstract class JudgmentCollectorTestBase : IDisposable
 
     protected static (DateOnly, DateOnly, int)? Of(JudgmentCoverage? coverage) => coverage is null ? null : (coverage.From, coverage.Through, coverage.NotRead);
 
+    protected async Task<((DateOnly, DateOnly, int)?, int)> SettledAsync() => await _world.CollectAsync() is var run ? (Of(run.Coverage), run.Waiting) : default;
+
     protected void Changed(int day, params string[] ids) => _world.Server.Changed[$"2026-12-{day:00}"] = ids;
 
     protected void Published(params string[] ids)

@@ -14,8 +14,7 @@ public class StageVoteConditionTests
 
     private static FakeStageReader Reader(string name, LegalStage? stage, string? quote = null) => new(name, _ => stage is { } s ? new StageAnswer(s, quote) : null);
 
-    private static readonly SourceProfile Person =
-        new(ProfileKey.Of("DJ:1"), null, ["張文華"], [], [], [], [new("Special Interest Person (SIP)", "Fraud")], [], [], [], null, [], []);
+    private static readonly SourceProfile Person = PairInputs.Listed() with { Gender = null, Citizenship = [] };
 
     private static SourceCondition Adverse(string? news, params IStageReader[] readers) =>
         Assert.Single(SourceConditions.Determine(Person, false, news, TestDates.AsOf, stageReaders: readers), c => c.Type == ListType.AdverseMedia);

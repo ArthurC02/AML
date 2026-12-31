@@ -1,8 +1,8 @@
 using System.Net;
 using System.Net.Sockets;
-using System.Text;
 using Aml.Core.PublicTextReading.Documents;
 using Aml.Infra.PublicTextReading.Web.Fetch;
+using static Aml.Tests.WebStub;
 
 namespace Aml.Tests.Unit.PublicTextReading;
 
@@ -10,9 +10,6 @@ namespace Aml.Tests.Unit.PublicTextReading;
 public class FetchEdgeTests
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
-    private static (HttpStatusCode, string, byte[]) Html(string body) => (HttpStatusCode.OK, "text/html", Encoding.UTF8.GetBytes(body));
-    private static (HttpStatusCode, string, byte[]) NoRobots => (HttpStatusCode.NotFound, "text/plain", []);
 
     [Fact]
     public void A_relative_url_is_not_an_absolute_url() =>

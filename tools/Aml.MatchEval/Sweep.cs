@@ -52,12 +52,10 @@ internal static class Sweep
 
     private static Cohort[] Cohorts(IReadOnlyDictionary<string, string> options)
     {
-        int[] Seeds(string key, string fallback) => options.GetValueOrDefault(key, fallback).Split(',')
-            .Select(s => int.Parse(s, CultureInfo.InvariantCulture)).ToArray();
-        var training = Seeds("trainingSeeds", "101,102,103");
-        var calibration = Seeds("calibrationSeeds", "201,202,203");
-        var test = Seeds("testSeeds", "301,302,303");
-        var fresh = Seeds("freshSeeds", "501,502,503");
+        var training = FsTrain.Seeds(options, "trainingSeeds", "101,102,103");
+        var calibration = FsTrain.Seeds(options, "calibrationSeeds", "201,202,203");
+        var test = FsTrain.Seeds(options, "testSeeds", "301,302,303");
+        var fresh = FsTrain.Seeds(options, "freshSeeds", "501,502,503");
         int[] seeds = [.. training, .. calibration, .. test, .. fresh];
         if (seeds.Distinct().Count() != seeds.Length) throw new ArgumentException("Sweep cohorts need distinct seeds.");
         return [new("text-train", training, true), new("text-calib", calibration, true),

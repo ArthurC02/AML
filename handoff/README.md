@@ -16,14 +16,14 @@ A change outside your own area is asked for through a handoff, not made.
 One piece of work is one file `handoff/<nnn>-<slug>.md`, both its specification and its state, complete enough to build from without the conversation:
 
 - **Goal.**
-- **Owner and status**: `ready`, `taken`, `built`, `accepted`, or `returned`, `blocked` (a question open, the owner's or the requester's).
+- **Owner and status**, as `**Status:** <word>`: `ready`, `taken`, `built`, or `returned`, `blocked` (a question open, the owner's or the requester's). `accepted` is no status of a file: an accepted one is deleted.
 - **Scope**: the files that may and may not change.
 - **Rules**: behaviour, codes, settings.
 - **Tests**: one row a case, expected values from the rules.
 - **Acceptance**: the command the requester runs and the numbers it must show.
 - **Questions.**
 
-The owner sets `taken`, builds on its own branch, and sets `built` with the commit and test totals; a question it cannot settle goes under questions with `blocked`. The requester reads the diff and reruns the acceptance itself (who builds does not accept), then sets `accepted`, or `returned` with what failed. An accepted handoff's conclusions move to the feature or plan doc and the file is deleted. Policy rulings, pushes and unanswered `blocked` questions go to the user.
+The owner sets `taken`, builds on its own branch, and sets `built` with the commit and test totals; a question it cannot settle goes under questions with `blocked`. The requester reads the diff and reruns the acceptance itself (who builds does not accept), then accepts, or sets `returned` with what failed. Accepting is one commit: the conclusions, limits and open questions move to the feature or plan doc, links to the file go, and the file is deleted. The deletion needs no word of the user (user, 2026-12-31) and is the requester's, or the owner's where the requester says so. The build test `RepositoryFilesTests.Every_handoff_file_is_open_work` fails on a file that is not open work or names no status; work already merged under a file still `ready` or `built` it cannot see, so the requester looks through `handoff/` before a push. Policy rulings, pushes and unanswered `blocked` questions go to the user.
 
 ## Ringing another agent
 

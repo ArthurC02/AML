@@ -7,13 +7,11 @@ namespace Aml.Tests.Unit.PublicTextReading;
 [Unit(typeof(DocumentTaskQueue))]
 public sealed class DocumentTaskQueueTests
 {
-    private static readonly DocumentQueueSettings Queue = new("project-1", "asia-east1", "pages", "judgments", new Uri("https://acquisition.example.test/"), "tasks@project-1.iam.gserviceaccount.com");
-
     [Fact]
     public async Task A_task_carries_the_ids_and_the_token_s_audience_and_a_name_taken_is_no_second_task()
     {
         using var cloud = new CloudStandIn(new ManualTimeProvider(DateTimeOffset.UnixEpoch));
-        var queue = new DocumentTaskQueue(cloud.Api(), Queue);
+        var queue = new DocumentTaskQueue(cloud.Api(), CloudStandIn.Queue);
         var documentId = DocumentId.Of("https://news.example.test/a/1");
         var order = new DocumentTaskOrder(documentId, 1001);
 

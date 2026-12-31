@@ -24,7 +24,7 @@ internal static partial class NewsGate
         }
     }
 
-    private static string Digest(string text) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
+    internal static string Digest(string text) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
     private static DevelopmentRow Describe(string split, Doc doc, Reference reference, Func<string, string> familyOf,
         bool wording = false)
     {

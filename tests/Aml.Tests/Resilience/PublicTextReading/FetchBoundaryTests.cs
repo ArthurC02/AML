@@ -3,6 +3,7 @@ using System.Text;
 using Aml.Core.PublicTextReading.Documents;
 using Aml.Infra.PublicTextReading.Web;
 using Aml.Infra.PublicTextReading.Web.Fetch;
+using static Aml.Tests.WebStub;
 
 namespace Aml.Tests.Resilience.PublicTextReading;
 
@@ -12,9 +13,7 @@ public class FetchBoundaryTests
     private const string Agent = "Mozilla/5.0 (compatible; AmlPoC-research/0.1)";
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private static (HttpStatusCode, string, byte[]) Html(string body) => (HttpStatusCode.OK, "text/html", Encoding.UTF8.GetBytes(body));
     private static (HttpStatusCode, string, byte[]) RobotsTxt(string body) => (HttpStatusCode.OK, "text/plain", Encoding.UTF8.GetBytes(body));
-    private static (HttpStatusCode, string, byte[]) NoRobots => (HttpStatusCode.NotFound, "text/plain", []);
 
     [Theory]
     [InlineData(5, null)]

@@ -8,9 +8,6 @@ namespace Aml.Tests.Integration.Cases;
 [Integration(typeof(CaseInputGathering))]
 public sealed class CaseInputGatheringTests : CaseDocumentsTestBase
 {
-    private static CaseUpload Upload(IReadOnlyDictionary<string, string> files, params string[] urls) =>
-        new(files.ToDictionary(f => f.Key, f => System.Text.Encoding.UTF8.GetBytes(f.Value)), PageUrls: urls);
-
     private Task<GatheredInput> GatherAsync(CaseUpload upload) => Gathering(_service).SentAsync(new("c-1"), upload, Ct);
 
     [Fact]

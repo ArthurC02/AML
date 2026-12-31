@@ -29,9 +29,9 @@ internal static class LeaningPair
 
     public static IReadOnlyList<NewsItem> NewsOf(string input) => input switch
     {
-        "row 2, news states another birth date" => [News("張文華（1950年3月12日生）")],
-        "row 2, news states another gender" => [News("張文華（女）")],
-        "row 2, news states another age" => [News("張文華（70歲）")],
+        "row 2, news states another birth date" => [PairInputs.News("張文華（1950年3月12日生）")],
+        "row 2, news states another gender" => [PairInputs.News("張文華（女）")],
+        "row 2, news states another age" => [PairInputs.News("張文華（70歲）")],
         _ => [],
     };
 
@@ -109,11 +109,9 @@ internal static class LeaningPair
         };
     }
 
-    private static ScreenedSubject Person(string name, PartialDate? dob = null) =>
-        new(SubjectRole.Customer, null, [name], Gender.Male, dob, ["TW"], null, null, null, null, [], []);
+    private static ScreenedSubject Person(string name, PartialDate? dob = null) => PairInputs.Customer(name) with { DateOfBirth = dob };
 
-    private static SourceProfile Listed(string name, params PartialDate[] dobs) =>
-        new(ProfileKey.Of("DJ:1"), Gender.Male, [name], dobs, ["TW"], [], [Fraud], [], [], [], null, [], []);
+    private static SourceProfile Listed(string name, params PartialDate[] dobs) => PairInputs.Listed(name) with { DatesOfBirth = dobs };
 
     private static ScreenedSubject Firm(string tax, params string[] nationalities) =>
         new(SubjectRole.Customer, null, [FirmName], null, null, nationalities, null, null, tax, null, [], [], PartyType: "法人");
@@ -127,6 +125,4 @@ internal static class LeaningPair
     private static PartyIdentification Imo(string number) => new("IMO_NUMBER", "IMO" + number, "PA");
 
     private static ProfileNotes Notes(string text) => new($"Profile: {text}", "名單資料_1.txt:1", [new ProfileNotePart("Profile", text)]);
-
-    private static NewsItem News(string text) => new("DOC1", "標題", "某報", new PartialDate(2026, 3, 1), text);
 }

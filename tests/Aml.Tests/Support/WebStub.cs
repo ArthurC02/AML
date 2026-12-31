@@ -12,9 +12,11 @@ public sealed class WebStub(Func<Uri, (HttpStatusCode Status, string Type, byte[
     public static WebStub ByPath(Func<string, (HttpStatusCode Status, string Type, byte[] Body)> reply) => new(u => reply(u.AbsolutePath));
 
     public static WebStub Site(Func<Uri, (HttpStatusCode Status, string Type, byte[] Body)?> page) => new(u =>
-        u.AbsolutePath == "/robots.txt" ? (HttpStatusCode.NotFound, "text/plain", []) : page(u) ?? (HttpStatusCode.NotFound, "text/html", []));
+        u.AbsolutePath == "/robots.txt" ? NoRobots : page(u) ?? (HttpStatusCode.NotFound, "text/html", []));
 
     public static WebStub Site(IReadOnlyDictionary<string, string> htmlByUrl) => Site(u => htmlByUrl.TryGetValue(u.AbsoluteUri, out var html) ? Html(html) : null);
+
+    public static (HttpStatusCode Status, string Type, byte[] Body) NoRobots => (HttpStatusCode.NotFound, "text/plain", []);
 
     public static (HttpStatusCode Status, string Type, byte[] Body) Html(string html) => (HttpStatusCode.OK, "text/html", Encoding.UTF8.GetBytes(html));
 

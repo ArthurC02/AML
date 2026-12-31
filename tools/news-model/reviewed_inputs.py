@@ -9,7 +9,8 @@ from event_supervision import inspect_supervision
 
 
 def sha(path):
-    return hashlib.file_digest(Path(path).open("rb"), "sha256").hexdigest()
+    with Path(path).open("rb") as source:
+        return hashlib.file_digest(source, "sha256").hexdigest()
 
 
 def training_loss(logits, targets, case_only, case_heads, unknown=None):

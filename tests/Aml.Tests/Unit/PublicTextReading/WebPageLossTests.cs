@@ -126,7 +126,7 @@ public class WebPageLossTests
 
     private static async Task<Aml.Core.PublicTextReading.Documents.PageFetch> Fetch(string type, byte[] body)
     {
-        var stub = WebStub.ByPath(path => path == "/robots.txt" ? (HttpStatusCode.NotFound, "text/plain", []) : (HttpStatusCode.OK, type, body));
+        var stub = WebStub.ByPath(path => path == "/robots.txt" ? WebStub.NoRobots : (HttpStatusCode.OK, type, body));
         using var fetcher = new PoliteFetcher("test-agent", TimeSpan.Zero, WebStub.Dns(), stub);
         return await new WebPages(fetcher).FetchAsync(new Uri("https://news.example.test/a"), TestContext.Current.CancellationToken);
     }

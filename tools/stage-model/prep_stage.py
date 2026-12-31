@@ -16,9 +16,8 @@ from train_stage import enc
 
 import label_text
 
-R12, REPORT = paths.R12, paths.REPORT
-SETS = ["dev", "dev2", "v9", "v11"]
-COURT, COURT_SETS = gold.COURT, gold.COURT_SETS
+R12 = paths.R12
+SETS, COURT_SETS = gold.SETS, gold.COURT_SETS
 HEAD, BUDGET = 60, 512
 SENT = re.compile(r"[^。！？；!?;\n]*[。！？；!?;]?")
 ROW_FIELDS = ("doc", "kind", "person", "stage", "name", "evidence", "cropped")
@@ -212,11 +211,6 @@ def write(out_dir, k, kdocs, rs, log):
     )
 
 
-def _load_jsonl(path):
-    with open(path, encoding="utf-8") as f:
-        return [json.loads(line) for line in f]
-
-
 def _write_court_sets(out_dir, train_ids, train_hashes):
     cout = []
 
@@ -224,7 +218,7 @@ def _write_court_sets(out_dir, train_ids, train_hashes):
         cout.append(" ".join(str(x) for x in a))
 
     for s in COURT_SETS:
-        cd = _load_jsonl(COURT + s + ".jsonl")
+        cd = gold.read_set(s)
         shared, same = train_ids & {d["doc"] for d in cd}, sum(_text_hash(d) in train_hashes for d in cd)
         log("check: train /", s, "shared doc ids", len(shared), "| identical texts", same)
         assert not shared and not same, s
@@ -300,7 +294,7 @@ def main():
     parser.add_argument("--out", default=paths.WORK, help="output workspace")
     out_dir = os.path.join(parser.parse_args().out, "data", "")
     os.makedirs(out_dir, exist_ok=True)
-    evdocs = {s: _load_jsonl(REPORT + s + "-stage.jsonl") for s in SETS}
+    evdocs = {s: gold.read_set(s) for s in SETS}
     exclude = {d["doc"] for v in evdocs.values() for d in v}
     with open(R12 + "split.json", encoding="utf-8") as f:
         split = json.load(f)

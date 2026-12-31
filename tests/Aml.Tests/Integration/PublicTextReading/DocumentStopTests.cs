@@ -7,45 +7,8 @@ using Microsoft.Data.Sqlite;
 namespace Aml.Tests.Integration.PublicTextReading;
 
 [Integration(typeof(DocumentStore), typeof(DocumentReceiver))]
-public sealed class DocumentStopTests : IDisposable
+public sealed class DocumentStopTests : DocumentStopTestBase
 {
-    private const string Url = "https://news.example.test/a/1";
-    private static readonly DateTimeOffset T0 = new(2026, 11, 4, 0, 0, 0, TimeSpan.Zero);
-    private static readonly DocumentId DocumentId = DocumentId.Of(Url);
-
-    private readonly TestDatabase _stopped = new();
-    private readonly TestDatabase _uninterrupted = new();
-
-    public void Dispose()
-    {
-        _stopped.Dispose();
-        _uninterrupted.Dispose();
-    }
-
-    private static LocalDocuments Documents(TestDatabase db, TimeProvider clock) => new(new DocumentStore(db.Db),
-        (u, _) => Task.FromResult(new PageFetch(u.AbsoluteUri, "text/html", "h", "標題", "被告王大明涉嫌詐欺，遭臺北地檢署提起公訴。")), clock);
-
-    private static async Task<string[]> StateAsync(TestDatabase db, CancellationToken ct)
-    {
-        await using var c = await db.Db.OpenAsync(ct);
-        var documents = await c.QueryAsync<string>("SELECT document_id || '|' || status || '|' || requested_at || '|' || IFNULL(job_id, '') || '|' || transient || '|' || IFNULL(fetched_at, '') FROM document ORDER BY document_id");
-        var jobs = await c.QueryAsync<string>("SELECT job_id || '|' || idempotency_key || '|' || status || '|' || payload || '|' || " +
-            "attempt_count || '|' || created_at || '|' || next_attempt_at || '|' || IFNULL(case_id, '') FROM job WHERE job_type = 'FETCH_PAGE' ORDER BY job_id");
-        return [.. documents, .. jobs];
-    }
-
-    private static async Task StopBeforeAsync(TestDatabase db, string write, CancellationToken ct)
-    {
-        await using var c = await db.Db.OpenAsync(ct);
-        await c.ExecuteAsync($"CREATE TRIGGER stop BEFORE {write} BEGIN SELECT RAISE(ABORT, 'stopped'); END;");
-    }
-
-    private static async Task RestartAsync(TestDatabase db, CancellationToken ct)
-    {
-        await using var c = await db.Db.OpenAsync(ct);
-        await c.ExecuteAsync("DROP TRIGGER stop");
-    }
-
     private static async Task ReadTransientAsync(LocalDocuments documents, string url, CancellationToken ct)
     {
         var queued = await documents.SubmittedDocumentAsync(url, transient: true, ct);

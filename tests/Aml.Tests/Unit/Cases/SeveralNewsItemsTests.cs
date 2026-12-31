@@ -1,12 +1,10 @@
 using Aml.Core.Cases;
 using Aml.Core.Cases.Conditions;
 using Aml.Core.Cases.Explanation;
-using Aml.Core.PartiesAndLists.Parties;
 using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.PublicTextReading;
 using Aml.Core.PublicTextReading.Stages;
 using Aml.Core.PublicTextReading.Stages.Vote;
-using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Dates;
 using Aml.Services.Ports;
 
@@ -17,11 +15,7 @@ public class SeveralNewsItemsTests
 {
     private static readonly PartialDate Reported = new(2026, 5, 20);
 
-    private static readonly ScreenedSubject Customer =
-        new(SubjectRole.Customer, null, ["張文華"], Gender.Male, new PartialDate(1980, 5, 20), ["TW"], null, null, null, null, [], []);
-
-    private static readonly SourceProfile Profile =
-        new(ProfileKey.Of("DJ:1"), Gender.Male, ["張文華"], [], ["TW"], [], [new SourceCategory("Special Interest Person (SIP)", "Fraud")], [], [], [], null, [], []);
+    private static readonly SourceProfile Profile = PairInputs.Listed();
 
     private static NewsItem Item(string text, PartialDate? on = null, string? doc = null) => new(doc, "標題", "某報", on ?? Reported, text);
 
@@ -70,7 +64,7 @@ public class SeveralNewsItemsTests
     [Fact]
     public void The_explanation_cites_every_item_and_digests_each()
     {
-        var input = ScreenedPair.Input(Customer, Profile, Item(Indicts), Item(Convicts, new PartialDate(2026, 8, 1), doc: "DOC2"));
+        var input = ScreenedPair.Input(PairInputs.Customer(), Profile, Item(Indicts), Item(Convicts, new PartialDate(2026, 8, 1), doc: "DOC2"));
         var h = Assert.Single(ExplanationBuilder.Build(input, CaseAnalyzer.Analyze(input, asOf: new DateOnly(2026, 11, 27))).Alerts);
 
         Assert.Equal([("S1", "DJ:1#news", "2026-05-20"), ("S2", "DOC2", "2026-08-01")], h.Sources.Select(s => (s.Ref, s.Id, s.PublishedOn)));

@@ -15,7 +15,7 @@ From the repo root (prefix shell commands as AGENTS.md says, e.g. `rtk proxy` wh
 dotnet run -c Release --project tools/Aml.StageEval -- <answers> out=<new folder for this change>
 ```
 
-- Locations differ per host; find them before running. `<answers>` is the folder of the deployed language model's cached answers (one `<set>.jsonl` per measured set; the doc's "Where things live" names which model and job produced them). `sets=` is the folder with the measured sets (`report/`, `court/`), `onnx=` the deployed classifier (`model.onnx`, `vocab.txt`, `labels.json`). Defaults use AML_TRAIN for sets and AML_STAGE_MODEL for the classifier. Pass explicit paths to override them. If you cannot find them, stop and ask; never measure against guessed or partial data.
+- Locations differ per host; find them before running. `<answers>` is the folder of the measured language model's cached answers (Gemma 4 12B, not the deployed Gemini) (one `<set>.jsonl` per measured set; the doc's "Where things live" names which model and job produced them). `sets=` is the folder with the measured sets (`report/`, `court/`), `onnx=` the deployed classifier (`model.onnx`, `vocab.txt`, `labels.json`). Defaults use AML_TRAIN for sets and AML_STAGE_MODEL for the classifier. Pass explicit paths to override them. If you cannot find them, stop and ask; never measure against guessed or partial data.
 - Check the configured locations before running. Missing inputs return exit 2.
 - Arguments: `<answers for report sets> [answers for court sets] [--heldback] [onnx=<classifier dir>] [out=<dir>] [sets=<dir with report/ and court/>]`.
 - Measure the baseline and the change with the same answers, classifier and sets; write each to its own `out=` folder.

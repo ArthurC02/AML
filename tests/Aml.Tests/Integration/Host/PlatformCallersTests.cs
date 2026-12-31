@@ -1,8 +1,6 @@
 extern alias platform;
 
 using System.Net;
-using Aml.Core.Search;
-using Microsoft.Extensions.DependencyInjection;
 using platform::Aml.Platform.Host;
 using platform::Aml.Platform.Roles;
 
@@ -55,7 +53,7 @@ public sealed class PlatformCallersTests : PlatformRoleTestBase
     [InlineData("/v1/searches", """{"query":"q","count":1,"includeText":true}""")]
     public async Task The_documents_texts_are_refused_to_a_caller_without_the_right_to_them(string path, string body)
     {
-        await using var search = CloudRoles.Host("search", _cloud, _clock, services: s => s.AddSingleton<IWebSearch>(new RoleWebSearch(Url)));
+        await using var search = Search();
         await using var evidence = CloudRoles.Host("evidence-api", _cloud, _clock, search.Server.CreateHandler(), settings: CloudRoles.Caller("agent", CloudRoles.Operations));
         using var client = evidence.CreateClient();
 

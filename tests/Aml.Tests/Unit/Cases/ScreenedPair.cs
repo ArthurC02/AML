@@ -4,8 +4,6 @@ using Aml.Core.IdentityAdjudication;
 using Aml.Core.PartiesAndLists.Parties;
 using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.PublicTextReading.Stages;
-using Aml.Core.SharedKernel;
-using Aml.Core.SharedKernel.Dates;
 using Aml.Core.SharedKernel.Normalization;
 
 namespace Aml.Tests.Unit.Cases;
@@ -16,14 +14,13 @@ internal static class ScreenedPair
     public static readonly SourceCategory Spouse = new("Relative or Close Associate (RCA)", "Spouse");
 
     public static ScreenedSubject Subject(params string[] nationality) =>
-        new(SubjectRole.Customer, null, ["張文華"], Gender.Male, new PartialDate(1980, 5, 20), nationality.Length == 0 ? ["TW"] : nationality,
-            null, null, null, null, [], []);
+        nationality is [] ? PairInputs.Customer() : PairInputs.Customer() with { Nationalities = nationality };
 
     public static SourceProfile Profile(string category, string? sub = null, OfficialListEntry? list = null) =>
-        new(ProfileKey.Of("DJ:1"), Gender.Male, ["張文華"], [], ["TW"], [], [new SourceCategory(category, sub)], [], [], [], list, [], []);
+        PairInputs.Listed() with { Categories = [new SourceCategory(category, sub)], OfficialList = list };
 
     public static SourceProfile ForeignProfile(params SourceCategory[] categories) =>
-        new(ProfileKey.Of("DJ:1"), Gender.Male, ["張文華"], [], ["VN"], [], categories, [], [], [], null, [], []);
+        PairInputs.Listed() with { Citizenship = ["VN"], Categories = categories };
 
     public static ListFlags Flags(FlagValue pep = FlagValue.Missing, FlagValue blacklist = FlagValue.Missing,
         FlagValue adverse = FlagValue.Missing, FlagValue rca = FlagValue.Missing) => new(pep, blacklist, adverse, rca);

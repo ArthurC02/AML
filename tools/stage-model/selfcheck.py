@@ -15,6 +15,8 @@ assert list(label_text.occurrences("abc", "")) == [] and list(label_text.occurre
 assert label_text.event_label({"type": "Conviction", "certainty": "Stated"}) == "Conviction"
 assert label_text.event_label({"type": "Conviction", "certainty": "Negated"}) == "Conviction-Negated"
 
+assert gold.source("dev2") == gold.REPORT + "dev2-stage.jsonl"
+assert gold.source("accept4") == gold.COURT + "accept4.jsonl"
 assert gold.stage([]) == "UNKNOWN" and gold.stage(["prior"]) == "UNKNOWN"
 assert gold.stage(["Indictment-Requested"]) == "UNKNOWN"
 assert gold.stage(["Search"]) == "ALLEGED"

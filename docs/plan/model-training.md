@@ -6,7 +6,7 @@ How the models are trained, measured and accepted, and what is still open. Runti
 
 Two model families, both optional at run time. Both only read: a fixed rule weighs what they read, and no model result is ever the identity decision ([identity and identification](../decisions.md#identity-and-identification), [sources and list types](../decisions.md#sources-and-list-types)).
 
-- **Stage readers** read the legal stage of a Profile person in attached news ([three readers](../feature/watchlist-and-adverse-information.md#three-readers)): a `bert-base-chinese` classifier with a 7-way head in ONNX (`StageModels:ClassifierDirectory`) and Gemma 4 12B on Ollama (`gemma4:12b-it-q4_K_M`, `StageModels:LlmUrl` and `LlmModel`, prompt `src/Aml.Infra/PublicTextReading/Llm/stage-prompt.txt`). They vote with the rules (`StageVote`).
+- **Stage readers** read the legal stage of a Profile person in attached news ([three readers](../feature/watchlist-and-adverse-information.md#three-readers)): a `bert-base-chinese` classifier with a 7-way head in ONNX (`StageModels:ClassifierDirectory`) and a language model behind `StageModels:LlmUrl` and `LlmModel` (prompt `src/Aml.Infra/PublicTextReading/Llm/stage-prompt.txt`): Gemini 3.5 Flash-Lite in the deployment ([decision](../decisions.md#licences)), Gemma 4 12B on Ollama (`gemma4:12b-it-q4_K_M`) in the figures of this document. They vote with the rules (`StageVote`).
 - **News models** are the NER role tagger and the event classifier, both ONNX, read by `OnnxNewsModel` (`NewsModels:Directory`) through `NewsModelReading` ([news models](../feature/watchlist-and-adverse-information.md#news-models)). They feed the news digest and the persons read on a page received by URL. Identity, source-condition and disposition decisions do not consume the digest.
 
 ## Read this before training anything
@@ -543,6 +543,8 @@ Pairs are dev / dev2 and counts TP/FP/FN. News results are compared with the rea
 | An unnamed suspect suppressed beside a higher-scored named one | 505/62/72 against 508/64/69 | it loses more than it removes |
 | Gemma 12B as owner filter, owner proposer or event reader | filter net −82 on both sets; owner links 0.845 / 0.865; event reader 0.672 / 0.719 | no better at whose step it is |
 | **Rule digest** | | |
+| BM25 in place of the text rules, five groups | whose event it is, with its status, on news 53 right / 35 wrong by the rules, 90 / 32 by BM25, which loses 23 the rules had right and adds status conflicts; the event model alone 231 / 26 | no group replaced; added to the model or confirming it, neither gains |
+| Closed owner forms against the earlier owner rules, 70 marked public articles | wrong links 17 → 1, right 21 → 2 at first; asked by full name, wider forms 19 right / 1 wrong against 23 / 16 | the forms stay: a blank costs less than a wrong person |
 | Eight more offence words; the person inside 除…外 | five words occur nowhere in 190 articles, no Article 22 ② result changes; none of 6 除…外 sentences holds an event | rare on these sets, which says nothing of others |
 | Binding a grant or refusal to its own object in the clause | the present certainty is right for 14 of 14 and 7 of 9 triggers; the repair corrected none and lost three | needs a confirmed wrong statement it corrects |
 | **Cost** | | |

@@ -10,8 +10,9 @@ A push is outward-facing and each one needs the user's word that time: an earlie
 ## Before
 
 1. `git status --short`: the tree is clean apart from the files this repo never commits (`global.json`, `.agents/`, `.claude/launch.json`).
-2. `git fetch origin` and look at `git log --oneline origin/main..HEAD`: these are the commits to push. If `origin/main` has moved past the branch's base, stop and tell the user; do not rebase or merge on your own.
-3. The whole suite runs here and only here: commits were made on the tests of their modules (user, 2026-12-25). It runs once, on the registry commit of step 6 below, which is the content that goes up; a failure is fixed before anything is pushed.
+2. `handoff/` holds open work only: a file whose work is accepted or merged is closed and deleted now ([how](../../../handoff/README.md#the-handoff-file)).
+3. `git fetch origin` and look at `git log --oneline origin/main..HEAD`: these are the commits to push. If `origin/main` has moved past the branch's base, stop and tell the user; do not rebase or merge on your own.
+4. The whole suite runs here and only here: commits were made on the tests of their modules (user, 2026-12-25). It runs once, on the registry commit of step 6 below, which is the content that goes up; a failure is fixed before anything is pushed.
 
 ## Registry, before the squash
 
@@ -44,7 +45,7 @@ Everything the work left behind goes (user, 2026-12-25), so that the repository 
 
 1. Worktrees of finished work: `git worktree list`, each clean, merged and used by no process. One with uncommitted changes or a running agent stays, and is named in the report.
 2. Branches merged into the session branch. An unmerged one goes only when its content is superseded, after `git bundle create` of it outside the repository; one that holds something not yet taken is raised instead.
-3. Accepted handoff files, and the temporary folders and files outside the repository that this work made: benches, briefs, logs. Data, labels, models and measurement inputs are not temporary files.
+3. The temporary folders and files outside the repository that this work made: benches, briefs, logs. Data, labels, models and measurement inputs are not temporary files.
 
 ## Report
 

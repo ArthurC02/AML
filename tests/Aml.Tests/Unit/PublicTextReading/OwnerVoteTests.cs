@@ -10,7 +10,7 @@ public sealed class OwnerVoteTests
     private static SubjectOptions[] Options(double listed, bool target = true, bool active = true)
     {
         var who = Subjects(Suspect("張文華", (NewsEventType.Fine, listed)))[0];
-        var x = Enumerable.Range(0, 26).Select(k => k == Label("Fine") && active ? new float[122] : []).ToArray();
+        var x = Enumerable.Range(0, 26).Select(k => k == ParticipantInputs.Label("Fine") && active ? new float[122] : []).ToArray();
         return [new(who, target, target ? x : [])];
     }
 
@@ -28,7 +28,7 @@ public sealed class OwnerVoteTests
         var vote = OwnerVote.Of(Options(listed), models);
 
         Assert.Equal((kept, confident), (vote.Kept[0].Contains("Fine"), vote.Confident[0].Contains("Fine")));
-        Assert.Equal(score, vote.Scores[(0, Label("Fine"))]);
+        Assert.Equal(score, vote.Scores[(0, ParticipantInputs.Label("Fine"))]);
     }
 
     [Theory]

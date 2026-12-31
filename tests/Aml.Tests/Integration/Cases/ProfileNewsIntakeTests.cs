@@ -19,9 +19,6 @@ public sealed class ProfileNewsIntakeTests : CaseDocumentsTestBase
     private static Dictionary<string, string> Files(params string[] urls) =>
         new(ListSearchFiles.Case(Name, tableRows: ["701"])) { [ListSearchFiles.FileName("701")] = Profile("701", urls) };
 
-    private static CaseUpload Upload(IReadOnlyDictionary<string, string> files, params string[] named) =>
-        new(files.ToDictionary(f => f.Key, f => System.Text.Encoding.UTF8.GetBytes(f.Value)), PageUrls: named);
-
     private async Task<CaseId> CreateAsync(CaseUpload upload)
     {
         var created = await Intake().CreateAsync(new(new("c-1"), "s-1", new("e-1")), upload, Ct);

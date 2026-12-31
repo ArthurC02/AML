@@ -131,6 +131,7 @@
         "tests/Aml.Tests/Integration/Cases/NameFrequencyLineageTests.cs",
         "tests/Aml.Tests/Integration/Cases/NewsModelCaseTests.cs",
         "tests/Aml.Tests/Integration/Cases/PersonalDataBoundaryTests.cs",
+        "tests/Aml.Tests/Integration/Cases/PinnedReadingsTests.cs",
         "tests/Aml.Tests/Integration/Cases/ProfileNewsIntakeTests.cs",
         "tests/Aml.Tests/Integration/Cases/RealShapeSetTests.cs",
         "tests/Aml.Tests/Integration/Cases/ReceivedDocumentMeasure.cs",
@@ -150,6 +151,7 @@
         "tests/Aml.Tests/Integration/Cases/StageReadingsPortTests.cs",
         "tests/Aml.Tests/Integration/Cases/SyntheticDocumentCaseTests.cs",
         "tests/Aml.Tests/Integration/Cases/SyntheticSetTests.cs",
+        "tests/Aml.Tests/Integration/Cases/UnresolvedQuoteCaseTests.cs",
         "tests/Aml.Tests/Integration/Host/BankIdentityTests.cs",
         "tests/Aml.Tests/Integration/Host/ContractTests.cs",
         "tests/Aml.Tests/Integration/Host/Contracts/openapi.json",
@@ -347,6 +349,7 @@
         "tests/Aml.Tests/Support/ProductShortcuts.cs",
         "tests/Aml.Tests/Support/ProfileIndexInputs.cs",
         "tests/Aml.Tests/Support/PublicTextReading/DocumentLookups.cs",
+        "tests/Aml.Tests/Support/PublicTextReading/DocumentStopTestBase.cs",
         "tests/Aml.Tests/Support/PublicTextReading/DocumentsPlatform.cs",
         "tests/Aml.Tests/Support/PublicTextReading/FactDocuments.cs",
         "tests/Aml.Tests/Support/PublicTextReading/FakeArticleFactReader.cs",
@@ -548,6 +551,7 @@
         "tests/Aml.Tests/Unit/PublicTextReading/ArticlePassagesTests.cs",
         "tests/Aml.Tests/Unit/PublicTextReading/AttributionChecksTests.cs",
         "tests/Aml.Tests/Unit/PublicTextReading/BagScoreTests.cs",
+        "tests/Aml.Tests/Unit/PublicTextReading/BailOwnerTests.cs",
         "tests/Aml.Tests/Unit/PublicTextReading/BigQueryFactStoreTests.cs",
         "tests/Aml.Tests/Unit/PublicTextReading/ClauseEvidenceTests.cs",
         "tests/Aml.Tests/Unit/PublicTextReading/ClauseWindowsTests.cs",
@@ -635,6 +639,7 @@
         "tests/Aml.Tests/Unit/PublicTextReading/PlatformNewsStageRefusalTests.cs",
         "tests/Aml.Tests/Unit/PublicTextReading/PlatformPageAssessmentTests.cs",
         "tests/Aml.Tests/Unit/PublicTextReading/PlatformReadDocumentTests.cs",
+        "tests/Aml.Tests/Unit/PublicTextReading/ProcedureTraceTests.cs",
         "tests/Aml.Tests/Unit/PublicTextReading/PublishedDateTests.cs",
         "tests/Aml.Tests/Unit/PublicTextReading/ReadingCodesTests.cs",
         "tests/Aml.Tests/Unit/PublicTextReading/ReadingFoldDirectCallTests.cs",
@@ -661,6 +666,8 @@
         "tests/Aml.Tests/Unit/PublicTextReading/TaggedEntitiesTests.cs",
         "tests/Aml.Tests/Unit/PublicTextReading/TokenEmbeddingTests.cs",
         "tests/Aml.Tests/Unit/PublicTextReading/UnreadAgeTests.cs",
+        "tests/Aml.Tests/Unit/PublicTextReading/UnresolvedQuoteTests.cs",
+        "tests/Aml.Tests/Unit/PublicTextReading/UnresolvedSummaryTests.cs",
         "tests/Aml.Tests/Unit/PublicTextReading/WebPageLossTests.cs",
         "tests/Aml.Tests/Unit/PublicTextReading/WholeMentionsTests.cs",
         "tests/Aml.Tests/Unit/PublicTextReading/WordClassesTests.cs",
@@ -709,19 +716,10 @@
     "tests"
   ],
   "source_policy_report": {
-    "files": 1371,
-    "total_bytes": 7154100,
+    "files": 1382,
+    "total_bytes": 7233702,
     "oversized_files": [],
     "errors": []
-  },
-  "selection_rules": {
-    "include": [
-      "**"
-    ],
-    "exclude": [],
-    "excluded_directories": [
-      "samples"
-    ]
   },
   "source_kinds": {
     "docs": "decisions",
@@ -730,9 +728,9 @@
   },
   "git_state": {
     "tracked_objects": {
-      "docs": "0a503de88ee36edc25451256041c2eab83756431",
-      "src": "ea62fa3ef3c9e0f3658592337cdebcdef146e241",
-      "tests": "12c341f2672052c80f66e0324464f3252f6e42b7"
+      "docs": "40ff76fc14ca2a634f46626078e57c1b02e87f39",
+      "src": "6f5e040eb82eb66447c782d02cc3c48f4fec41b6",
+      "tests": "3278d1e2c302290ae0876e025d63bf8772d350a5"
     },
     "dirty_sources": []
   },
@@ -740,20 +738,20 @@
     {
       "path": "docs",
       "file_count": 25,
-      "digest": "sha256:5ea5545a006d3dd4571918f61328f40aa40316b083e6dc15b578fe74483372e0",
+      "digest": "sha256:1ab69dc1f68278bd110f8f1e2ac0033c3e599606f433671e756b26c03b232cd6",
       "listing_sha256": "sha256:f480d7445cf2753990d3ea8251374fa15329b5892ce0c0ab13527a8aac72f279"
     },
     {
       "path": "src",
-      "file_count": 721,
-      "digest": "sha256:d3bd3aefaac7217a7181ba90b1f87bf42ea0c746a035069785cb94617c10595d",
-      "listing_sha256": "sha256:90910049baf32fccda319cf2e398a69f70fb2b4c81135173a4da2ac1b2ccfdd6"
+      "file_count": 725,
+      "digest": "sha256:8093eb8be3521f3b6329d82497d834ab53347a11373afdcbe08b7373032cc64d",
+      "listing_sha256": "sha256:e2ea3db19694c0a0eced8b2911bf91874fb6cfbd68851d02e16c0f34d54ec6ef"
     },
     {
       "path": "tests",
-      "file_count": 625,
-      "digest": "sha256:34afd406b7d639a2210c9b1700d768f9e43215a86611d1d230d51e5d2b3ddadd",
-      "listing_sha256": "sha256:470bef26db946f2fa74b46300b3a71647a7ac5091814b488d131fcacceed73fb"
+      "file_count": 632,
+      "digest": "sha256:866fde7829c2a100bd2295cd5249dc14b45669bf9ae8fef1cbc1d4331df6a286",
+      "listing_sha256": "sha256:119dc95528b6812edbfb677b30234b16311571bf3786458ab9d5583fa2b83c3d"
     }
   ]
 }

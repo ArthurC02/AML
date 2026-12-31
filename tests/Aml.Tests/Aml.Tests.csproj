@@ -2,6 +2,7 @@
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <IsPackable>false</IsPackable>
+    <ThreadPoolMinThreads>128</ThreadPoolMinThreads>
     <NoWarn>$(NoWarn);CA1707;CA1515;CA1051</NoWarn>
   </PropertyGroup>
   <PropertyGroup>

@@ -1,13 +1,12 @@
 using System.Net;
 using Aml.Infra.PublicTextReading.Web.Fetch;
+using static Aml.Tests.Wait;
 
 namespace Aml.Tests.Resilience.PublicTextReading;
 
 [Resilience(typeof(PoliteFetcher))]
 public class PoliteFetcherSiteTests
 {
-    private static readonly TimeSpan Hang = TimeSpan.FromSeconds(10);
-
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     [Fact]

@@ -36,10 +36,10 @@ public sealed class PlatformSearchApiCancellationTests
         using var caller = CancellationTokenSource.CreateLinkedTokenSource(ct);
 
         var call = client.PostAsync("/v1/searches", new StringContent("""{"query":"q","count":10}""", Encoding.UTF8, "application/json"), caller.Token);
-        await asked.Task.WaitAsync(TimeSpan.FromSeconds(30), ct);
+        await asked.Task.WaitAsync(Wait.Hang, ct);
         await caller.CancelAsync();
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => call);
-        await cancelled.Task.WaitAsync(TimeSpan.FromSeconds(30), ct);
+        await cancelled.Task.WaitAsync(Wait.Hang, ct);
     }
 }

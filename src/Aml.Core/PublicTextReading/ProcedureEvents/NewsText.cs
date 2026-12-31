@@ -14,7 +14,7 @@ public sealed partial class NewsText(WrittenText text, PartialDate? publishedOn 
     public WrittenText Text => text;
     public PartialDate? PublishedOn => publishedOn;
     internal int? LatestYear => publishedOn?.Year ?? asOf?.Year;
-    internal string Blanked => _blanked ??= SentencePatterns.Quoted().Replace(EachStepInItsClause(Aside().Replace(Text.Read, m => m.Value.Replace('，', '、'))), m => TextSpacing.Blank(m.Length));
+    internal string Blanked => _blanked ??= TextSpacing.Blank(EachStepInItsClause(TextSpacing.Blank(Aside().Replace(Text.Read, m => m.Value.Replace('，', '、')), EventTriggers.BailAsPretext())), SentencePatterns.Quoted());
 
     [GeneratedRegex("（[^（）。；\n]{0,30}）")]
     private static partial Regex Aside();

@@ -1,5 +1,6 @@
 using Aml.Infra.PublicTextReading.GoogleCloud.Fetch;
 using Aml.Infra.PublicTextReading.GoogleCloud.Documents;
+using static Aml.Tests.Wait;
 
 namespace Aml.Tests.Resilience.PublicTextReading;
 
@@ -8,7 +9,6 @@ public abstract class SiteTurnsTestBase : IDisposable
     protected const string Site = "news.example.test";
     protected static readonly DateTimeOffset T0 = new(2026, 12, 24, 0, 0, 0, TimeSpan.Zero);
     protected static readonly TimeSpan Second = TimeSpan.FromSeconds(1);
-    protected static readonly TimeSpan Hang = TimeSpan.FromSeconds(10);
     protected static readonly CloudDocumentSettings Settings = new("bucket-1");
 
     protected readonly ManualTimeProvider _clock = new(T0);

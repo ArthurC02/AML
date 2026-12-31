@@ -85,7 +85,7 @@ public class PlatformNewsStageReadingsFailureTests
         var sent = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 
         var read = Client(Silent(sent)).ReadAsync(Requests, AsOf, cts.Token).AllAsync();
-        await sent.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        await sent.Task.WaitAsync(Wait.Hang, TestContext.Current.CancellationToken);
         await cts.CancelAsync();
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => read);

@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using Aml.Infra.PublicTextReading.GoogleCloud.Fetch;
 using Aml.Infra.PublicTextReading.GoogleCloud.Documents;
+using static Aml.Tests.Wait;
 
 namespace Aml.Tests.Resilience.PublicTextReading;
 

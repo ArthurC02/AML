@@ -20,8 +20,6 @@ internal static partial class EventTriggers
         var placed = new List<EventTrigger>();
         foreach (var trigger in found.Where(t => placed.Count == 0 || t.At >= placed[^1].End)) placed.Add(trigger);
         placed.RemoveAll(t => t.Type == NewsEventType.Indictment && t.End < clause.Length && clause[t.End] == EventWords.DocumentMark);
-        int[] pretexts = placed.Exists(t => t.Type == NewsEventType.Bail) ? [.. BailAsPretext().Matches(clause).Select(m => m.Groups["bail"].Index)] : [];
-        placed.RemoveAll(t => pretexts.Contains(t.At));
         return placed;
     }
 
@@ -61,10 +59,11 @@ internal static partial class EventTriggers
     [GeneratedRegex(BailWords)]
     private static partial Regex BailPattern();
 
-    private const string ArrangedBail = $"(?:代|幫|替|為|協助)[^，,。；;、]{{0,10}}?辦理?(?<bail>{BailWords})";
+    private const string Favour = "(?:(?:判處?|獲)?緩刑|減刑|輕判|從輕(?:量刑|判決|發落)|保外就醫|不起訴|無罪|撤案|脫罪)", Joined = "(?:、|和|及|與|或|以及)";
+    private const string ArrangedBail = $@"(?<![已業經])(?:代|幫|替|為|協助)[^，,。；;、\n]{{0,10}}?辦理?(?:{Favour}{Joined}){{0,4}}(?:{BailWords})(?:{Joined}(?:{Favour}|{BailWords})){{0,4}}";
 
-    [GeneratedRegex($"{ArrangedBail}(?:手續|事宜|服務)?(?:為由|為名|之名|的?名義|為(?:藉口|借口|幌子|誘?餌))|[謊佯誆騙假訛]稱[^，,。；;、]{{0,10}}?{ArrangedBail}")]
-    private static partial Regex BailAsPretext();
+    [GeneratedRegex($"{ArrangedBail}等?(?:相關)?(?:手續|事宜|服務|業務)?(?:為由|為名|之名|的?名義|為(?:藉口|借口|幌子|誘?餌))|[謊佯誆騙假訛]稱[^，,。；;、\n]{{0,10}}?{ArrangedBail}")]
+    internal static partial Regex BailAsPretext();
 
     [GeneratedRegex("羈押|收押|聲押|延押")]
     private static partial Regex DetentionPattern();

@@ -76,6 +76,9 @@ public sealed partial record NewsEvent(
     internal bool Covers(NewsEvent narrow) =>
         (Type, Certainty, Actor) == (narrow.Type, narrow.Certainty, narrow.Actor) && narrow.Details().IsSubsetOf(Details());
 
+    internal static List<NewsEvent> InDateOrder(List<NewsEvent> told) =>
+        told.TrueForAll(e => e.DateValue is not null) ? [.. told.OrderBy(e => e.DateValue!.Value.LatestDay)] : told;
+
     internal HashSet<string> Details() =>
         [.. new[] { DateValue?.ToString() ?? Date, Agency, Amount, Penalty, RequestedPenalty }.OfType<string>(), .. Offences, .. Final ? new[] { NewsSummaryWords.Final } : []];
 

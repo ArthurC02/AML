@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using Aml.Infra.GoogleCloud;
 using Aml.Infra.PublicTextReading.GoogleCloud.Fetch;
+using static Aml.Tests.Wait;
 
 namespace Aml.Tests.Resilience.PublicTextReading;
 

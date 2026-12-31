@@ -71,12 +71,15 @@ public sealed class CloudDocumentStore(GoogleApi api, CloudDocumentSettings sett
 
     public Task<IReadOnlyList<DocumentUnderJob>> GetAllAsync(IReadOnlyList<DocumentId> documentIds, CancellationToken ct) => PartsAsync(documentIds, id => ReadAsync(id, ct), o => o.UnderJob(), ct);
 
-    private async Task<(Held? Document, bool Written)> ChangeAsync(DocumentId id, Func<DocumentObject?, DocumentObject?> change, CancellationToken ct)
+    private static async Task<T> UnlessChangedByOthersAsync<T>(DocumentId id, Func<Task<T?>> attempt) where T : struct
     {
-        (Held?, bool)? changed = null;
-        for (var tried = 0; changed is null && tried < Tries; tried++) changed = await TryChangeAsync(id, change, ct).ConfigureAwait(false);
-        return changed ?? throw new InvalidOperationException($"Page {id} was changed by others at each of {Tries} tries.");
+        T? done = null;
+        for (var tried = 0; done is null && tried < Tries; tried++) done = await attempt().ConfigureAwait(false);
+        return done ?? throw new InvalidOperationException($"Page {id} was changed by others at each of {Tries} tries.");
     }
+
+    private Task<(Held? Document, bool Written)> ChangeAsync(DocumentId id, Func<DocumentObject?, DocumentObject?> change, CancellationToken ct) =>
+        UnlessChangedByOthersAsync(id, () => TryChangeAsync(id, change, ct));
 
     private async Task<(Held?, bool)?> TryChangeAsync(DocumentId id, Func<DocumentObject?, DocumentObject?> change, CancellationToken ct)
     {
@@ -152,12 +155,7 @@ public sealed class CloudDocumentStore(GoogleApi api, CloudDocumentSettings sett
         return true;
     }
 
-    private async Task<Removal> RemoveAsync(DocumentId id, DateTimeOffset before, CancellationToken ct)
-    {
-        Removal? removed = null;
-        for (var tried = 0; removed is null && tried < Tries; tried++) removed = await TryRemoveAsync(id, before, ct).ConfigureAwait(false);
-        return removed ?? throw new InvalidOperationException($"Page {id} was changed by others at each of {Tries} tries.");
-    }
+    private Task<Removal> RemoveAsync(DocumentId id, DateTimeOffset before, CancellationToken ct) => UnlessChangedByOthersAsync(id, () => TryRemoveAsync(id, before, ct));
 
     private async Task<Removal?> TryRemoveAsync(DocumentId id, DateTimeOffset before, CancellationToken ct)
     {

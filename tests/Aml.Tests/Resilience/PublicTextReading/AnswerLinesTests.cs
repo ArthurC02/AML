@@ -135,7 +135,7 @@ public class AnswerLinesTests
         await Wait.UntilAsync(() => Task.FromResult(clock.TimersPending), n => n >= 2, "the wait's and the heartbeat's timers", ct);
         clock.Advance(GetDocumentsRequest.HeartbeatInterval);
 
-        await Assert.ThrowsAsync<IOException>(() => writing.WaitAsync(TimeSpan.FromSeconds(10), ct));
+        await Assert.ThrowsAsync<IOException>(() => writing.WaitAsync(Wait.Hang, ct));
     }
 
     [Theory]

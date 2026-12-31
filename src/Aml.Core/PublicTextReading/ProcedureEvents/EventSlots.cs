@@ -27,7 +27,7 @@ internal sealed partial record EventSlots(string? Date, PartialDate? DateValue, 
         var text = written.Read;
         string? Value(Capture? found) => found is null or Group { Success: false } ? null : written.Cut(found);
         var date = DatePattern().Matches(text).Take(MaxDates).FirstOrDefault(m => !IsTerm(text, m));
-        var sentenced = RequestedPenaltyPattern().Replace(text, m => TextSpacing.Blank(m.Length));
+        var sentenced = TextSpacing.Blank(text, RequestedPenaltyPattern());
         var penalties = PenaltyPattern().Matches(sentenced).Take(5).Select(Years).DistinctBy(y => y.Value, StringComparer.Ordinal).Select(Value).ToList();
         return new(Value(date), EventDates.Resolve(date?.Value, published, latestYear), Value(AgencyPattern().Match(text)),
             penalties.Count > 0 ? string.Join("，", penalties) : null, Value(Years(RequestedPenaltyPattern().Match(text))),

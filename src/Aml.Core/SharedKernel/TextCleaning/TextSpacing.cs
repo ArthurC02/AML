@@ -85,4 +85,6 @@ public static partial class TextSpacing
     }
 
     public static string Blank(int length) => new(TextCharacters.IdeographicSpace, length);
+
+    public static string Blank(string text, Regex words) => words.Replace(text, m => Blank(m.Length));
 }

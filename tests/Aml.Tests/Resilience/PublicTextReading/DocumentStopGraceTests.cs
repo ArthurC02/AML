@@ -51,7 +51,7 @@ public sealed class DocumentStopGraceTests : DocumentStopTestBase
         await worker.RunOnceAsync(ct);
         clock.Advance(DocumentReceiver.SettlePoll);
 
-        var settled = Assert.Single(await reading.WaitAsync(TimeSpan.FromSeconds(10), TimeProvider.System, ct));
+        var settled = Assert.Single(await reading.WaitAsync(Wait.Hang, TimeProvider.System, ct));
         Assert.Equal((DocumentId, DocumentStatus.Read, jobId), (settled.DocumentId, settled.Record?.Status, (await stopped.StoredAsync(DocumentId, ct)).JobId));
         await using var c = await _stopped.Db.OpenAsync(ct);
         Assert.Equal([$"{jobId}|SUCCEEDED"], await c.QueryAsync<string>("SELECT job_id || '|' || status FROM job"));

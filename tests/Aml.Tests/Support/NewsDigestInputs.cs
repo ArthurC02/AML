@@ -13,6 +13,13 @@ internal static class NewsDigestInputs
 
     internal static NewsItem News(string text, PartialDate? publishedOn = null) => new("d1", "測試新聞", "某報", publishedOn, text);
 
+    internal static string Row(NewsEvent e) => $"{e.Actor} {e.Type} {e.Certainty} {e.Amount}";
+
+    internal static IEnumerable<(string News, string Profile, string Expected)> Named((string A, string B)[] pairs, string news, string expected) =>
+        from pair in pairs
+        from profile in new[] { "", pair.A, pair.B }
+        select (news.Replace("A", pair.A).Replace("B", pair.B), profile, expected.Replace("A ", pair.A + " ").Replace("B ", pair.B + " "));
+
     private static NewsDigest Digest(NewsItem news, string[] names, INewsModel? model = null, DateOnly? asOf = null) =>
         NewsDigests.ReadDigest(new(news.Text, news.PublishedOn, asOf), names, model).Cite(news, "S2");
 }

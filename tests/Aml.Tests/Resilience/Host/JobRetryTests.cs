@@ -73,7 +73,7 @@ public sealed class JobRetryTests : ServiceTestBase
         var run = dispatcher.RunOnceAsync(ct);
         try
         {
-            await gate.AllIn.Task.WaitAsync(TimeSpan.FromSeconds(30), ct);
+            await gate.AllIn.Task.WaitAsync(Wait.Hang, ct);
         }
         finally
         {

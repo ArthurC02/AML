@@ -6,6 +6,7 @@ using Aml.Core.IdentityAdjudication.PairEvidence.Notes;
 using Aml.Core.PartiesAndLists.Parties;
 using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.PartiesAndLists.Retrieval;
+using Aml.Core.PublicTextReading.Digest;
 using Aml.Core.PublicTextReading.NewsModels;
 using Aml.Core.PublicTextReading.NewsModels.Asking.EvidenceModels;
 using Aml.Core.PublicTextReading.Documents;
@@ -93,5 +94,6 @@ public sealed class UnitWarmUp
         const string text = "張文華與李大明共同涉嫌詐欺，遭檢方起訴。法院裁定張文華羈押，李大明以十萬元交保。隨後警方另案逮捕。";
         _ = NewsModelReading.Read(text, ["張文華"], model);
         _ = NewsModelReading.Read(text, [], model);
+        _ = ProcedureTrace.Of(new(text), ["張文華"]);
     }
 }

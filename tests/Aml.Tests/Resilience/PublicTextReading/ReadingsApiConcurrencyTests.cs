@@ -39,7 +39,7 @@ public sealed class ReadingsApiConcurrencyTests
         var asked = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var llm = FakeStageReader.Llm(async call =>
         {
-            await asked.Task.WaitAsync(TimeSpan.FromSeconds(30), call.Token);
+            await asked.Task.WaitAsync(Wait.Hang, call.Token);
             return new StageAnswer(LegalStage.Indicted);
         });
         await using var host = new PlatformHost(s => s.AddSingleton<IStageReader>(llm).AddSingleton<INewsModel>(new Signalling(asked)));

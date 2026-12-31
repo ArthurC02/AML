@@ -39,9 +39,7 @@ public sealed record NewsDigestReading(IReadOnlyList<NewsPerson> People, IReadOn
 
     private static string? ActorLine(string actor, IEnumerable<NewsEvent> events, string cite)
     {
-        var own = events.DistinctBy(e => (e.Type, e.Certainty)).Take(MaxPhrases).ToList();
-        if (own.Count == 0) return null;
-        if (own.TrueForAll(e => e.DateValue is not null)) own = [.. own.OrderBy(e => e.DateValue!.Value.LatestDay)];
-        return NewsSummaryWords.ActorEvents(actor, own.Select(e => e.Phrase()), cite);
+        var own = NewsEvent.InDateOrder([.. events.DistinctBy(e => (e.Type, e.Certainty)).Take(MaxPhrases)]);
+        return own.Count == 0 ? null : NewsSummaryWords.ActorEvents(actor, own.Select(e => e.Phrase()), cite);
     }
 }

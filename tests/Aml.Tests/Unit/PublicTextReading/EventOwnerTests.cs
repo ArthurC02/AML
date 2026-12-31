@@ -103,9 +103,8 @@ public class EventOwnerTests
 
     private static void AssertForBoth(string news, string expected)
     {
-        foreach (var (a, b) in new[] { ("王大明", "李小華"), ("李小華", "王大明") })
-            foreach (var profile in new[] { "", a, b })
-                Assert.Equal(expected.Replace("A ", a + " ").Replace("B ", b + " "), string.Join("|", Ruled(news.Replace("A", a).Replace("B", b), profile)));
+        foreach (var named in Named([("王大明", "李小華"), ("李小華", "王大明")], news, expected))
+            Assert.Equal(named.Expected, string.Join("|", Ruled(named.News, named.Profile)));
     }
 
     [Theory]
@@ -179,8 +178,6 @@ public class EventOwnerTests
 
         Assert.Equal((100, last), (events.Count, string.Join('|', events.TakeLast(2).Select(Row))));
     }
-
-    private static string Row(NewsEvent e) => $"{e.Actor} {e.Type} {e.Certainty} {e.Amount}";
 
     internal static IEnumerable<string> Ruled(string news, string profile) =>
         NewsDigests.ReadDigest(new(news), [profile]).Events.Where(e => e.Certainty != NewsCertainty.Requested).Select(Row);

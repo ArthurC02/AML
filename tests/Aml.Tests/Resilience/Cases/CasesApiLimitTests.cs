@@ -23,7 +23,7 @@ public sealed class CasesApiLimitTests(ApiHost api) : IClassFixture<ApiHost>
         var held = client.GetAsync("/api/v1/cases/unknown/report", ct);
         try
         {
-            await entered.Task.WaitAsync(TimeSpan.FromSeconds(30), ct);
+            await entered.Task.WaitAsync(Wait.Hang, ct);
             await OnlyAReportIsRefusedAsync(client, ct);
         }
         finally

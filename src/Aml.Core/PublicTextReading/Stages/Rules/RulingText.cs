@@ -66,7 +66,7 @@ internal sealed class RulingText
 
     internal static bool Acquits(string said) => WithoutRevoked(said).Contains(StageGlossary.Acquitted, StringComparison.Ordinal);
 
-    internal static string WithoutRevoked(string said) => StagePatterns.RevokedAcquittal().Replace(said, m => TextSpacing.Blank(m.Length));
+    internal static string WithoutRevoked(string said) => TextSpacing.Blank(said, StagePatterns.RevokedAcquittal());
 
     internal StageReading? Stage() =>
         Answers().Where(a => a.Stage is not null).Select(a => (StageReading?)new StageReading(a.Stage!.Value, a.Basis)).FirstOrDefault();

@@ -118,11 +118,11 @@ public sealed class PlatformRoleLimitsTests : IDisposable
         using var hangUp = CancellationTokenSource.CreateLinkedTokenSource(Ct);
 
         var call = bank.PostAsync("/v1/searches", CloudRoles.Json(Query), hangUp.Token);
-        await asked.Task.WaitAsync(TimeSpan.FromSeconds(30), Ct);
+        await asked.Task.WaitAsync(Wait.Hang, Ct);
         await hangUp.CancelAsync();
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => call);
-        await ended.Task.WaitAsync(TimeSpan.FromSeconds(30), Ct);
+        await ended.Task.WaitAsync(Wait.Hang, Ct);
         await Wait.UntilAsync(() => Task.FromResult(log.Entries.Any(e => e.StartsWith("Information | Request searchWeb:", StringComparison.Ordinal))), over => over, "the request's end", Ct);
         Assert.DoesNotContain(log.Entries, e => e.Contains("gave no answer", StringComparison.Ordinal));
     }

@@ -106,6 +106,19 @@ public class BailOwnerTests
     [InlineData("被告A以可代办取保候审为由收取费用。", "")]
     [InlineData("被告A以幫他人辦理交保為由詐騙被害人。", "")]
     [InlineData("被告A谎称能帮他人办理取保候审，骗取十万元。", "")]
+    [InlineData("被告A以幫他人辦理取保候審、判緩刑為由詐騙受害人。", "")]
+    [InlineData("被告A以幫他人辦理取保候審和判緩刑為由詐騙受害人。", "")]
+    [InlineData("被告A以帮他人办理取保候审、判缓刑为由诈骗受害人。", "")]
+    [InlineData("被告A以幫他人辦理判緩刑、假釋及取保候審等手續為由詐騙受害人。", "")]
+    [InlineData("被告A謊稱能幫他人辦理取保候審、判緩刑，騙取十萬元。", "")]
+    [InlineData("被告A謊稱能幫他人辦理取保候審後遭法院羈押。", "A Detention Stated ")]
+    [InlineData("被告A以幫他人辦理取保候審、判緩刑為由詐騙受害人，法院裁定被告B以十萬元交保。", "B Bail Stated 十萬元")]
+    [InlineData("被告A以幫他人辦理取保候審、判緩刑為由詐騙受害人，遭法院羈押。", "A Detention Stated ")]
+    [InlineData("家屬為被告A辦理交保。", "A Bail Stated ")]
+    [InlineData("家屬為被告A辦理交保並以健康為由請假。", "A Bail Stated ")]
+    [InlineData("被告A謊稱幫他人辦理交保，法院裁定羈押被告B。", "B Detention Stated ")]
+    [InlineData("家屬以已為被告A辦理交保為由請假。", "A Bail Stated ")]
+    [InlineData("被告A獲律師協助辦理交保，被告B遭羈押。", " Bail Stated |B Detention Stated ")]
     [InlineData("被告A以幫他人辦理交保為由詐騙被害人，被告B遭逮捕。", "B Arrest Stated ")]
     [InlineData("被告A以帮他人办理取保候审为由诈骗受害人。被告B被依法取保候审。", "B Bail Stated ")]
     [InlineData("被告A以帮他人办理取保候审为由诈骗受害人。被告A被依法取保候审。", "A Bail Stated ")]
@@ -159,9 +172,7 @@ public class BailOwnerTests
 
     private static void Reads(string news, string expected)
     {
-        foreach (var (a, b) in new[] { ("王大明", "陳小華"), ("陳小華", "王大明"), ("王大明", "陳明") })
-            foreach (var profile in new[] { "", a, b })
-                Assert.Equal(expected.Replace("A ", a + " ").Replace("B ", b + " "), string.Join("|",
-                    Digest(news.Replace("A", a).Replace("B", b), profile).Events.Select(e => $"{e.Actor} {e.Type} {e.Certainty} {e.Amount}")));
+        foreach (var named in Named([("王大明", "陳小華"), ("陳小華", "王大明"), ("王大明", "陳明")], news, expected))
+            Assert.Equal(named.Expected, string.Join("|", Digest(named.News, named.Profile).Events.Select(Row)));
     }
 }

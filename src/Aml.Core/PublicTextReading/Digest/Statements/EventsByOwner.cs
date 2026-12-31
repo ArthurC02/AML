@@ -22,8 +22,7 @@ internal sealed class EventsByOwner(IReadOnlyList<NewsEvent> events)
     public static List<NewsEvent> Fullest(IEnumerable<NewsEvent> events)
     {
         var told = events.ToList();
-        var kept = told.Where((e, i) => !told.Where((other, j) => j != i && other.Covers(e) && (j < i || !e.Covers(other))).Any()).ToList();
-        return kept.TrueForAll(e => e.DateValue is not null) ? [.. kept.OrderBy(e => e.DateValue!.Value.LatestDay)] : kept;
+        return NewsEvent.InDateOrder([.. told.Where((e, i) => !told.Where((other, j) => j != i && other.Covers(e) && (j < i || !e.Covers(other))).Any())]);
     }
 
     private static List<NewsEvent> OfNobody(IReadOnlyList<NewsEvent> events, NewsActorBlank blank) =>

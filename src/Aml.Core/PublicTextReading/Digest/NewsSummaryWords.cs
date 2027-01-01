@@ -59,6 +59,8 @@ internal static class NewsSummaryWords
 
     public static string ByModel(string told) => $"新聞模型補充（規則未讀出，僅供參考）：{told}。";
 
+    public static string MayBe(string owner) => $"新聞模型認為可能是{owner}";
+
     public static string CheckTheOrder(string told) => $"請核對先後順序與原文（新聞模型讀出同一程序的不同狀態，僅供參考）：{told}";
 
     public static string Part(string person, IEnumerable<string> told) => JoinParts(told) is { Length: > 0 } said ? $"{person}：{said}" : person;

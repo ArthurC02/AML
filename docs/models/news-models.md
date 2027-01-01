@@ -74,15 +74,18 @@ For blind readings of who owns a step. The unit is one occurrence of a procedure
 ### What a Case gets from each model
 
 - **The tagger** finds people the rules miss on a received page: 35 of 35 against 4 of 35 on 14 synthetic articles, and the customer was found and sent to review in 14 of them against 4. It wrongly called 18 of the 35 people victims; the report prints no such role.
-- **The event model** changes no decision. The report tells its events only when the rules read no event in the whole article, and that happened in none of the 91 development articles with a Profile (one of 30 synthetic ones). The prompt to check two states of one step never fired.
-- What the report leaves out: readings of a Profile person for whom the rules assign no event although the labels hold one. The model's labels for these, on sets the pair was chosen on, so flattering to it:
+- **The event model** changes no decision. It suggests [whose a rule-read event is](../feature/public-text-reading/news-model-reading.md#whose-event). An event the rules do not read is told only when the rules read no event in the whole article, and that happened in none of the 91 development articles with a Profile (one of 30 synthetic ones). The prompt to check two states of one step never fired.
+- **Checking the report.** On 24 repeated Profile excerpts the only changes from the rules baseline were pending lines in P12 (10 reports, 16 suggestions) and P13 (5 reports). Statements outside those lines, stored digests and decisions were unchanged. Two cross-sentence controls still suggested the wrong person when the procedure named a job held by someone in the preceding sentence. Both remained pending.
+- On 28 further Traditional and Simplified Chinese excerpts (20 selected for ambiguous names and 8 held separately), two independent masked readings agreed on 38 Profile procedure and state labels. Nine were covered by rule-assigned events and one by the existing model fallback. Suggestions covered another five at label level. This does not verify the exact supporting quote. The report showed 10 P12 suggestions across the 28. A rule still attributed bail to the wrong person sharing a surname. All 38 review passages remained. Keep suggestions separate from established facts and measure reviewer time before claiming a saving. These targeted checks give no production error rate.
+- **Each reader alone and joined**, for the events of each Profile person on the development sets (864 labels; the pair was chosen on these sets, so its side is flattered):
 
-| | dev | dev2 |
-|---|---:|---:|
-| Profile readings with a labelled procedure and no event of the person by the rules, of all | 64 of 176 | 41 of 125 |
-| of these, at least one procedure right by the model | 61 | 34 |
-| TP / FP / FN of its labels, over every reading without an event by the rules | 159 / 12 / 40 | 87 / 8 / 24 |
+| | right | wrong | of the labels found |
+|---|---:|---:|---:|
+| rules | 189 | 23 | 22 % |
+| model | 771 | 60 | 89 % |
+| rules, with the person [suggested by the model](../feature/public-text-reading/news-model-reading.md#whose-event) | 347 | 34 | 40 % |
 
+- The rules read the step somewhere in the article, whoever's, for 698 of the 864. Left out of the join: the same sentence in another state (45 right, 16 wrong), and steps only the model reads (113 right, 20 wrong), and sentences of another case or naming another person (169 right, 9 wrong: kept out because such an error names the wrong person, and neither a joint list of names nor words such as 「兩人」 kept every one of them out).
 - Time a received page, on synthetic articles: rules 24 ms, with the tagger 218 ms, with both 849 ms.
 
 ## Reader rules

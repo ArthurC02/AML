@@ -8,6 +8,7 @@ Beside it: which models are kept, and what each rule gained, is [news models](..
 
 - With `NewsModels:Directory` set on the host that reads the digest (the platform's with `Platform:Url`), a digest carries `model`: people, organisations and their events, beside the rules' and never mixed with them. Without the setting it is absent. The repository ships no news models.
 - It feeds no decision, with one exception: on a received page a person only the models found (`MODEL_READ`) becomes a name-only candidate with an identity decision like any page person ([received URL](received-url.md#persons-matched-against-the-customer)).
+- In the report it may suggest whose a rule-read event is ([below](#whose-event)).
 - With and without the models the same Case is equal in every stored value except the readout and `newsModelVersion` (`NewsModelCaseTests`).
 - `newsModelVersion` in the lineage names both model files by hash and every input option in force, so identical weights with other features have another version. It is null when no article of an alert was read by them.
 
@@ -68,6 +69,17 @@ A text is asked at most `EventQuestions.MaxClassifications` questions: named and
 - Known limit: a quote can omit the context that names the person.
 - Event questions run one at a time: on a CPU that is faster than padded batches.
 - Long texts with many suspects can come close to `Batch:Timeout`.
+
+## Whose event
+
+The rules find most events of an article but seldom say whose they are; the model finds the person more often, and is sometimes wrong. So the report keeps such an event to be checked and adds whom the model suggests: 「對象待核，請看原文：起訴（洗錢；新聞模型認為可能是張文華）」 (user). `OwnerSuggestions` does this when a report is written, and only there: the stored digest, its `summary` and every decision keep the rules' reading.
+
+- Suggested is the Profile person, for an event `UNRESOLVED` by the rules, when the model lists **the same type and the same certainty** for that person and its quote is the event's sentence: one of the two quotes holds the other.
+- A suggestion is never told as the person's: the lines on the person, the offences and the dates read as they do without the model. It stands first in the gist (P12), beside the up to three other events to be checked and not counted among them, and with a sum to be checked (P13).
+- No suggestion when the rules give the person the same step themselves, when the sentence speaks of another case (`CorrectionText.OtherCase`), when the model takes the Profile person for anything but a suspect or the rules give that person another role, or when the sentence names another person, found by either reader, officials apart.
+- It can still be wrong: the person meant may be named in the sentence before, or found by neither reader.
+- Left out, because measured too often wrong: a model event in another state than the rules', and one the rules do not read at all. The second is told only where the rules read no event in the article, as the model's addition.
+- No model, no answer or no name of the Profile person in the text: no suggestion. Unsetting `NewsModels:Directory` turns it off with the other news models.
 
 ## Article facts
 

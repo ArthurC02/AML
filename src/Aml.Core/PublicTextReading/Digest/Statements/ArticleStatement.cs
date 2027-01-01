@@ -17,7 +17,7 @@ internal sealed partial class ArticleStatement(NewsDigest digest)
     private static readonly NewsEventType[] Outcomes = [NewsEventType.Indictment, NewsEventType.NonIndictment, NewsEventType.Conviction, NewsEventType.Acquittal];
 
     private readonly NewsPerson? _person = digest.People.FirstOrDefault(p => p.Match == NewsMatch.ProfileName);
-    private readonly EventsByOwner _events = new(digest.Events);
+    private readonly EventsByOwner _events = new(digest.EventsWithOwnersSuggested());
 
     public string Gist(string title, string cite) => string.Join('\n', GistLines(title, cite));
 
@@ -78,10 +78,12 @@ internal sealed partial class ArticleStatement(NewsDigest digest)
 
     private List<string> Unsettled(string title)
     {
+        var suggested = EventsByOwner.Fullest(_events.Unresolved.Where(e => e.SuggestedOwner is not null));
         var beside = _events.BesideThePerson(_events.Unresolved)
-            .Where(e => e.Quote != title || !_events.OfThePerson.Exists(own => (own.Type, own.Certainty) == (e.Type, e.Certainty)));
+            .Where(e => e.Quote != title || !_events.OfThePerson.Exists(own => (own.Type, own.Certainty) == (e.Type, e.Certainty)))
+            .Where(e => !suggested.Exists(s => s.Covers(e)));
         var told = Phrases(EventsByOwner.Fullest(beside).OrderByDescending(e => Outcomes.Contains(e.Type))).ToList();
-        return told.Count > MaxTold ? [.. told.Take(MaxTold), More(told.Count - MaxTold)] : told;
+        return [.. Phrases(suggested), .. told.Take(MaxTold), .. told.Count > MaxTold ? new[] { More(told.Count - MaxTold) } : []];
     }
 
     private string? Lead(string title) =>
@@ -161,7 +163,7 @@ internal sealed partial class ArticleStatement(NewsDigest digest)
             .Select(g => $"{Join(g.Select(Step).Distinct())} {g.Key}")];
 
     private static string Step(NewsEvent told) =>
-        (told.WithoutTheSentence() with { Date = null, DateValue = null, Agency = null, Amount = null, Source = NewsSource.Media }).Phrase();
+        (told.WithoutTheSentence() with { Date = null, DateValue = null, Agency = null, Amount = null, Source = NewsSource.Media, SuggestedOwner = null }).Phrase();
 
     private IEnumerable<(string Owner, List<NewsEvent> Events)> ByOwner(Func<List<NewsEvent>, List<NewsEvent>> kept) =>
     [

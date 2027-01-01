@@ -52,6 +52,8 @@ public sealed partial record NewsEvent(
 {
     internal bool IsOfThePerson => ActorMatch == NewsMatch.ProfileName;
 
+    internal string? SuggestedOwner { get; init; }
+
     internal string QuoteWithoutDateline => Dateline().Replace(Quote, "");
 
     [GeneratedRegex("^(?:〔[^〕]*〕|【[^】]*】|（[^）]*電）)")]
@@ -97,6 +99,7 @@ public sealed partial record NewsEvent(
         if (RequestedPenalty is { } asked) extra.Add(NewsSummaryWords.RequestedPenalty(asked));
         if (Final) extra.Add(NewsSummaryWords.Final);
         if (NewsSummaryWords.Source(Source) is { } source) extra.Add(source);
+        if (SuggestedOwner is { } owner) extra.Add(NewsSummaryWords.MayBe(owner));
         return NewsSummaryWords.Phrase(this, extra);
     }
 }

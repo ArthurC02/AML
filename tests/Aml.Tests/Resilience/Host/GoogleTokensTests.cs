@@ -1,6 +1,6 @@
 using System.Net;
-using System.Text;
 using Aml.Infra.GoogleCloud;
+using static Aml.Tests.PlatformStub;
 
 namespace Aml.Tests.Resilience.Host;
 
@@ -8,9 +8,6 @@ namespace Aml.Tests.Resilience.Host;
 public class GoogleTokensTests
 {
     private static readonly DateTimeOffset T0 = new(2026, 12, 24, 0, 0, 0, TimeSpan.Zero);
-
-    private static HttpResponseMessage Json(string json, HttpStatusCode status = HttpStatusCode.OK) =>
-        new(status) { Content = new StringContent(json, Encoding.UTF8, "application/json") };
 
     private static HttpResponseMessage Access(int n) => Json($$"""{"access_token":"t{{n}}","expires_in":3600}""");
 

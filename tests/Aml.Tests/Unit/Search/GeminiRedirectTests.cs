@@ -2,7 +2,8 @@ using System.Diagnostics;
 using System.Net;
 using Aml.Core.Search;
 using Aml.Infra.Search.Gemini;
-using static Aml.Tests.Unit.Search.GeminiStandIn;
+using static Aml.Tests.GeminiStandIn;
+using static Aml.Tests.PlatformStub;
 
 namespace Aml.Tests.Unit.Search;
 

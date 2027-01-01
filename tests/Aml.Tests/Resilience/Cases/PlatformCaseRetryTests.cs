@@ -21,18 +21,12 @@ public sealed class PlatformCaseRetryTests : IAsyncDisposable
     private static Task<HttpResponseMessage> CreateAsync(HttpClient client) =>
         client.PostAsJsonAsync("/api/v1/cases", new { subjectRef = "s-down", triggerEventId = "evt-split", files = SplitCases.WithNews.Files }, Ct);
 
-    private sealed class Down(HttpStatusCode status, string body) : HttpMessageHandler
-    {
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
-            Task.FromResult(new HttpResponseMessage(status) { Content = new StringContent(body, System.Text.Encoding.UTF8, "application/json") });
-    }
-
     [Theory]
     [InlineData(HttpStatusCode.ServiceUnavailable, "")]
     [InlineData(HttpStatusCode.OK, """{"end":true,"complete":true,"pending":[]}""")]
     public async Task A_Case_created_while_the_platform_fails_has_its_first_revision_from_one_attempt_with_its_news_not_read(HttpStatusCode status, string body)
     {
-        await using var split = Split(new Down(status, body));
+        await using var split = Split(PlatformStub.Replying(status, body));
         using var client = split.CreateClient();
 
         var analysed = await client.AnalysedAsync(CreateAsync(client));

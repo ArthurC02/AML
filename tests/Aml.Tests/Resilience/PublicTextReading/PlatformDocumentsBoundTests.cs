@@ -1,5 +1,3 @@
-using System.Net;
-using System.Text;
 using Aml.Core.PublicTextReading.Documents;
 using Aml.Core.SharedKernel;
 using Aml.Infra.PublicTextReading.Platform;
@@ -17,10 +15,7 @@ public class PlatformDocumentsBoundTests
     public async Task ReadUrls_sends_one_request_each_500_urls(int count, int requests)
     {
         string[] urls = [.. Enumerable.Range(1, count).Select(i => $"https://news.example.test/case/{i}")];
-        var platform = new PlatformStub(r => new HttpResponseMessage(HttpStatusCode.OK)
-        {
-            Content = new StringContent(Receipts([.. Asked(r, "urls").Select(Receipt)]), Encoding.UTF8, "application/json"),
-        });
+        var platform = new PlatformStub(r => PlatformStub.Json(Receipts([.. Asked(r, "urls").Select(Receipt)])));
 
         var documents = await Client(platform).SubmitAsync(urls, transient: false, TestContext.Current.CancellationToken);
 

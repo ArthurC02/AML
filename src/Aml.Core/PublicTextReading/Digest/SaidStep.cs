@@ -10,15 +10,15 @@ internal sealed partial record SaidStep(Telling Told, string Marked, (int From, 
 
     public required SaidStep? Before { get; init; }
 
-    public SaidState Said => _said ??= new(Told, Marked, Part);
-
     public ProcedureState State => _state ??= Said.State == ProcedureState.Executed && !IsCarriedOut ? ProcedureState.Unstated : Said.State;
 
     public bool IsEvent => !Told.Trigger.Match.Groups["step"].Success || (Told.Owners.Count > 0 && State == ProcedureState.Executed);
 
     public bool OfCustody => Told.Trigger.OfCustody;
 
-    private bool IsCarriedOut => Told.Owners.Count == 0 || !OfCustody || Earlier()?.State switch
+    private SaidState Said => _said ??= new(Told, Marked, Part);
+
+    private bool IsCarriedOut => Told.Owners.Count == 0 || Earlier()?.State switch
     {
         ProcedureState.Granted or ProcedureState.Executed => true,
         ProcedureState.Refused or ProcedureState.Negated or ProcedureState.Uncertain => false,
@@ -32,13 +32,13 @@ internal sealed partial record SaidStep(Telling Told, string Marked, (int From, 
         return step;
     }
 
-    public static IReadOnlyList<SaidStep> In(NewsSentence sentence, EventOwners owners, Func<NewsClause, string> marked)
+    public static IReadOnlyList<SaidStep> In(NewsSentence sentence, EventOwners owners)
     {
         var read = owners.In(sentence).Take(EventTriggers.MaxTriggers).ToList();
         var unread = sentence.Clauses.SelectMany(c => UnreadWord().Matches(c.Read).Where(m => !c.Triggers.Exists(t => t.At < m.Index + m.Length && m.Index < t.End)),
             (c, m) => owners.Tell(c, new(NewsEventType.Detention, m), read.LastOrDefault(t => t.At < c.Start + m.Index))).Take(EventTriggers.MaxTriggers);
         var told = read.Concat(unread).OrderBy(t => t.At).ToList();
-        var written = told.Select(t => t.Clause).Distinct().ToDictionary(c => c, marked);
+        var written = told.Select(t => t.Clause).Distinct().ToDictionary(c => c, owners.Marked);
         SaidStep? last = null;
         return [.. told.Select((t, i) => last = new SaidStep(t, written[t.Clause], PartOf(t, last?.Told, told.ElementAtOrDefault(i + 1))) { Before = last })];
     }

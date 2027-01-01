@@ -42,8 +42,7 @@ public sealed class PlatformOutageTests : CaseDocumentsTestBase
         private NewsReading Read(NewsStageRequest request)
         {
             Given.Add(request.ReadingKey);
-            return new(request.DigestOnly ? null : NewsStageReading.Read(new(request.Texts, request.Names)),
-                [.. request.Texts.Select((text, i) => NewsDigests.ReadDigest(new(text, request.PublishedOn?[i], null), request.Names) with { ArticleFacts = new("v", [], []) })]);
+            return NewsReading.WithFacts(request);
         }
     }
 

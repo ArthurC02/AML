@@ -1,6 +1,5 @@
 using System.Globalization;
 using System.Net;
-using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Aml.Core.PublicTextReading.Documents;
@@ -36,7 +35,7 @@ public sealed class JudgmentServer : HttpMessageHandler
         var operation = request.RequestUri!.AbsoluteUri["https://data.judicial.gov.tw/jdg/api/".Length..];
         var body = JsonNode.Parse(await request.Content.ReadAsStringAsync(cancellationToken))!;
         Asked.Add((operation, body));
-        return Instead(operation) ?? new(HttpStatusCode.OK) { Content = new StringContent(Answer(operation, body), Encoding.UTF8, "application/json") };
+        return Instead(operation) ?? PlatformStub.Json(Answer(operation, body));
     }
 
     private string Answer(string operation, JsonNode body) => operation switch

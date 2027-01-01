@@ -19,6 +19,8 @@ public sealed class PlatformStub(Func<HttpRequestMessage, CancellationToken, Tas
             Encoding.UTF8, GetDocumentsRequest.MediaType),
     });
 
+    public static HttpResponseMessage Json(string body, HttpStatusCode status = HttpStatusCode.OK) => new(status) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
+
     public static HttpClient Client(PlatformStub stub) => new(stub) { BaseAddress = new Uri("http://platform.test/") };
 
     public static bool KnownCode(string code, string kind) => CodeCatalog.Table.All.ContainsKey((kind, code));

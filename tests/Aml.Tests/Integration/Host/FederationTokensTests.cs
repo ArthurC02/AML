@@ -1,5 +1,3 @@
-using System.Net;
-using System.Text;
 using System.Text.Json.Nodes;
 using Aml.Infra.GoogleCloud;
 
@@ -15,10 +13,8 @@ public sealed class FederationTokensTests : IDisposable
 
     public void Dispose() => File.Delete(file);
 
-    private static PlatformStub Google(string impersonated) => new(request => new HttpResponseMessage(HttpStatusCode.OK)
-    {
-        Content = new StringContent(request.RequestUri!.Host == "sts.googleapis.com" ? """{"access_token":"federated","token_type":"Bearer","expires_in":3599}""" : impersonated, Encoding.UTF8, "application/json"),
-    });
+    private static PlatformStub Google(string impersonated) => new(request =>
+        PlatformStub.Json(request.RequestUri!.Host == "sts.googleapis.com" ? """{"access_token":"federated","token_type":"Bearer","expires_in":3599}""" : impersonated));
 
     private FederationTokens Tokens(PlatformStub google, TimeProvider clock) =>
         new(new HttpClient(google), clock, new FederationSettings(Provider, file, "bank@p-1.iam.gserviceaccount.com"));

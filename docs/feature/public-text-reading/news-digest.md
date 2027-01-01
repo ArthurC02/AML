@@ -92,6 +92,6 @@ They are kept on the side of reading less.
 ## Passages for the reviewer
 
 - `unresolvedPassages` (`ReviewPassage`) shows the unresolved events in context, stored with the revision, each from its own article alone. Empty means the article has none; absent, that it was not read.
-- Every unresolved event is in exactly one passage, also those past the quotes the summary shows. Near quotes share a passage; one without a single place in the text stands alone after them.
+- Every unresolved event is in exactly one passage, also those past the quotes the summary shows. Quotes at most 60 characters apart share a passage of at most 420 (`ReviewPassage.MaxSpan`), with 30 more on either side; one without a single place in the text stands alone after them.
 - A passage links its quotes to `events` by place from 0, and to the article as written by UTF-16 units, end exclusive.
 - Sharing a passage says nothing of a shared person or state.

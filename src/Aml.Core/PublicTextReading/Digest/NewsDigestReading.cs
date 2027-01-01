@@ -39,6 +39,6 @@ public sealed record NewsDigestReading(IReadOnlyList<NewsPerson> People, IReadOn
         var kinds = told.Select(e => (e.Type, e.Certainty)).Distinct().Take(MaxPhrases).ToHashSet();
         var carriedOut = told.FindAll(e => e.StatesTold.Contains(ProcedureState.Executed)).ConvertAll(e => e.Type);
         var own = NewsEvent.InDateOrder(told.FindAll(e => kinds.Contains((e.Type, e.Certainty)) && !(e.IsUnstated && carriedOut.Contains(e.Type))));
-        return own.Count == 0 ? null : NewsSummaryWords.ActorEvents(actor, own.Select(e => e.Phrase()), cite);
+        return own.Count == 0 ? null : NewsSummaryWords.ActorEvents(actor, own.Select(e => e.Phrase()).Distinct(StringComparer.Ordinal), cite);
     }
 }

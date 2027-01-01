@@ -123,10 +123,7 @@ public sealed record NewsDigest(
 
 internal sealed record PlacedPerson(NewsPerson Person, IReadOnlyList<DocumentMention> Mentions);
 
-internal sealed record PlacedEvent(NewsEvent Event, int At)
-{
-    public IReadOnlyList<int> Steps { get; init; } = [];
-}
+internal sealed record PlacedEvent(NewsEvent Event, int At);
 
 public static partial class NewsDigests
 {
@@ -142,15 +139,10 @@ public static partial class NewsDigests
 
     internal static (List<PlacedPerson> People, List<PlacedEvent> Events) Build(NewsText news, List<string> names)
     {
-        var (searched, owners) = Owned(news, names);
-        var told = Events(owners.News, owners);
-        return (People(owners.News.Text, owners.Mentions), RulingText.Parse(searched) is { Release: false } ruling ? [.. new JudgmentOrder(ruling, owners).Over(told).Take(MaxEvents)] : told);
-    }
-
-    internal static (SearchedText Searched, EventOwners Owners) Owned(NewsText news, List<string> names)
-    {
         var others = NewsNames.OtherNames(news.Text.Read, news.Text.Written).DistinctBy(SearchedText.Reading, StringComparer.Ordinal).Take(MaxPeople);
         var searched = SearchedText.Of(news.Text, names.Concat(others));
-        return (searched, new(news.ReadAs(searched.Text), Mentions(searched, names.Count)));
+        var owners = new EventOwners(news.ReadAs(searched.Text), Mentions(searched, names.Count));
+        var told = Events(owners);
+        return (People(owners.News.Text, owners.Mentions), RulingText.Parse(searched) is { Release: false } ruling ? [.. new JudgmentOrder(ruling, owners).Over(told).Take(MaxEvents)] : told);
     }
 }

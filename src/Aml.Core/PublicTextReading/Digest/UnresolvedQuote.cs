@@ -3,6 +3,8 @@ using Aml.Core.SharedKernel.TextCleaning;
 
 namespace Aml.Core.PublicTextReading.Digest;
 
+internal sealed record SourcePlace(string Text, int Start, int End);
+
 internal sealed record UnresolvedQuote(IReadOnlyList<int> Rows, SourcePlace? Place)
 {
     public static IReadOnlyList<UnresolvedQuote> In(IReadOnlyList<NewsEvent> events, string text)

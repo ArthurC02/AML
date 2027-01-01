@@ -56,6 +56,12 @@ internal static class ProductShortcuts
         public static NewsReading Read(NewsStageRequest request, DateOnly? asOf, INewsModel? model = null, IReadOnlyList<IStageReader>? stageReaders = null) =>
             new(request.DigestOnly ? null : NewsStageReading.Read(request.Texts, request.Names, stageReaders ?? []),
                 [.. request.Texts.Select((text, i) => NewsDigests.ReadDigest(new(text, request.PublishedOn?[i], asOf), request.Names, model))]);
+
+        public static NewsReading WithFacts(NewsStageRequest request)
+        {
+            var read = NewsReading.Read(request, asOf: null);
+            return read with { Digests = [.. read.Digests!.Select(digest => digest with { ArticleFacts = new("v", [], []) })] };
+        }
     }
 
     extension(AnalysisLineage)

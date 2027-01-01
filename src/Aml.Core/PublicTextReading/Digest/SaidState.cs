@@ -11,7 +11,7 @@ internal sealed partial class SaidState
     private const string RuledStep = "裁押";
 
     private readonly string _clause, _form;
-    private readonly bool _askedSoFar, _denied, _grantsNext;
+    private readonly bool _askedSoFar, _denied, _grantsNext, _refusedNext;
     private readonly List<Match> _requests, _approvals, _refusals, _executions;
 
     public SaidState(Telling told, string marked, (int From, int To) part)
@@ -25,12 +25,11 @@ internal sealed partial class SaidState
         _askedSoFar = told.Clause.Requests.Asks(told.Trigger, 0, part.To);
         _denied = told.Clause.Sentence.Clauses.Find(c => c.Start > told.Clause.Start) is { } next && StateForms.Denied().IsMatch(next.Read);
         _grantsNext = told.Clause.Triggers.Exists(t => t.At == part.To) && StateForms.EndsInGrant().IsMatch(_form);
+        _refusedNext = marked.Contains(OwnerForms.Named) && IsRefusedNext(told);
         State = Of(told);
-        Words = [.. _requests.Concat(Deciding(State)).OrderBy(m => m.Index)];
     }
 
     public ProcedureState State { get; }
-    public IReadOnlyList<Match> Words { get; }
 
     private IEnumerable<Match> Rulings => _approvals.Concat(_executions);
 
@@ -38,7 +37,6 @@ internal sealed partial class SaidState
     {
         NewsCertainty.Hedged => ProcedureState.Uncertain,
         NewsCertainty.Negated => _refusals.Count > 0 ? ProcedureState.Refused : ProcedureState.Negated,
-        _ when told.Trigger.Type == NewsEventType.Appeal && _refusals.Exists(r => !IsNegated(r)) => ProcedureState.Refused,
         _ => Ruled(told.Trigger) ?? NotRuled(told),
     };
 
@@ -57,18 +55,18 @@ internal sealed partial class SaidState
         if (_approvals.Exists(IsDenied)) return ProcedureState.Refused;
         if (Rulings.Concat(_requests).Any(IsPlanned)) return ProcedureState.Uncertain;
         if (_requests.Exists(r => StateForms.NotAsked().IsMatch(_clause[..r.Index]))) return ProcedureState.Negated;
-        if (_askedSoFar && (told.Certainty == NewsCertainty.Requested || _requests.Exists(r => r.Index < told.Trigger.At))) return ProcedureState.Requested;
+        if (_askedSoFar && (told.Certainty == NewsCertainty.Requested || _requests.Exists(r => r.Index < told.Trigger.At))) return _refusedNext ? ProcedureState.Refused : ProcedureState.Requested;
         return Rulings.Any(IsNegated) ? ProcedureState.Negated : ProcedureState.Unstated;
     }
 
-    private IEnumerable<Match> Deciding(ProcedureState state) => state switch
+    private static bool IsRefusedNext(Telling told)
     {
-        ProcedureState.Granted => _approvals,
-        ProcedureState.Refused => _refusals,
-        ProcedureState.Executed => _executions,
-        ProcedureState.Negated => Rulings.Where(IsNegated),
-        _ => [],
-    };
+        var (clause, clauses) = (told.Clause, told.Clause.Sentence.Clauses);
+        var next = clauses.IndexOf(clause) + 1;
+        return told.Owners.Count == 1 && clause.Triggers.Count == 1 && next < clauses.Count
+            && StateForms.RefusesTheRequest().IsMatch(clauses[next].Read) && !clauses.Take(next - 1).Any(c => Requested().IsMatch(c.Read))
+            && !clauses.Skip(next).Any(c => c.Triggers.Exists(t => t.OfCustody));
+    }
 
     private bool IsNegated(Match word) => SentenceText.Negated(_clause, word.Index);
 

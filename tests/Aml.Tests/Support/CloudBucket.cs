@@ -1,6 +1,5 @@
 using System.Globalization;
 using System.Net;
-using System.Text;
 using System.Text.Json;
 
 namespace Aml.Tests;
@@ -58,7 +57,7 @@ internal sealed class CloudBucket(TimeProvider clock)
         return found.Count <= 2 ? Json(new { items }) : Json(new { items, nextPageToken = found[1].Key });
     }
 
-    public static HttpResponseMessage Json(object value) => new(HttpStatusCode.OK) { Content = new StringContent(JsonSerializer.Serialize(value), Encoding.UTF8, "application/json") };
+    public static HttpResponseMessage Json(object value) => PlatformStub.Json(JsonSerializer.Serialize(value));
 
     private bool Refused(string name, Dictionary<string, string> query) =>
         query.TryGetValue("ifGenerationMatch", out var match) && match != Text(_objects.TryGetValue(name, out var there) ? there.Generation : 0);

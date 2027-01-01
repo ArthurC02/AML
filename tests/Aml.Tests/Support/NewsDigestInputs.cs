@@ -15,6 +15,9 @@ internal static class NewsDigestInputs
 
     internal static string Row(NewsEvent e) => $"{e.Actor} {e.Type} {e.Certainty} {e.Amount}";
 
+    internal static IEnumerable<string> Custody(string text) =>
+        Digest(text).Events.Select(e => $"{e.Type} {string.Join(',', e.ProcedureStates ?? [])} {e.Actor ?? "?"}");
+
     internal static IEnumerable<(string News, string Profile, string Expected)> Named((string A, string B)[] pairs, string news, string expected) =>
         from pair in pairs
         from profile in new[] { "", pair.A, pair.B }

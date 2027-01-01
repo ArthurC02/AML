@@ -14,14 +14,15 @@ public sealed class ReviewPassageTests
         Assert.Equal(expected, Told("甲" + new string('。', gap) + "乙乙乙乙乙乙乙乙乙乙乙", "甲", "乙乙乙乙乙乙乙乙乙乙乙"));
 
     [Theory]
-    [InlineData(80, "0-220[0@0-80 1@140-220]")]
-    [InlineData(81, "0-110[0@0-80]|110-221[1@140-221]")]
-    public void Quotes_that_span_at_most_two_hundred_and_twenty_share_a_passage(int second, string expected) =>
-        Assert.Equal(expected, Told(new string('甲', 80) + new string('。', 60) + new string('乙', second), new string('甲', 80), new string('乙', second)));
+    [InlineData(180, "0-420[0@0-180 1@240-420]")]
+    [InlineData(181, "0-210[0@0-180]|210-421[1@240-421]")]
+    public void Quotes_that_span_at_most_four_hundred_and_twenty_share_a_passage(int second, string expected) =>
+        Assert.Equal(expected, Told(new string('甲', 180) + Dots(60) + new string('乙', second), new string('甲', 180), new string('乙', second)));
 
     [Fact]
     public void The_span_is_counted_from_the_first_quote_of_the_passage() =>
-        Assert.Equal("0-214[0@0-1 1@61-62 2@122-123 3@183-184]|214-245[4@244-245]", Told(string.Join(Dots(60), "甲乙丙丁戊".ToCharArray()), "甲", "乙", "丙", "丁", "戊"));
+        Assert.Equal("0-397[0@0-1 1@61-62 2@122-123 3@183-184 4@244-245 5@305-306 6@366-367]|397-428[7@427-428]",
+            Told(string.Join(Dots(60), "甲乙丙丁戊己庚辛".ToCharArray()), "甲", "乙", "丙", "丁", "戊", "己", "庚", "辛"));
 
     [Theory]
     [InlineData("甲乙丙丁戊", "0-5[0@0-4 1@1-3 2@2-5]", "甲乙丙丁", "乙丙", "丙丁戊")]

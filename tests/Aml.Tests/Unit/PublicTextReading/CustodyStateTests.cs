@@ -1,5 +1,6 @@
 using Aml.Core.PublicTextReading.Digest;
 using Aml.Core.PublicTextReading.ProcedureEvents;
+using static Aml.Tests.NewsDigestInputs;
 
 namespace Aml.Tests.Unit.PublicTextReading;
 
@@ -41,7 +42,7 @@ public sealed class CustodyStateTests
     [InlineData("王大明待送看守所。")]
     [InlineData("法院將王大明送看守所羈押的可能性高。", "Detention Unstated 王大明")]
     public void Each_step_of_custody_tells_what_its_own_sentence_says_of_the_person(string news, params string[] expected) =>
-        Assert.Equal(expected, Told(news));
+        Assert.Equal(expected, Custody(news));
 
     [Theory]
     [InlineData("法院裁定羈押王大明，並執行羈押被告李小文。", "Detention Granted 王大明", "Detention Executed 李小文")]
@@ -56,7 +57,7 @@ public sealed class CustodyStateTests
     [InlineData("王大明已執行羈押，但家屬否認。", "Detention Uncertain 王大明")]
     [InlineData("法院裁定羈押王大明，檢方否認有濫權。", "Detention Granted 王大明")]
     public void No_step_is_carried_out_for_a_person_the_sentence_does_not_say_it_of(string news, params string[] expected) =>
-        Assert.Equal(expected, Told(news));
+        Assert.Equal(expected, Custody(news));
 
     [Theory]
     [InlineData("法院駁回羈押王大明之聲請，當晚送押。")]
@@ -81,7 +82,7 @@ public sealed class CustodyStateTests
     [InlineData("檢方聲請羈押王大明，法院裁定羈押，當晚送押。", "Detention Requested 王大明", "Detention Granted,Executed 王大明")]
     [InlineData("警方逮捕王大明，警方將王大明送看守所。", "Arrest Unstated 王大明", "Detention Executed 王大明")]
     public void A_later_step_follows_the_nearest_one_of_the_person_or_names_him_itself(string news, params string[] expected) =>
-        Assert.Equal(expected, Told(news));
+        Assert.Equal(expected, Custody(news));
 
     [Theory]
     [InlineData("王大明羈押期間聲請交保，法院駁回交保聲請，目前仍在押。", ProcedureState.Unstated)]
@@ -144,9 +145,6 @@ public sealed class CustodyStateTests
     [InlineData("王大明遭羈押。", "王大明：羈押（是否已執行，請核對原文）[S1]。")]
     public void The_summary_tells_an_earlier_step_beside_the_later_one_and_never_the_one_for_the_other(string news, string line) =>
         Assert.Contains(line, Read(news).Cite(new("N1", "標題", "某報", null, news), "S1").Summary);
-
-    private static IEnumerable<string> Told(string news) =>
-        Read(news).Events.Select(e => $"{e.Type} {string.Join(',', e.ProcedureStates ?? [])} {e.Actor ?? "?"}");
 
     private static NewsDigestReading Read(string news) => NewsDigests.ReadDigest(new(news), ["王大明"]);
 }

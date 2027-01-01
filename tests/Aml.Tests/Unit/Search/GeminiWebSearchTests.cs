@@ -3,7 +3,8 @@ using System.Text.Json.Nodes;
 using Aml.Core.Search;
 using Aml.Infra.GoogleCloud;
 using Aml.Infra.Search.Gemini;
-using static Aml.Tests.Unit.Search.GeminiStandIn;
+using static Aml.Tests.GeminiStandIn;
+using static Aml.Tests.PlatformStub;
 
 namespace Aml.Tests.Unit.Search;
 

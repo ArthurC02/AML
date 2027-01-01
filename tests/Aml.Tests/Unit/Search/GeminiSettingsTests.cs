@@ -1,5 +1,5 @@
 using Aml.Infra.Search.Gemini;
-using static Aml.Tests.Unit.Search.GeminiStandIn;
+using static Aml.Tests.GeminiStandIn;
 
 namespace Aml.Tests.Unit.Search;
 

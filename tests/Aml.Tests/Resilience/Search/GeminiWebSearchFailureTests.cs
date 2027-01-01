@@ -3,17 +3,15 @@ using System.Text;
 using Aml.Core.Search;
 using Aml.Infra.GoogleCloud;
 using Aml.Infra.Search.Gemini;
+using static Aml.Tests.GeminiStandIn;
+using static Aml.Tests.PlatformStub;
 
 namespace Aml.Tests.Resilience.Search;
 
 [Resilience(typeof(GeminiWebSearch))]
 public class GeminiWebSearchFailureTests
 {
-    private const string Key = "KEY-SECRET-4711";
-    private const string Query = "\"王大明\" (詐欺 OR 洗錢)";
-    private const string Redirect = "https://vertexaisearch.cloud.google.com/grounding-api-redirect/";
-    private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(10);
-    private static readonly GeminiSettings Settings = new(Key, "test-model", new Uri("https://gemini.example.test/"), Timeout);
+    private static readonly TimeSpan Timeout = Settings.Timeout;
 
     private sealed class Fake(Func<HttpResponseMessage> api, Func<Uri, CancellationToken, Task<HttpResponseMessage>>? web = null) : HttpMessageHandler
     {
@@ -26,11 +24,6 @@ public class GeminiWebSearchFailureTests
             return web is null || request.RequestUri!.Host == "gemini.example.test" ? api() : await web(request.RequestUri, cancellationToken);
         }
     }
-
-    private static HttpResponseMessage Json(string json, HttpStatusCode status = HttpStatusCode.OK) =>
-        new(status) { Content = new StringContent(json, Encoding.UTF8, "application/json") };
-
-    private static HttpResponseMessage Moved(string location) => new(HttpStatusCode.Found) { Headers = { Location = new Uri(location, UriKind.RelativeOrAbsolute) } };
 
     private static GeminiWebSearch Search(HttpMessageHandler api, TimeProvider? clock = null) =>
         new(new HttpClient(api), Settings, WebStub.Dns(), clock ?? TimeProvider.System);

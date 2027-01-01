@@ -38,8 +38,6 @@ internal sealed class EventOwners(NewsText news, List<Mention> mentions)
 
     public string Marked(NewsClause clause) => _marked[clause.Start..clause.End];
 
-    public char MarkOf(Mention person) => _marked[person.At];
-
     public NewsActorBlank? Blank(Telling told)
     {
         if (told.Owners.Count > 0) return null;

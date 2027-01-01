@@ -33,7 +33,7 @@ public class PlatformJudgmentLookupTests
     private static PlatformStub Replying(params string[] answers)
     {
         var at = 0;
-        return new(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(answers[at++], System.Text.Encoding.UTF8, "application/json") });
+        return new(_ => PlatformStub.Json(answers[at++]));
     }
 
     private static Task<JudgmentsFound> LookUp(PlatformStub platform, int? birthYear = 1980, Action<int?, TimeSpan>? observe = null, int most = 100, params int[] held) =>

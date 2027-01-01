@@ -1,7 +1,7 @@
 # News events
 
 Decided here: which steps of procedure the rules read in a news text, how certain each is, whose it is, what is known of a custody's state, and its date, amount and penalty.
-Code: `Core/PublicTextReading/ProcedureEvents/` (`EventTriggers`, `NewsClause`, `EventOwners`, `OwnerForms`, `EventSlots`, the words `EventWords`), and in `Digest/` `SaidStep`, `SaidState`, `StateForms` (the closed forms of a state), `JudgmentOrder`, `ProcedureTrace`.
+Code: `Core/PublicTextReading/ProcedureEvents/` (`EventTriggers`, `NewsClause`, `EventOwners`, `OwnerForms`, `EventSlots`, the words `EventWords`), and in `Digest/` `SaidStep`, `SaidState`, `StateForms` (the closed forms of a state), `JudgmentOrder`.
 Beside it: the digest that carries the events is [news digest](news-digest.md); the models' events are [news model reading](news-model-reading.md).
 
 ## Which steps
@@ -64,12 +64,12 @@ Whether an arrest or detention was asked for, granted, refused or carried out (`
 - A ruling on the request itself counts with 裁准, 准予, 批准 or 核准, not with 裁定, whose outcome is open. In 法院裁准檢方聲請羈押王大明 only `REQUESTED` is told.
 - **A request is told of the step it asks for alone** (`RequestedSteps`): the next one after it (聲請交保), or the one before where the request is its noun or a ruling follows (羈押王大明之聲請並諭令交保), and the steps joined to that one (聲請拘提並羈押). So 羈押期間聲請交保 says nothing of a request for detention, and the refusal of that request is no refusal of detention. Nor does a request to end, change or review a detention (聲請解除羈押, 聲請羈押審查). Known limit: of steps joined by 、 (聲請逮捕、羈押) only the arrest is told as requested.
 - 禁見 and 禁止接見 belong to the detention they follow: 聲請羈押禁見獲准 is `GRANTED`. A grant with another step right behind it is of that step: 羈押禁見獲准交保 grants the bail.
-- `GRANTED` for 諭知交保 means it was ordered.
-- An appeal has its own state: in 遭裁定羈押，抗告駁回 the detention stays granted.
+- The outcome of an appeal is not told, and changes nothing of the detention: 遭裁定羈押，抗告駁回 leaves it granted.
 - Only the event's own clause and person count. A clause that names nobody carries an execution only after a `GRANTED` or `EXECUTED` step of the same person in its sentence, never after a request, a refusal, a plain arrest or a bail (檢方聲請羈押王大明，當晚送押); one that names the person, not after a refused, denied or uncertain step nor under 如.
 - 送押 and 解送看守所 are an event only where they are `EXECUTED` of a settled person; 裁押 is never one.
 - A state is `UNCERTAIN` where the next clause denies it (但家屬否認, not 仍否認犯行).
 - The news models' events have no state, so the summary keeps the prompt 是否已執行，請核對原文 for them.
+- **A refusal in the clause right after a request** (檢方聲押王大明，法院裁定駁回) makes its state `REFUSED`, where the request names its one person and is the only step of its clause and the first request of its sentence, and that next clause is a court, 駁回 and nothing else but a time or 聲請 (`StateForms.RefusesTheRequest`). The event stays a `REQUESTED` one. 駁回抗告, another case, two persons, a clause in between or a later arrest or detention in the sentence leave the state `REQUESTED`.
 - Known limits: a true ruling or execution in a wording the forms do not have is `UNSTATED` and keeps the prompt, or is not read (核准警方到場並執行逮捕, 移送看守所, 並於當晚執行羈押, 他當晚送押, 遭羈押，當晚送押, and 當晚送押 after the custody of two persons); a denial in another sentence stands beside the statement and withdraws nothing.
 
 ## A judgment's order
@@ -111,14 +111,3 @@ Whether an arrest or detention was asked for, granted, refused or carried out (`
   - An unnamed person the list does not hold (友人, 共犯) is not seen, nor one beside a name.
   - The number of a person's own victims reads as another person (詐騙30人300萬元 gives nothing).
   - Bail money in other words is not read (交保，並繳交十萬元).
-
-## The trace, for measuring
-
-- `ProcedureTrace.Of(news, profileNames, known)` tells a local caller how the rules came to each step: the trigger, the words of its state, each person and why they are or are not the owner, the time and the clause, as places in the text as given (UTF-16, end exclusive). `known` names persons the reader does not recognise; a name neither recognised nor given there is not shown.
-- No product code calls it, and nothing of it is stored, logged or sent. It shares the digest's reading of a step.
-- The original writing is cut from the caller's text by the places; the `Text` beside a word is as the reader folds it.
-- `Digest` says whether the digest keeps the event; `WordNotRead` marks a 裁押, and a 送押 or 解送看守所 that is no event.
-- `Rows` are the places in `Events` of `ReadDigest` for the same text, names and dates, without a model. The digest notes them as it makes each event. A dropped or unread step has none, nor has one a judgment's order replaced, though `Digest` still says `Kept` where the order tells the same outcome.
-- A refusal that does not write the step (聲請羈押，法院駁回聲請) is no step of its own, and the request stays `Requested`.
-- The places are read again from the pinned text, so a reloaded Case gives the same ones; an event of an earlier release's reading is found only by reading the text again.
-- The rules give no score, so the trace has none, and it does not cover the news models.

@@ -1,10 +1,9 @@
 using System.Net;
-using System.Text;
 using System.Text.Json.Nodes;
 using Aml.Core.Search;
 using Aml.Infra.Search.Gemini;
 
-namespace Aml.Tests.Unit.Search;
+namespace Aml.Tests;
 
 internal static class GeminiStandIn
 {
@@ -12,9 +11,6 @@ internal static class GeminiStandIn
     internal const string Query = "\"王大明\" (詐欺 OR 洗錢)";
     internal const string Redirect = "https://vertexaisearch.cloud.google.com/grounding-api-redirect/";
     internal static readonly GeminiSettings Settings = new(Key, "test-model", new Uri("https://gemini.example.test/"), TimeSpan.FromSeconds(10));
-
-    internal static HttpResponseMessage Json(string json, HttpStatusCode status = HttpStatusCode.OK) =>
-        new(status) { Content = new StringContent(json, Encoding.UTF8, "application/json") };
 
     internal static HttpResponseMessage Moved(string location) => new(HttpStatusCode.Found) { Headers = { Location = new Uri(location, UriKind.RelativeOrAbsolute) } };
 

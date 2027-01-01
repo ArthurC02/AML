@@ -24,11 +24,8 @@ public sealed class GivenUpNewsTests : CaseDocumentsTestBase
         public IAsyncEnumerable<(string ReadingKey, NewsReading Reading)> ReadAsync(IReadOnlyList<NewsStageRequest> requests, DateOnly asOf, CancellationToken ct)
         {
             Asked.AddRange(requests.Select(r => r.ReadingKey));
-            return requests.Each(r => Down ? throw new PlatformUnavailableException("The platform is down.") : Read(r));
+            return requests.Each(r => Down ? throw new PlatformUnavailableException("The platform is down.") : NewsReading.WithFacts(r));
         }
-
-        private static NewsReading Read(NewsStageRequest request) => new(request.DigestOnly ? null : NewsStageReading.Read(new(request.Texts, request.Names)),
-            [.. request.Texts.Select((text, i) => NewsDigests.ReadDigest(new(text, request.PublishedOn?[i], null), request.Names) with { ArticleFacts = new("v", [], []) })]);
     }
 
     private static readonly TimeSpan Wait = TimeSpan.FromMinutes(60);

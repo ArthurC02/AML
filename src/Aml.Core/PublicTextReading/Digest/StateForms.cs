@@ -10,7 +10,9 @@ internal static partial class StateForms
 
     private const string One = "(?:\uE000\uE001*|\uE002+|\uE003+)(?:（\\d{1,3}歲?）)?";
     private const string Person = $"{One}(?:(?:以及|[、及與和]){One})*(?:等(?:[\\d兩二三四五六七八九十]*人)?)?";
-    private const string Court = $"{EventWords.PlaceWords}{{0,2}}(?:(?:地方|高等|人民|(?:中級|高級)人民)?(?:法院|檢察院)|地院|高院|地檢署|公安局)|法官|合議庭|檢察官|檢方|檢警|警方|公安機關";
+    private const string Level = "(?:地方|高等|人民|(?:中級|高級)人民)?";
+    private const string Court = $"{EventWords.PlaceWords}{{0,2}}(?:{Level}(?:法院|檢察院)|地院|高院|地檢署|公安局)|法官|合議庭|檢察官|檢方|檢警|警方|公安機關";
+    private const string Bench = $"(?:{EventWords.PlaceWords}{{0,2}}(?:{Level}法院|地院|高院)?(?:法官|合議庭)?(?<=[院官庭]))";
     private const string Authority = $"(?:{Court})";
     private const string When = @"(?>(?:[\d民國年月日時分昨今去晚（）()]|日前|前[天日年]|[上下]午|晚間|凌晨|上[週周月])+|" + EventWords.SameDayWords + ")";
     private const string Adverbial = $"(?:{When}|依法|依職權|當[庭場]|隨即|隨後|旋即|立即|業已|已經?|並且?|且|而|但|再|另|也|亦|均|[一二三]審|後(?![天日])|\\s)";
@@ -20,8 +22,7 @@ internal static partial class StateForms
     private const string Whom = $"(?:[對將]{Person}{Adverb}(?:作出)?)";
     private const string Front = $"^{Adverb}(?:{Authority}{Adverb}{Whom}?|{Person}{Adverb}(?:{Because}?{By})?|{By})?";
     private const string Ruled = $"(?:{ApprovalWords})";
-    private const string Paid = @"(?:以?(?:新?[臺台]幣)?[\d,.一兩二三四五六七八九十百千萬億]+元)?";
-    private const string Ordered = $"(?:{Authority}?{Adverb}(?:[明後][天日])?(?:[對將]?{Person})?{Adverb}{Paid}(?:執行|延長)?)";
+    private const string Ordered = $"(?:{Authority}?{Adverb}(?:[明後][天日])?(?:[對將]?{Person})?{Adverb}(?:執行|延長)?)";
     private const string NoContact = "並?(?:禁見|禁止接見(?:通信)?)";
     private const string Rest = $@"(?:{Person}|決定|{NoContact}|[\d一二三四五六七八九十兩]+個?月|確定|在案|{When}|\s)*$";
     private const string Allowed = $"(?:裁准|准予|批准|核准){Authority}?\uE004(?:{Person})?(?:{NoContact})?[之的]?聲請\\s*$";
@@ -35,6 +36,9 @@ internal static partial class StateForms
 
     [GeneratedRegex($"{Front}(?:(?:{Ruled})(?:後(?![天日])|並){Adverb})?(?:執行|{EventWords.DeliveredWords})\uE004{Rest}")]
     public static partial Regex Executed();
+
+    [GeneratedRegex($"^(?!.*另){Adverb}[遭被]?{Bench}{Adverb}(?:裁定)?駁回(?:(?:檢方|檢察官|地檢署)?(?:所提)?[之的]?聲請)?\\s*$")]
+    public static partial Regex RefusesTheRequest();
 
     [GeneratedRegex("^(?:但|惟|不過|然而)?[^，,]{0,10}(?:否認|澄清)(?:$|此[事說]|(?:有|已|並未|沒有)?(?:執行|逮捕|羈押|送押|裁定))")]
     public static partial Regex Denied();

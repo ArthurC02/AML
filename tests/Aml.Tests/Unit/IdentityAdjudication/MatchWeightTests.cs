@@ -12,7 +12,7 @@ using static Aml.Tests.PairInputs;
 
 namespace Aml.Tests.Unit.IdentityAdjudication;
 
-[Unit(typeof(IdentityDecisionPolicy), typeof(WeighedPair), Rule = "identity-rules.md#match-weight")]
+[Unit(typeof(IdentityDecisionPolicy), typeof(WeighedPair), Rule = "match-weight-rules.md#match-weight")]
 public class MatchWeightTests
 {
     private const string Near = "Chang Wen-huai";

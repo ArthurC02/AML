@@ -16,7 +16,7 @@ using Aml.Core.SharedKernel.Dates;
 
 namespace Aml.Tests.Unit.Cases;
 
-[Unit(typeof(CaseInput), Rule = "screening-and-sources.md#attached-urls")]
+[Unit(typeof(CaseInput), Rule = "source-admission.md#attached-urls")]
 public class ProfileNewsPagesTests
 {
     private const string Name = "張文華", Host = "https://news.example.test", Indicted = "被告張文華涉嫌詐欺，遭臺北地檢署提起公訴。";

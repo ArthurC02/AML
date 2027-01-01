@@ -1,5 +1,5 @@
 # GC-11 expected results. Authoritative: a policy that disagrees is changed, not this file.
-# Walkthrough: docs/plan/poc-delivery-plan.md#golden-cases
+# Walkthrough: docs/development/golden-cases.md
 case: GC-11
 validationStatus: VALIDATED_REAL_CASE        # anonymized; human decision MATCH
 assumptions:

@@ -1,4 +1,16 @@
-# Replay the second look
+# Measure the stage vote
+Run `dotnet run -c Release --project tools/Aml.StageEval -- --help` for the vote and four subcommands.
+Use [the language model workflow](../llm-stage/README.md) for the answer folders, fresh documents and classifier inputs.
+
+This console runs the stage vote through the Case source condition with an ONNX classifier and replayed language model answers. A set absent from the measurement root is skipped. Every present set needs its answers file. Held-back sets emit aggregate counts only. Fresh-pool failures report only the exception type to keep paths, document identifiers and input text out of logs. All working files stay outside the repository.
+
+## Replayed language-model answers
+
+`ReplayStageReader` returns `null` (printed `-`) when an answer is absent or not a defined `LegalStage` (such as `MISSING`), never `UNKNOWN`, so a missing call cannot produce a unanimous vote the measured run never had.
+
+Run `python -I -X utf8 tools/Aml.StageEval/selfcheck.py <Aml.StageEval.dll> <news-pair-dir> <classifier-dir>` to check fresh documents and identity counts on invented inputs.
+
+## Replay the second look
 
 Run the product's second look on a development replay with the measured ONNX embedding model and recorded language-model replies.
 
@@ -20,14 +32,4 @@ rtk proxy dotnet run -c Release --project tools/Aml.StageEval -- identity-eviden
 
 Pass one or more development JSONL files using repeatable `judgment=`, `news=` or `mixed=` arguments. Use `news=` for a known news or press-release corpus. For `mixed=`, the stage-training rule classifies a document as a judgment when a line contains exactly 主文 after removing whitespace. Other documents count as news. Each input document supplies `doc`, `text` and `people`. Each person supplies `id` and `mentions` (name forms). Where the collection mixes people and organizations, the `PER-` and `ORG-` prefixes of `role` distinguish them. Person-only inputs may omit `role`. The count reads the document and its labelled names in the product's reading fold and keeps document and person IDs as supplied. Duplicate document/person keys cause an error.
 
-Run the self-check before counting. An age counts when the reader attributes it to a labelled name, including a masked name or an age stated at the time of the event. Uncertain readings are excluded.
-
-Choose a new TSV file outside the repository. The console and file contain the same aggregate rows. Each row gives the source and name-mask group, metric, total units, units with evidence, and their fraction. A unit is one labelled person in one document. A share with a zero denominator is empty. The overall count and each source and mask group use their own denominators. For the count of distinct evidence kinds, full and masked identity numbers together count as one kind. Two fixed stand-in ID numbers preserve the full-vs-masked distinction without retaining any original number, and isolated party-header fields are tested beside a neutral name so an anonymised form cannot supply a gender on its own. The command runs locally and loads no model.
-
-## Replayed language-model answers
-
-`ReplayStageReader` returns `null` (printed `-`) when an answer is absent or not a defined `LegalStage` (such as `MISSING`), never `UNKNOWN`, so a missing call cannot produce a unanimous vote the measured run never had.
-
-## Measurement boundaries
-
-This console runs the stage vote through the Case source condition with an ONNX classifier and replayed language model answers. A set absent from the measurement root is skipped. Every present set needs its answers file. Held-back sets emit aggregate counts only. Fresh-pool failures report only the exception type to keep paths, document identifiers and input text out of logs. All working files stay outside the repository.
+Run the self-check before counting. Use a new external TSV path. The file and console contain aggregate rows per source and name mask. Exit 0 means success, 1 a failed count and 2 invalid usage.

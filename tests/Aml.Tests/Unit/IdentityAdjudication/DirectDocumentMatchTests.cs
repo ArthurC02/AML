@@ -14,7 +14,7 @@ using static Aml.Tests.PairInputs;
 
 namespace Aml.Tests.Unit.IdentityAdjudication;
 
-[Unit(typeof(DirectDocumentMatch), Rule = "identity-rules.md#direct-identification-match")]
+[Unit(typeof(DirectDocumentMatch), Rule = "direct-matches.md#direct-identification-match")]
 public class DirectDocumentMatchTests
 {
     private const string Rule = "DIRECT_DOCUMENT_MATCH";

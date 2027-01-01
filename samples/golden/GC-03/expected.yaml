@@ -1,5 +1,5 @@
 # GC-03 expected results. Authoritative: a policy that disagrees is changed, not this file.
-# Walkthrough: docs/plan/poc-delivery-plan.md#golden-cases
+# Walkthrough: docs/development/golden-cases.md
 case: GC-03
 validationStatus: SYNTHETIC                  # fictional data built from the validated scenario; replace with the anonymized real case when supplied
 assumptions:

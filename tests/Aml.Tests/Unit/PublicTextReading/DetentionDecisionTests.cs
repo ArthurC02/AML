@@ -9,15 +9,15 @@ namespace Aml.Tests.Unit.PublicTextReading;
 public class DetentionDecisionTests
 {
     private const string Joint = "王大明、陳小華涉嫌詐欺，遭檢方聲請羈押。";
-    private const string Detained = "王大明：羈押（是否已執行，請核對原文）";
+    private const string Detained = "王大明：羈押（報導載明准許，非執行）", Refused = "未羈押（報導載明駁回或不准）";
     private const string Asked = "陳小華：聲請羈押（僅聲請，非裁定）";
 
     [Theory]
     [InlineData(Joint, "", "")]
-    [InlineData(Joint + "法院裁定王大明羈押禁見，陳小華不予羈押，以10萬元交保。", Detained, "陳小華：未羈押；交保或釋放")]
-    [InlineData(Joint + "法院裁定陳小華不予羈押，以10萬元交保，王大明羈押禁見。", Detained, "陳小華：未羈押；交保或釋放")]
+    [InlineData(Joint + "法院裁定王大明羈押禁見，陳小華不予羈押，以10萬元交保。", Detained, $"陳小華：{Refused}；交保或釋放")]
+    [InlineData(Joint + "法院裁定陳小華不予羈押，以10萬元交保，王大明羈押禁見。", "王大明：羈押（是否已執行，請核對原文）", $"陳小華：{Refused}；交保或釋放")]
     [InlineData(Joint + "法院裁定王大明羈押禁見，陳小華以10萬元交保。", Detained, "陳小華：交保或釋放")]
-    [InlineData("法院裁定王大明羈押禁見。另案被告陳小華遭聲請羈押，法院駁回聲請，陳小華不予羈押。", Detained, Asked + "；未羈押")]
+    [InlineData("法院裁定王大明羈押禁見。另案被告陳小華遭聲請羈押，法院駁回聲請，陳小華不予羈押。", Detained, $"{Asked}；{Refused}")]
     public void Each_decision_stays_with_the_person_of_its_clause(string news, string detained, string other)
     {
         var digest = Digest(news);

@@ -10,7 +10,7 @@ using static Aml.Tests.PairInputs;
 
 namespace Aml.Tests.Unit.IdentityAdjudication;
 
-[Unit(typeof(IdentityDecisionPolicy), typeof(EvidenceBuilder), Rule = "identity-rules.md#birth-date-stated-in-the-profile-notes")]
+[Unit(typeof(IdentityDecisionPolicy), typeof(EvidenceBuilder), Rule = "comparison-rules.md#birth-date-stated-in-the-profile-notes")]
 public class NotesBirthTests
 {
     private const string BornIn1950 = "Chang Wen-hua was born in 1950.";

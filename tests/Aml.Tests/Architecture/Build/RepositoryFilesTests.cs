@@ -1,7 +1,9 @@
 using System.Reflection;
+using System.Text;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using Aml.Analyzers;
+using Aml.Core.Cases.Codes;
 using Microsoft.CodeAnalysis.Text;
 
 namespace Aml.Tests.Architecture.Build;
@@ -9,6 +11,8 @@ namespace Aml.Tests.Architecture.Build;
 [Architecture(typeof(BuildSwitchesAnalyzer), typeof(SqlModulesAnalyzer))]
 public class RepositoryFilesTests
 {
+    private const int MaxDocumentBytes = 20_480;
+
     private static readonly DirectoryInfo Root = FindRoot();
     private static readonly Switches Switches = new(Rules(BuildSwitchesAnalyzer.RuleFileName));
     private static readonly string[] OpenWork = ["ready", "taken", "built", "returned", "blocked"];
@@ -78,6 +82,45 @@ public class RepositoryFilesTests
         Assert.NotEmpty(rules);
         Assert.Equal([], rules.Except(sections));
     }
+
+    [Fact]
+    public void A_document_is_small_enough_to_load_for_one_task_and_tells_no_working_date() =>
+        Assert.Empty(Documents().SelectMany(f => TooLong(f).Concat(Dated(f))));
+
+    [Fact]
+    public void Every_link_between_documents_and_every_document_a_code_names_is_there()
+    {
+        var documents = Documents().Concat(Files("handoff/", "*.md")).Concat(Files(".claude/skills/", "*.md")).ToList();
+        var links = documents.SelectMany(f => Regex.Matches(File.ReadAllText(Full(f)), @"\]\((?!https?:|mailto:)([^)\s]+)\)").Select(m => (From: f, To: Target(f, m.Groups[1].Value))));
+        var named = CodeCatalog.Table.All.Values.Select(e => (From: e.Code, To: e.Doc));
+
+        Assert.Empty(links.Concat(named).Where(l => !IsThere(l.To)).Select(l => $"{l.From}: {l.To}").Distinct());
+    }
+
+    private static IEnumerable<string> Documents() =>
+        Files("docs/", "*.md").Concat(Files("deploy/", "*.md")).Concat(Files("tools/", "*.md")).Append("AGENTS.md");
+
+    private static IEnumerable<string> TooLong(string document) =>
+        Encoding.UTF8.GetByteCount(File.ReadAllText(Full(document)).ReplaceLineEndings("\n")) is > MaxDocumentBytes and var length ? [$"{document}: {length} bytes, at most {MaxDocumentBytes}; split it by task"] : [];
+
+    private static IEnumerable<string> Dated(string document) =>
+        File.ReadLines(Full(document)).Index().Where(l => Regex.IsMatch(Regex.Replace(l.Item, "`[^`]*`", ""), @"\b202[67]-\d\d-\d\d\b")).Select(l => $"{document}:{l.Index + 1}: a working date");
+
+    private static string Target(string from, string link)
+    {
+        var parts = link.Split('#', 2);
+        var path = parts[0].Length == 0 ? from : Path.GetRelativePath(Root.FullName, Path.GetFullPath(Path.Combine(Root.FullName, Path.GetDirectoryName(from)!, parts[0]))).Replace('\\', '/');
+        return parts is [_, var anchor] ? $"{path}#{anchor}" : path;
+    }
+
+    private static bool IsThere(string target)
+    {
+        var parts = target.Split('#', 2);
+        return Path.Exists(Full(parts[0])) && (parts is not [_, var anchor] || Anchors(parts[0]).Contains(anchor));
+    }
+
+    private static HashSet<string> Anchors(string document) =>
+        [.. File.ReadLines(Full(document)).Where(l => l.StartsWith('#')).Select(AnchorOf)];
 
     [Fact]
     public void Every_handoff_file_is_open_work() =>

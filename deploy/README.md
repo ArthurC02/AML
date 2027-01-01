@@ -1,21 +1,25 @@
 # deploy
 
-The images, a local run of both hosts, and the infrastructure definitions of the split. What the definitions cover and what they do not: [infrastructure definitions](../docs/feature/system-overview.md#infrastructure-definitions). None of them has been applied to a real environment.
+The images, a local run of both hosts, and how the platform is applied to Google Cloud.
+What the cloud is made of and why: [on GCP](../docs/feature/platform/on-gcp.md). The settings: [platform settings](../docs/feature/platform/operations.md#platform-settings).
+**None of it has been applied to a real environment**; CI checks it offline only. Who applies it, and when, is the user's decision.
 
 | Path | What |
 |---|---|
 | `Dockerfile`, `compose.yaml` | the two images (`bank`, `platform`) and both hosts on one machine |
 | `cloud/` | the platform on GCP (OpenTofu), a file a layer |
-| `onprem/` | the bank host on the bank's Kubernetes cluster (Kustomize) |
-| `observability/alerts.yaml` | Prometheus alerting rules |
+| `onprem/` | the bank host on the bank's Kubernetes cluster (Kustomize): [its README](onprem/README.md) |
+| `observability/` | Prometheus alerting rules: [its README](observability/README.md) |
 
-The runtime image must carry the time-zone database (tzdata): the bank host resolves `Analysis:TimeZone` (default Asia/Taipei) at its start and does not start without it.
+## Images and the local run
 
-**The images.** Both are built from the repository root (`docker build -f deploy/Dockerfile --target bank -t aml-bank .`, or `--target platform`). The build context (`.dockerignore`) holds the product's sources only: `samples/` is supplied personal data and must never enter an image; the test project's file is in it because the build's own checks refuse a repository without it; `global.json` is not, so the image's own SDK builds. The base image tags float: a build takes the current 10.0 patch release, so rebuild to take its security fixes, which nothing here does on a schedule.
-
-**The local run** (`docker compose -f deploy/compose.yaml up --build`) joins the hosts as in the split, the platform not published. It does not deny the bank host the internet: a container on an internal network alone cannot publish a port, so the bank is also on the ordinary network `published`; denying its egress is the cluster's job (`onprem/networkpolicy.yaml`). The image has no curl or wget, so the health check sends its request through bash's `/dev/tcp`.
-
-In the split the grounding search's provider and allowlist are the platform's settings ([the Gemini provider](../docs/feature/external-sources.md#the-gemini-provider)); the bank host keeps the search run's own ([platform settings](../docs/feature/pipeline-api-and-batch.md#platform-settings)), its `Platform__TimeoutSeconds` above the platform's `Search__TimeoutSeconds`. `compose.yaml` passes each `Search__*` setting through from the shell only when it is set there, and none of them, the key least of all, is written in this repository. In the cloud there is no key: `search` is set to `vertex` and asks as its own service account.
+- Both images are built from the repository root (`docker build -f deploy/Dockerfile --target bank -t aml-bank .`, or `--target platform`).
+- **`samples/` is supplied personal data and must never enter an image**: the build context (`.dockerignore`) admits the product's sources only. The test project's file is in it because the build's own checks refuse a repository without it; `global.json` is left out on purpose, so the image's own SDK builds.
+- **The runtime image must carry the time-zone database** (tzdata): the bank host resolves `Analysis:TimeZone` at its start and does not start without it.
+- The base image tags float: a build takes the current 10.0 patch release. Rebuild to take its security fixes; nothing here does so on a schedule.
+- **`docker compose -f deploy/compose.yaml up --build`** joins the hosts as in the split, the platform not published. It does not deny the bank host the internet: a container on an internal network alone cannot publish a port, so the bank is also on the ordinary network `published`; denying its egress is the cluster's job (`onprem/networkpolicy.yaml`).
+- The image has no curl or wget, so the health check sends its request through bash's `/dev/tcp`.
+- `compose.yaml` passes each `Search__*` setting through from the shell only when it is set there. None of them, the key least of all, is written in this repository. In the cloud there is no search key: `search` asks Vertex AI as its own service account.
 
 ## Validate (offline, as CI does)
 
@@ -26,55 +30,74 @@ tofu -chdir=deploy/cloud test   # plans with example values against a mocked pro
 bash deploy/cloud/tests/access.sh   # no public member, and no resource giving a right that is not on its list
 sh deploy/cloud/tests/scripts.sh   # the three scripts against canned gcloud, tofu and curl; one alone: preflight, deploy or smoke
 kubectl kustomize deploy/onprem
+powershell -File harness/verify-split.ps1 -Compose   # both hosts in containers, needs docker; removes what it made
 ```
 
-The provider lock file `deploy/cloud/.terraform.lock.hcl` is generated by the first `tofu init` and committed with it. The `tofu test` runs only plan, never apply: the mocked keys, which nothing may destroy, would be left in a state file. `access.sh` holds the whole list of the resources that let someone in, give a right or open a way through the network; one more or one less fails until it is written there.
+- `tofu test` runs only plan, never apply: the mocked keys, which nothing may destroy, would be left in a state file.
+- `access.sh` holds the whole list of the resources that let someone in, give a right or open a way through the network; one more or one less fails until it is written there.
+- The lock file `deploy/cloud/.terraform.lock.hcl` is made by `tofu init` and committed.
+
+## Before the first apply
+
+From `deploy/cloud/`, copy `terraform.tfvars.example` to `terraform.tfvars`; what each variable means is its description in `variables.tf`. The example leaves out the five that are unset by default: `other_callers`, `usage_retention_days`, `models_version`, `kept_document_retention_days` and `bank_cluster_jwks` (`export TF_VAR_bank_cluster_jwks="$(cat cluster-jwks.json)"`). Who answers those that are not a matter of measuring:
+
+| Variables | Who answers |
+|---|---|
+| `vertex_model`, `vertex_location` | the user or the architect: a query holds a customer's name, and where it may be processed is [open](../docs/open/questions.md) |
+| `search_allowed_hosts` | [open](../docs/open/questions.md); at least one, or nothing is planned |
+| `judgments_account`, `judgment_kinds`, `judgment_courts` | who registers with the judgment source is open; `judgments_account` stays false until step 9 |
+| `platform_host`, `platform_certificate` | the bank: a host name, and its certificate uploaded to Certificate Manager in `asia-east1` (`gcloud certificate-manager certificates create`) or issued there |
+| `network_range`, `bank_vpn`, `bank_vpn_shared_secrets` | the bank's network team: a /21 its callers do not use, its VPN gateway and BGP values, two shared secrets |
+| `bank_cluster_issuer`, `bank_cluster_jwks` | the bank's cluster; the keys only when Google cannot reach the issuer, and set again when the cluster changes them |
+| `alert_channels` | notification channels made in Cloud Monitoring |
+| `kept_document_retention_days`, `usage_retention_days` | open; unset, nothing expires |
+| `other_callers` | nobody but the bank host until another system asks; its operations are the bank's to decide ([callers](../docs/feature/platform/operations.md#callers)) |
+
+- **The state holds the VPN's shared secrets** (this provider version has no argument that keeps them out), so its store must be encrypted and closed to everyone but who applies. So does the plan file, which `deploy.sh` deletes when it ends. The judgment source's account and the language model's key are not in it: the definitions make their three secrets without a value.
+- **What bills with no traffic, from the apply**: the VPN's two tunnels, the load balancer, `evidence-api`'s least instances (1 by default), Cloud NAT and the reserved address, the keys. `search` and `acquisition` go to no instance, though the sweep wakes `search` every five minutes.
+- **Who applies.** Owner on the project is simplest. Otherwise the administrator role of each service whose API [`foundation.tf`](cloud/foundation.tf) enables, `roles/resourcemanager.projectIamAdmin`, `roles/iam.serviceAccountAdmin`, `roles/iam.roleAdmin`, `roles/iam.workloadIdentityPoolAdmin`, `roles/iam.serviceAccountUser`, and writing to the state bucket. No right on the organization is needed.
+- **What the organization may forbid.** `preflight.sh` does not read organization policies; ask whether any of these is set for the project: `gcp.resourceLocations`, `gcp.restrictServiceUsage`, `gcp.restrictNonCmekServices` (the image repository, the task queues and the three secrets have no customer-managed key), `gcp.restrictCmekCryptoKeyProjects`, `iam.managed.disableServiceAccountCreation`, `iam.managed.workloadIdentityPoolProviders`, `iam.allowedPolicyMemberDomains`, `run.allowedIngress`, `run.allowedVPCEgress`, `compute.restrictVpnPeerIPs`, `compute.restrictLoadBalancerCreationForTypes`, `compute.trustedImageProjects`.
+- **On the machine**, a Linux shell (WSL on Windows; the scripts use GNU `date` and `sed`): `tofu` 1.9 or later, `gcloud` signed in twice (`gcloud auth login`, `gcloud auth application-default login`), `docker`.
 
 ## Apply (for the person who applies it)
 
-Cloud, from `deploy/cloud/`, with `terraform.tfvars` copied from `terraform.tfvars.example`; what each variable means is its description in `variables.tf`. The example leaves out five that are unset by default: `other_callers`, `usage_retention_days` (as `400`), `models_version` (as `"2026-12-24.1"`), `kept_document_retention_days` (as `365`) and `bank_cluster_jwks` (`export TF_VAR_bank_cluster_jwks="$(cat cluster-jwks.json)"`). What has to exist or be agreed before it can be filled:
-
-| Variables | Who answers, and how |
-|---|---|
-| `project_id` | the project |
-| `vertex_model`, `vertex_location` | open: a query holds a customer's name, and where it may be processed is the user's or the architect's to say ([open](../docs/plan/cloud-platform.md#open-the-users-or-the-architects)) |
-| `search_allowed_hosts` | open: the hosts whose pages a search allows ([open](../docs/plan/open-questions.md#external-sources)); at least one, or nothing is planned |
-| `judgments_account`, `judgment_kinds`, `judgment_courts` | who registers with the judgment source is open; `judgments_account` stays false until step 9, and nothing is collected till then ([court judgments](../docs/feature/external-sources.md#court-judgments-source-1)) |
-| `platform_image` | prepared in step 4 |
-| `llm_model` | the Gemini model that reads news, `gemini-3.5-flash-lite` unless set; its key is added in step 4 |
-| `models_version` | the stage classifier and news models, in step 8; unset, the rules and the language model alone read |
-| `platform_host`, `platform_certificate` | the bank: a host name, and its certificate uploaded to Certificate Manager in `asia-east1` (`gcloud certificate-manager certificates create`) or issued there. The definitions never see its private key |
-| `network_range`, `bank_vpn`, `bank_vpn_shared_secrets` | the bank's network team: a /21 its callers do not use, its VPN gateway and BGP values, and two shared secrets given as `TF_VAR_bank_vpn_shared_secrets`, never in a file |
-| `bank_cluster_issuer`, `bank_cluster_jwks` | the bank's cluster: its token issuer, and its public keys when Google cannot reach that issuer. A cluster that changes its keys needs them set again |
-| `evidence_api_instances`, `acquisition_max_instances` | their instances, to be measured |
-| `alert_channels` | notification channels made in Cloud Monitoring |
-| `kept_document_retention_days`, `usage_retention_days` | open; unset, nothing expires |
-| `other_callers` | nobody but the bank host until another system asks; its operations are the bank's to decide ([callers](../docs/plan/cloud-platform.md#callers)) |
-
-**The state holds the VPN's shared secrets** (this provider version has no argument that keeps them out), so its store must be encrypted and closed to everyone but who applies. So does the plan file, which `deploy.sh` deletes when it ends. The judgment source's account and the language model's key are not in it: the definitions make their three secrets without a value.
-
-**What bills with no traffic, from the apply:** the VPN's two tunnels, the load balancer, `evidence-api`'s least instances (1 by default), Cloud NAT and the reserved address, the keys. `search` and `acquisition` go to no instance, though the sweep wakes `search` every five minutes.
-
-**Who applies.** Owner on the project is simplest. Otherwise the administrator role of each service whose API [`foundation.tf`](cloud/foundation.tf) enables, `roles/resourcemanager.projectIamAdmin`, `roles/iam.serviceAccountAdmin`, `roles/iam.roleAdmin`, `roles/iam.workloadIdentityPoolAdmin`, `roles/iam.serviceAccountUser`, and writing to the state bucket. No right on the organization is needed.
-
-**What the organization may forbid.** `preflight.sh` does not read organization policies; ask whether any of these is set for the project: `gcp.resourceLocations`, `gcp.restrictServiceUsage`, `gcp.restrictNonCmekServices` (the image repository, the task queues and the three secrets have no customer-managed key), `gcp.restrictCmekCryptoKeyProjects`, `iam.managed.disableServiceAccountCreation`, `iam.managed.workloadIdentityPoolProviders`, `iam.allowedPolicyMemberDomains`, `run.allowedIngress`, `run.allowedVPCEgress`, `compute.restrictVpnPeerIPs`, `compute.restrictLoadBalancerCreationForTypes`, `compute.trustedImageProjects`.
-
-**On the machine**, a Linux shell (WSL on Windows; the scripts use GNU `date` and `sed`): `tofu` 1.9 or later, `gcloud` signed in twice (`gcloud auth login`, `gcloud auth application-default login`), `docker`.
-
-1. The Gemini API's [rate limits](https://ai.google.dev/gemini-api/docs/rate-limits) of the project for `llm_model`: a call over them is not made again, and that text goes without the language model's answer. The project must have billing, since the terms of the unpaid tier let Google use what is sent.
-2. The state bucket, once: `gcloud storage buckets create gs://<bucket> --location=asia-east1 --uniform-bucket-level-access --public-access-prevention`, then `gcloud storage buckets update gs://<bucket> --versioning`. Only who applies may read it.
-3. `export STATE_BUCKET=<bucket> TF_VAR_bank_vpn_shared_secrets='["<first>","<second>"]'`, then `sh deploy/cloud/deploy.sh`. Fill `terraform.tfvars` in full before it, naming the image and the certificate as they will be called. It checks first what can be checked (`preflight.sh`, which changes nothing; run alone it needs `STATE_BUCKET`, and with the argument `early` it leaves out the quotas and what is made by hand), then plans each stage, shows it and applies it only when you type `yes`: the APIs and the image repository; the service accounts, the rights on the keys and the secret of the language model's key, with the Google service agent a new project lacks until its first service (the script makes it, since only the `google-beta` provider has a resource for it). Before the first plan it enables the two APIs through which the provider reads the project. It then stops, because the next step is by hand.
-4. The image and the language model's key, by hand, after `gcloud auth configure-docker asia-east1-docker.pkg.dev`:
+1. **The Gemini API's [rate limits](https://ai.google.dev/gemini-api/docs/rate-limits)** of the project for `llm_model`: a text whose calls stay over them goes without the language model's answer. The project must have billing, since the terms of the unpaid tier let Google use what is sent.
+2. **The state bucket**, once: `gcloud storage buckets create gs://<bucket> --location=asia-east1 --uniform-bucket-level-access --public-access-prevention`, then `gcloud storage buckets update gs://<bucket> --versioning`. Only who applies may read it.
+3. **`terraform.tfvars` in full**, naming the image and the certificate as they will be called. Then `export STATE_BUCKET=<bucket> TF_VAR_bank_vpn_shared_secrets='["<first>","<second>"]'` and `sh deploy/cloud/deploy.sh`. It checks first what can be checked (`preflight.sh`, which changes nothing and can be run alone), then plans each stage, shows it and applies it only when you type `yes`. It stops after the APIs, the image repository, the accounts, the keys' rights and the language model's secret, because the next step is by hand.
+4. **The image and the language model's key**, by hand, after `gcloud auth configure-docker asia-east1-docker.pkg.dev`:
    - `docker build -f deploy/Dockerfile --target platform -t <repository>/platform:<tag> .` and push it, `<repository>` being `asia-east1-docker.pkg.dev/<project>/aml`.
-   - An API key of the project, restricted to the Gemini API (`generativelanguage.googleapis.com`), added from a terminal, not a file and not the command line: `read -rs v; printf %s "$v" | gcloud secrets versions add aml-llm-key --data-file=-; unset v`. A changed key is read by an instance only when it starts: after adding it, make a new revision of `aml-evidence-api` and `aml-acquisition` as step 9 does for a changed password.
-5. `deploy.sh` again: everything else.
-6. **If a stage fails, run `deploy.sh` again**: a finished stage is skipped. A right or an account made minutes ago may not hold yet (Google: usually 2 minutes, sometimes 7 or longer), and the provider does not retry that. Do not kill it while it applies: what it had just made would then be missing from the state and would have to be imported. The three services are made without `deletion_protection` and get it once all have started, because a service whose first start fails has to be replaced and a protected one cannot be; so the first apply is `deploy.sh`'s, never a plain `tofu apply`.
-7. The bank's end of the VPN, with the output `vpn_addresses`; the bank's DNS answers `platform_host` with `platform_address`. The platform advertises that one address; the bank should advertise only its callers' ranges, never a default route, which could draw the page fetches into the bank.
-8. The stage classifier and news models, when they are to be used. The files are kept outside this repository; which to take: [model-enabled tests before adoption](../docs/plan/model-training.md#model-enabled-tests-before-adoption). Under one new folder of the output `models_bucket`, named for the version, upload all three: `classifier/` (the exported stage classifier: `labels.json`, `vocab.txt`, `model.onnx`), `embedding/` (the second look's: `tokenizer.json` and `onnx/` with its two files) and `news/` (the pair, `ner/` and `ev/`), with `gcloud storage cp --recursive --no-clobber <folder> <models_bucket>/<version>/`. Then set `models_version` to the folder's name and run `deploy.sh`. Never change a folder a service was given: a changed model is a new folder, and going back is naming the old one.
-9. The court judgments' source, when its account exists. Add each value from a terminal, not a file and not the command line: `read -rs v; printf %s "$v" | gcloud secrets versions add aml-judgments-user --data-file=-; unset v`, and the same for `aml-judgments-password`. Then set `judgments_account = true` and run `deploy.sh`, which checks that both have a value. **A changed password** is read by an instance only when it starts, and nothing here starts new ones: `deploy.sh` sees no change. So change it while the source is closed (after 06:00 in Taipei), add the new version as above, and make a new revision of both services before midnight: `for s in aml-search aml-acquisition; do gcloud run services update $s --region=asia-east1 --update-labels=judgments-account=$(date +%s); done` (the next `deploy.sh` may plan the label away, which is harmless). An instance with an old password tries it once an hour at most, not once a judgment; the source may still lock the account, so do not leave it. The sign is `JUDGMENT_ACCOUNT_REFUSED` in the log of either service. After the new revision nothing more is needed: the queued judgments go on, and those given up meanwhile are submitted again a day later.
-10. `SMOKE_PAGE_URL=<a public page you control that names 張文華> sh deploy/cloud/smoke.sh`, from a machine that reaches `platform_address`: in the folder `deploy.sh` ran in: each service, a call refused without an identity, one page received, fetched and read in one waiting call, and found by name, a text read by the language model, the alerts and the log. The page's facts stay in BigQuery. The page is looked up among web pages alone, since an answer about judgments is incomplete until their first collection has completed. Reading the log needs `roles/logging.privateLogViewer`. The identity token of `aml-bank-host` is given as `SMOKE_TOKEN`, or got by impersonating that account, which needs `roles/iam.serviceAccountTokenCreator` on it: a right outside the definitions, to be removed afterwards.
+   - An API key of the project, restricted to the Gemini API (`generativelanguage.googleapis.com`), added from a terminal, not a file and not the command line: `read -rs v; printf %s "$v" | gcloud secrets versions add aml-llm-key --data-file=-; unset v`.
+5. **`deploy.sh` again**: everything else.
+6. **If a stage fails, run `deploy.sh` again**: a finished stage is skipped. A right or an account made minutes ago may not hold yet (usually 2 minutes, sometimes 7 or longer), and the provider does not retry that. **Do not kill it while it applies**: what it had just made would be missing from the state and would have to be imported. **The first apply is `deploy.sh`'s, never a plain `tofu apply`**: it makes the three services without `deletion_protection` and gives it once all have started, because a service whose first start fails has to be replaced and a protected one cannot be.
+7. **The bank's end of the VPN**, with the output `vpn_addresses`; the bank's DNS answers `platform_host` with `platform_address`. The bank should advertise only its callers' ranges, never a default route, which could draw the page fetches into the bank.
+8. **The stage classifier and news models**, when they are to be used; which to take: [model training](../docs/models/training.md). The files are kept outside this repository. Under one new folder of the output `models_bucket`, named for the version, upload all three with `gcloud storage cp --recursive --no-clobber <folder> <models_bucket>/<version>/`:
+   - `classifier/`, the exported stage classifier: `labels.json`, `vocab.txt`, `model.onnx`;
+   - `embedding/`, the second look's: `tokenizer.json` and `onnx/` with its two files;
+   - `news/`, the pair `ner/` and `ev/`.
 
-**What the definitions do not say of themselves.** Every size, instance count, limit, queue rate, probe, key rotation period and alert threshold in `cloud/`, and every resource request in `onprem/`, is a placeholder, to be measured.
+   Then set `models_version` to the folder's name and run `deploy.sh`. **Never change a folder a service was given**: a changed model is a new folder, and going back is naming the old one.
+9. **The court judgments' source**, when its account exists. Add each value from a terminal: `read -rs v; printf %s "$v" | gcloud secrets versions add aml-judgments-user --data-file=-; unset v`, and the same for `aml-judgments-password`. Then set `judgments_account = true` and run `deploy.sh`, which checks that both have a value.
+10. **`SMOKE_PAGE_URL=<a public page you control that names 張文華> sh deploy/cloud/smoke.sh`**, in the folder `deploy.sh` ran in, from a machine that reaches `platform_address`: each service, a call refused without an identity, one page received, read and found by name, a text read by the language model, the alerts and the log.
+    - The page's facts stay in BigQuery.
+    - The page is looked up among web pages alone, since an answer about judgments is incomplete until their first collection has completed.
+    - Reading the log needs `roles/logging.privateLogViewer`. The identity token of `aml-bank-host` is given as `SMOKE_TOKEN`, or got by impersonating that account, which needs `roles/iam.serviceAccountTokenCreator` on it: a right outside the definitions, to be removed afterwards.
+
+Then the bank host: [on-premises](onprem/README.md).
+
+## A changed key or password
+
+**An instance reads a secret only when it starts, and nothing here starts new ones**: `deploy.sh` sees no change. After adding the new version, make a new revision of the services that read it: `for s in <services>; do gcloud run services update $s --region=asia-east1 --update-labels=<label>=$(date +%s); done` (the next `deploy.sh` may plan the label away, which is harmless).
+
+- The language model's key: `aml-evidence-api` and `aml-acquisition`.
+- The judgment source's password: `aml-search` and `aml-acquisition`. Change it while the source is closed (after 06:00 in Taipei) and make the new revisions before midnight. An instance with an old password tries it once an hour at most, but the source may still lock the account. The sign is `JUDGMENT_ACCOUNT_REFUSED` in the log of either service. Nothing more is needed after: the queued judgments go on, and those given up meanwhile are submitted again a day later.
+
+## Changing and removing
+
+- To replace a service or a fact table, set its `deletion_protection` false (`services_deletion_protection` for the services) and apply first.
+- **Removing everything and applying again in the same project does not work as it stands**: the keys refuse to be destroyed, because what they encrypted goes with them, and Google never frees a key ring's or a key's name (import them), nor a deleted identity pool's for 30 days (undelete it).
+- **Every size, instance count, limit, queue rate, probe, key rotation period and alert threshold in `cloud/` is a placeholder**, to be measured.
+
+What the definitions do not say of themselves:
 
 - Private Google Access on the services' subnet is also what makes `evidence-api`'s call to `search` count as internal traffic.
 - The backend service's `protocol` is required and ignored, since its backend is serverless.
@@ -82,52 +105,10 @@ Cloud, from `deploy/cloud/`, with `terraform.tfvars` copied from `terraform.tfva
 - Each fact table names the encryption key itself: the provider reads a table with none beside an encrypted one as a difference that replaces it.
 - `acquisition` may read the fact tables because its insert reads its own table to skip a repeat.
 
-What only the first real apply shows: whether Google names the fields and permissions the scripts read as they do; whether Cloud Tasks needs `roles/iam.serviceAccountUser` for its own agent on `aml-task` (Google's pages disagree; the sign is a page that stays `PENDING`); the VPN; that BigQuery undoes a transaction that fails half way; and [the usage lines' way to BigQuery](../docs/plan/cloud-platform.md#usage): after the smoke test, the dataset `aml_usage` has a table with a line for each call and one for the page's fetch, each with its caller's name.
+## What only the first real apply shows
 
-**The bank's way to Google's token endpoints.** The bank host exchanges its cluster's token at `sts.googleapis.com` and `iamcredentials.googleapis.com`. Either it reaches them through the bank's egress proxy, or over the VPN by Private Google Access: then the bank's DNS answers both names with the four addresses of `199.36.153.8/30` (`private.googleapis.com`), a range the router `aml-bank` advertises and `onprem/networkpolicy.yaml` allows. With a proxy, put the proxy's address and port there instead, set `HTTPS_PROXY`, and name `platform_host` in `NO_PROXY`: the call to the platform would otherwise go to the proxy too, which the policy refuses.
-
-To replace a service or a fact table, set its `deletion_protection` false (`services_deletion_protection` for the services) and apply first. **Removing everything and applying again in the same project does not work as it stands**: the keys refuse to be destroyed, because what they encrypted goes with them, and Google never frees a key ring's or a key's name (import them), nor a deleted identity pool's for 30 days (undelete it). The bucket has no versioning and no soft delete (the service's default would keep a deleted object 7 days), so a deleted text is gone at once.
-
-On-premises, from the repository root:
-
-1. In `onprem/bank.yaml`, fill the platform's URL twice (`Platform__Url`, `Platform__Audience`: the output `platform_url`), the identity provider twice (`GoogleCloud__Federation__Audience` and the `google-token` volume's `audience`: `federation_audience`), `GoogleCloud__Federation__ServiceAccount` (`federation_service_account`) and the collector's address; in `onprem/networkpolicy.yaml`, the platform's address (`platform_address`), the proxy where one is the way to Google's token endpoints (above), the cluster resolver's labels (and port, on OpenShift) and the collector's labels. The Kubernetes service account must stay `aml-bank` in the namespace `aml`: Google accepts that one only.
-2. Set the image: edit `images:` in `onprem/kustomization.yaml` (`newName` the registry path, `newTag` the tag), or, where the standalone `kustomize` tool is installed, `cd deploy/onprem && kustomize edit set image aml-bank=<registry>/aml-bank:<tag>` (`kubectl` has no `edit`). Check the result: `kubectl kustomize deploy/onprem | grep -nE 'invalid|000000000000|your-project-id|to-be-set|192\.0\.2\.'` must print nothing. The host starts and reports ready with a placeholder address in place; only its first call to the platform fails.
-3. Check that the cluster enforces NetworkPolicy: its network plugin must (Calico, Cilium, OVN-Kubernetes do; a plugin that does not accepts the policies and ignores them). One way: from a pod in the namespace `aml`, a connection to an address the policy does not allow must fail.
-4. Label each namespace allowed to call the API: `kubectl label namespace <caller> aml.bank/caller=true`
-5. **When the platform's certificate is the bank CA's:** `kubectl create namespace aml` if it is not there, then `kubectl create configmap aml-platform-ca -n aml --from-file=ca.crt=<the bank's root certificate, PEM>`. The pod trusts it beside the public roots (`SSL_CERT_DIR`; tried 2026-12-28 in the .NET image). Without it every call fails as `PLATFORM_UNAVAILABLE` while the host reports ready. It is read when the pod starts. A publicly trusted certificate needs none of this.
-6. `kubectl apply -k deploy/onprem`. After a change of settings alone, also `kubectl rollout restart statefulset/aml-bank -n aml`: a running pod does not read them again. A pod that a wrong setting keeps from starting may stay so after the setting is corrected; then `kubectl delete pod aml-bank-0 -n aml`.
-
-The volume holds the Cases and nothing here backs it up: choose a storage class whose reclaim policy is `Retain`, and take snapshots of the volume.
-
-The pod runs as the .NET image's own user (1654), who owns the volume through `fsGroup`. Its `/tmp` is in memory, because an upload file over 5 MB is buffered there until it is refused; one request is at most `Api:MaxRequestBytes` (100 MB by default), so 256 MiB holds two at once, and past it the write fails, not the node. It counts against the pod's memory limit: 2 GiB for the process and those 256 MiB.
-
-What the network policy does not cover (DNS queries, what lies behind the way to Google's token endpoints, the collector's onward export): [infrastructure definitions](../docs/feature/system-overview.md#infrastructure-definitions).
-
-## Alerts
-
-**In the cloud** (`cloud/governance.tf`, six): the services' 5xx answers; the pages' tasks failing, piling up or waiting; the callers' calls answered 4xx, whoever sent them, counted at the load balancer, because Cloud Run's own count leaves out a caller it refuses; and fewer than both VPN tunnels up.
-
-**On the bank's side.** Load `observability/alerts.yaml` as a Prometheus rule file once the metrics reach Prometheus. The hosts export OTLP over gRPC to port 4317, traces, metrics and logs together (`Aml.Hosting/Host/HostSetup.cs`), so `OTEL_EXPORTER_OTLP_ENDPOINT` must be an OpenTelemetry Collector, not Prometheus, whose own OTLP receiver takes metrics only and over HTTP. The stage-answer rule also reads the platform's calls once the platform exports too.
-
-**Names.** Prometheus names the metrics by the OpenTelemetry-Prometheus convention (`UnderscoreEscapingWithSuffixes`): dots become underscores, the unit is appended as a word, a counter gets `_total`. So `aml.job.attempts` is `aml_job_attempts_total`, `aml.job.wait` (s) `aml_job_wait_seconds_bucket`, `aml.analysis.duration` (ms) `aml_analysis_duration_milliseconds_bucket`.
-
-**The `job` label** must hold `service.name` (`aml-api`, `aml-platform`), or every `{job="aml-api"}` selector matches nothing. Either the collector sends the metrics to Prometheus's OTLP receiver over HTTP, which sets `job` from `service.name`, or Prometheus scrapes the collector's Prometheus exporter with `honor_labels: true` and the exporter's resource-to-telemetry conversion, or a relabeling that sets `job`.
-
-**The rules**, every threshold and window a placeholder:
-
-| Alert | Fires on | What it can miss, or say besides |
-|---|---|---|
-| `AmlPlatformUnavailable` | two failures or more in 15 minutes: analyses that went on without the platform, or job attempts retried or deferred with it. One Case can count more than once (its pages, its news, each deferral) | a job attempt counts only while `Platform__TimeoutSeconds` is below `Batch:Timeout` and the call starts in the job's first 20 s; a hung platform is otherwise a `TIMEOUT` |
-| `AmlJobsDeadLettered` | any job reaching `DEAD_LETTER`: a failed attempt, a lease reclaimed past its attempts (`LEASE_EXPIRED`), a release past the limit (`RELEASE_LIMIT`). The second part is a series that did not exist 15 minutes ago, the first of its kind since the process started, which `increase()` reads as 0 | |
-| `AmlStageAnswersMissing` | per host and reader, over 5% of at least 20 calls in the hour without an answer, held 30 minutes | the second look after the vote is not counted; it can fire on after the failures stopped, while the hour holds them |
-| `AmlAnalysisSlow` | over 5% of analyses in 15 minutes over 10 s, held 15 minutes | |
-| `AmlJobsReclaimed` | one job reclaimed after its lease expired and put back, by the same two parts: its worker died, was killed or lost its lease. One whose attempts are spent is `AmlJobsDeadLettered`'s | the process that reclaims is often the one started after the crash, so its count starts again: a crash within 15 minutes of an equal count before it can go unseen |
-| `AmlJobRoundsFailing` | 10 or more failed rounds of the job worker in 5 minutes, held 5 minutes: no job starts, and no job's own outcome shows it. A round is tried again after `Batch:PollInterval` (2 s), so up to 150 can fail in that time | |
-| `AmlJobsWaiting` | over 5% of at least 20 claimed jobs in 15 minutes had been due for over 500 s, held 15 minutes | it fires on waiting whatever the cause, a large batch or an outage's backlog included, and sees only jobs that are claimed: a worker that claims none is `AmlJobRoundsFailing`'s |
-
-**The expressions.**
-
-- A counter appears only once it has been incremented, so a sum over one that may be absent is taken `or vector(0)`.
-- `increase()` over a series that first appears already at 1 is 0, so the first event of a series after a process start is not counted by it. A window keeps a rule firing after the condition has passed.
-- A bucket bound is matched as both `10000` and `10000.0`, since Prometheus 3 normalises `le` values to floats.
-- The SDK's default histogram buckets end at 10000, so a rule on milliseconds can only tell "over 10 s" apart, not by how much.
+- Whether Google names the fields and permissions the scripts read as they do.
+- Whether Cloud Tasks needs `roles/iam.serviceAccountUser` for its own agent on `aml-task` (Google's pages disagree; the sign is a page that stays `PENDING`).
+- The [usage lines' way to BigQuery](../docs/feature/platform/operations.md#usage-lines): after the smoke test, the dataset `aml_usage` has a table with a line for each call and one for the page's fetch, each with its caller's name.
+- Which token header Cloud Run hands on: [the check to make](../docs/feature/platform/operations.md#request-id) before a second system calls.
+- The rest: [what only a real project shows](../docs/feature/platform/on-gcp.md#what-only-a-real-project-shows).

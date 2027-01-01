@@ -7,7 +7,7 @@ using static Aml.Core.PublicTextReading.Stages.LegalStage;
 
 namespace Aml.Tests.Unit.Cases;
 
-[Unit(typeof(SourceConditions), Rule = "screening-and-sources.md#the-vote-of-three-readers")]
+[Unit(typeof(SourceConditions), Rule = "legal-stage.md#the-vote-of-three-readers")]
 public class StageVoteConditionTests
 {
     private const string News = "王大同涉嫌詐欺，檢方今日起訴張文華。";

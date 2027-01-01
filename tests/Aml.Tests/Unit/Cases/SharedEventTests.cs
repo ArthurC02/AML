@@ -7,7 +7,7 @@ using Aml.Core.SharedKernel.Dates;
 
 namespace Aml.Tests.Unit.Cases;
 
-[Unit(typeof(SharedEvent), Rule = "screening-and-sources.md#page-persons-as-candidates")]
+[Unit(typeof(SharedEvent), Rule = "source-admission.md#page-persons-as-candidates")]
 public sealed class SharedEventTests
 {
     private const string Indicted = "張文華涉嫌詐欺，2026年3月5日遭臺北地檢署提起公訴。";

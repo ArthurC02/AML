@@ -5,7 +5,7 @@ using Aml.Core.SharedKernel.Normalization;
 
 namespace Aml.Tests.Unit.IdentityAdjudication;
 
-[Unit(typeof(NameFrequencyPolicy), Rule = "identity-rules.md#direct-name-and-birth-match")]
+[Unit(typeof(NameFrequencyPolicy), Rule = "direct-matches.md#direct-name-and-birth-match")]
 public class NamesakeJudgementTests
 {
     private static readonly NameFrequencyCountry Taiwan = NameFrequencyPolicy.Default.For(CountryCode.Taiwan)!;

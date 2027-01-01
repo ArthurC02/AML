@@ -1,0 +1,56 @@
+using System.Text.RegularExpressions;
+using Aml.Core.PublicTextReading.ProcedureEvents;
+
+namespace Aml.Core.PublicTextReading.Digest;
+
+internal sealed partial record SaidStep(Telling Told, string Marked, (int From, int To) Part)
+{
+    private SaidState? _said;
+    private ProcedureState? _state;
+
+    public required SaidStep? Before { get; init; }
+
+    public SaidState Said => _said ??= new(Told, Marked, Part);
+
+    public ProcedureState State => _state ??= Said.State == ProcedureState.Executed && !IsCarriedOut ? ProcedureState.Unstated : Said.State;
+
+    public bool IsEvent => !Told.Trigger.Match.Groups["step"].Success || (Told.Owners.Count > 0 && State == ProcedureState.Executed);
+
+    public bool OfCustody => Told.Trigger.OfCustody;
+
+    private bool IsCarriedOut => Told.Owners.Count == 0 || !OfCustody || Earlier()?.State switch
+    {
+        ProcedureState.Granted or ProcedureState.Executed => true,
+        ProcedureState.Refused or ProcedureState.Negated or ProcedureState.Uncertain => false,
+        _ => Marked.Contains(OwnerForms.Named) && !Told.Clause.Sentence.Clauses.Exists(c => c.Start < Told.Clause.Start && StateForms.Condition().IsMatch(c.Read)),
+    };
+
+    private SaidStep? Earlier()
+    {
+        var step = Before;
+        while (step is not null && !(step.OfCustody && step.Told.Whose == Told.Whose)) step = step.Before;
+        return step;
+    }
+
+    public static IReadOnlyList<SaidStep> In(NewsSentence sentence, EventOwners owners, Func<NewsClause, string> marked)
+    {
+        var read = owners.In(sentence).Take(EventTriggers.MaxTriggers).ToList();
+        var unread = sentence.Clauses.SelectMany(c => UnreadWord().Matches(c.Read).Where(m => !c.Triggers.Exists(t => t.At < m.Index + m.Length && m.Index < t.End)),
+            (c, m) => owners.Tell(c, new(NewsEventType.Detention, m), read.LastOrDefault(t => t.At < c.Start + m.Index))).Take(EventTriggers.MaxTriggers);
+        var told = read.Concat(unread).OrderBy(t => t.At).ToList();
+        var written = told.Select(t => t.Clause).Distinct().ToDictionary(c => c, marked);
+        SaidStep? last = null;
+        return [.. told.Select((t, i) => last = new SaidStep(t, written[t.Clause], PartOf(t, last?.Told, told.ElementAtOrDefault(i + 1))) { Before = last })];
+    }
+
+    private static (int From, int To) PartOf(Telling told, Telling? before, Telling? after)
+    {
+        var clause = told.Clause.Read;
+        int Parted(int from, int to, int otherwise) => StateForms.NextStep().Match(clause[from..to]) is { Success: true } next ? from + next.Index : otherwise;
+        return (before?.Clause == told.Clause ? Parted(before.Trigger.End, told.Trigger.At, before.Trigger.End) : 0,
+            after?.Clause == told.Clause ? Parted(told.Trigger.End, after.Trigger.At, after.Trigger.At) : clause.Length);
+    }
+
+    [GeneratedRegex($"(?:{EventWords.SameDayWords})?(?<step>裁押|{StateForms.ExecutedStepWords})")]
+    private static partial Regex UnreadWord();
+}

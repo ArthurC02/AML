@@ -11,7 +11,7 @@ using static Aml.Tests.Unit.Cases.NamedOnDocument;
 
 namespace Aml.Tests.Unit.Cases;
 
-[Unit(typeof(DocumentCandidates), Rule = "screening-and-sources.md#firms-on-pages")]
+[Unit(typeof(DocumentCandidates), Rule = "source-admission.md#firms-on-pages")]
 public class DocumentFirmCandidateTests
 {
     [Fact]

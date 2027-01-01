@@ -48,37 +48,26 @@ internal sealed partial class ProcedureTrace
         return [.. trace._owners.News.Sentences().SelectMany(trace.In)];
     }
 
-    private IEnumerable<ProcedureOccurrence> In(NewsSentence sentence)
-    {
-        var read = _owners.In(sentence).ToList();
-        var unread = sentence.Clauses.SelectMany(c => UnreadWord().Matches(c.Read),
-            (c, m) => _owners.Tell(c, new(NewsEventType.Detention, m), read.LastOrDefault(t => t.At < c.Start + m.Index)));
-        var told = read.Concat(unread).OrderBy(t => t.At).ToList();
-        return told.Select((t, i) => Occurrence(t, new(t, Marked(t.Clause), Part(t, told.ElementAtOrDefault(i - 1), told.ElementAtOrDefault(i + 1))), read.Contains(t)));
-    }
+    private IEnumerable<ProcedureOccurrence> In(NewsSentence sentence) =>
+        SaidStep.In(sentence, _owners, Marked).Select(Occurrence);
 
     private string Marked(NewsClause clause) => _known.Aggregate(_owners.Marked(clause), (text, name) => text.Replace(name, new string(OwnerForms.Unsettled, name.Length), StringComparison.Ordinal));
 
-    private static (int From, int To) Part(Telling told, Telling? before, Telling? after)
+    private ProcedureOccurrence Occurrence(SaidStep step)
     {
-        var clause = told.Clause.Read;
-        int Parted(int from, int to, int otherwise) => StateForms.NextStep().Match(clause[from..to]) is { Success: true } next ? from + next.Index : otherwise;
-        return (before?.Clause == told.Clause ? Parted(before.Trigger.End, told.Trigger.At, before.Trigger.End) : 0,
-            after?.Clause == told.Clause ? Parted(told.Trigger.End, after.Trigger.At, after.Trigger.At) : clause.Length);
-    }
-
-    private ProcedureOccurrence Occurrence(Telling told, SaidState said, bool read) =>
-        new(told.Trigger.Type, said.State, told.Certainty, Step(told))
+        var told = step.Told;
+        return new(told.Trigger.Type, step.State, told.Certainty, Step(told))
         {
-            StateWords = [.. said.Words.Select(w => Place(told.Clause.Start + w.Index, w.Length))],
+            StateWords = [.. step.Said.Words.Select(w => Place(told.Clause.Start + w.Index, w.Length))],
             Time = Time(told),
             Path = told.Owners switch { [] => OwnerPath.Unresolved, [{ Anonymous: true }] => OwnerPath.Alias, [_] => OwnerPath.Direct, _ => OwnerPath.Group },
             Blank = _owners.Blank(told),
             Candidates = [.. Candidates(told)],
-            Digest = read ? Kept(told) : DigestStanding.WordNotRead,
+            Digest = step.IsEvent ? Kept(told) : DigestStanding.WordNotRead,
             Clause = Place(told.Clause.Start, told.Clause.End - told.Clause.Start),
             Rows = [.. _digest.Index().Where(row => row.Item.Event.Type == told.Trigger.Type && row.Item.Steps.Contains(told.At)).Select(row => row.Index)],
         };
+    }
 
     private SourcePlace Step(Telling told)
     {
@@ -124,11 +113,6 @@ internal sealed partial class ProcedureTrace
         _ => CandidateStanding.NoFormNamesOne,
     };
 
-    private const string SameDayWords = StateForms.SameDayWords;
-
-    [GeneratedRegex(SameDayWords)]
+    [GeneratedRegex(EventWords.SameDayWords)]
     private static partial Regex SameDay();
-
-    [GeneratedRegex($"(?:{SameDayWords})?(?<step>裁押|送押)")]
-    private static partial Regex UnreadWord();
 }

@@ -4,7 +4,7 @@ using static Aml.Tests.Unit.Cases.ScreenedPair;
 
 namespace Aml.Tests.Unit.Cases;
 
-[Unit(typeof(SourceConditions), Rule = "screening-and-sources.md#category-mapping")]
+[Unit(typeof(SourceConditions), Rule = "list-conditions.md#category-mapping")]
 public class CategoryMappingTests
 {
     [Theory]

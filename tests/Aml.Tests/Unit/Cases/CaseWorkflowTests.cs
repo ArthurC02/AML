@@ -8,7 +8,7 @@ using Aml.Core.SharedKernel.Dates;
 
 namespace Aml.Tests.Unit.Cases;
 
-[Unit(typeof(CaseWorkflow), typeof(CaseProgress), Rule = "screening-and-sources.md#order-of-the-sources")]
+[Unit(typeof(CaseWorkflow), typeof(CaseProgress), Rule = "source-admission.md#order-of-the-sources")]
 public sealed class CaseWorkflowTests
 {
     private const string Name = "張文華";

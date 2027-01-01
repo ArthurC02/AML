@@ -1,6 +1,6 @@
 # Golden Case samples
 
-Input files and expected results for the [Golden Cases](../../docs/plan/poc-delivery-plan.md#golden-cases). Read-only test data.
+Input files and expected results for the [Golden Cases](../../docs/development/golden-cases.md). Read-only test data.
 
 | Folder | Case | Source |
 |---|---|---|
@@ -24,7 +24,7 @@ Every sample is anonymized before it enters the repository:
 
 ## Files per case
 
-The file names and layout follow the supplied export (`.txt`). Whether these files or the original HTML are the production input is an [open question](../../docs/plan/open-questions.md#data-and-source).
+The file names and layout follow the supplied export (`.txt`). Whether these files or the original HTML are the production input is an [open question](../../docs/open/questions.md).
 
 - `名單資料_<profileId>.txt`: source Profile
 - `客戶-背景資料.txt`, `客戶-聯絡資料.txt`: customer

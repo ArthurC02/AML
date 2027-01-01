@@ -21,7 +21,7 @@ internal static class SearchesEndpoints
 
     private static readonly string Description =
             $"Use it to find news when no URL is known; readUrls takes known ones. The body is {{query, count, waitSeconds, includeText}}: one query string, any, and how many results, 1 to {SearchWebRequest.MaxCount}. The query is asked of this host's provider "
-            + "(Search:Provider, its settings in docs/feature/external-sources.md#grounding-search-source-3; its cited web sources the results, each of its redirect links resolved here to its real URL "
+            + "(Search:Provider, its settings in docs/feature/search/grounding-search.md; its cited web sources the results, each of its redirect links resolved here to its real URL "
             + "through the URL guard), within its time limit (Search:TimeoutSeconds); each result is judged by this host's allowlist (Search:AllowedHosts) and the pages of those kept are fetched and read as "
             + $"readUrls' are. The answer is 200 {GetDocumentsRequest.MediaType}, one JSON object a line; the schema is that of one line. The head line first, {{results, allowedHosts, searchSuggestions}}: "
             + $"results in rank order (rank from 1, at most count) with url (the real URL, cut to {SearchFilter.MaxUrlLength} characters; absent when none was given or resolved), title (cut to "
@@ -59,7 +59,7 @@ internal static class SearchesEndpoints
     {
         if (search is null)
             return new CodedProblem(StatusCodes.Status501NotImplemented, WebSearchCodes.NotConfigured, "This host has no web search provider configured, so it searches nothing.",
-                "Set Search:Provider with the provider's settings on the platform (docs/feature/external-sources.md#grounding-search-source-3).").With(new { problem = WebSearchCodes.NotConfigured });
+                "Set Search:Provider with the provider's settings on the platform (docs/feature/search/grounding-search.md).").With(new { problem = WebSearchCodes.NotConfigured });
         var (request, head, refused) = await AnswerAsync(http, search, ct);
         if (refused is not null) return refused;
         List<DocumentId> ids = [.. head!.Results.Select(r => r.DocumentId).OfType<DocumentId>().Distinct()];
@@ -106,7 +106,7 @@ internal static class SearchesEndpoints
         WebSearchRejectedException => new CodedProblem(StatusCodes.Status422UnprocessableEntity, WebSearchCodes.Rejected, "The web search provider refused the query.",
             "The same query is refused again; do not resend it.").With(new { problem = WebSearchCodes.Rejected }),
         WebSearchProviderFaultException => new CodedProblem(StatusCodes.Status424FailedDependency, WebSearchCodes.ProviderFault, "The web search provider refused this host's request: its key, model, project or region.",
-            "Fix the platform's search provider settings (docs/feature/external-sources.md#grounding-search-source-3) or the provider account; every query meets it until then.").With(new { problem = WebSearchCodes.ProviderFault }),
+            "Fix the platform's search provider settings (docs/feature/search/grounding-search.md) or the provider account; every query meets it until then.").With(new { problem = WebSearchCodes.ProviderFault }),
         _ => null,
     };
 

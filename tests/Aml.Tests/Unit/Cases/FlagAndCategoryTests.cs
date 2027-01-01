@@ -9,7 +9,7 @@ using static Aml.Tests.Unit.Cases.ScreenedPair;
 
 namespace Aml.Tests.Unit.Cases;
 
-[Unit(typeof(SourceConditions), typeof(AssessmentPolicy), Rule = "screening-and-sources.md#flags-and-category")]
+[Unit(typeof(SourceConditions), typeof(AssessmentPolicy), Rule = "list-conditions.md#flags-and-category")]
 public class FlagAndCategoryTests
 {
     private static readonly SourceCategory Fraud = new("Special Interest Person (SIP)", "Fraud");
@@ -42,7 +42,7 @@ public class FlagAndCategoryTests
 
     [Theory]
     [InlineData("Delisted", FlagValue.Missing, Unknown, SourceConditions.OfficialListEntryNotActive)]
-    [InlineData("Inactive", FlagValue.Yes, Unknown, SourceConditions.OfficialListEntryNotActive)]
+    [InlineData("Inactive", FlagValue.Yes, Unknown, SourceConditions.OfficialListEntryNotActive + "," + SourceConditions.FlagCategoryConflict)]
     [InlineData("Delisted", FlagValue.No, NotHit, SourceConditions.OfficialListEntryNotActive + "," + SourceConditions.FlagCategoryConflict)]
     [InlineData("ACTIVE ", FlagValue.Missing, Hit, "")]
     [InlineData("  ", FlagValue.Missing, Hit, "")]
@@ -156,6 +156,23 @@ public class FlagAndCategoryTests
     [Fact]
     public void A_flag_yes_matching_the_category_is_no_conflict_even_beside_another_flag_no() =>
         Assert.All(Determine(Profile(Pep), Flags(pep: FlagValue.Yes, adverse: FlagValue.No)), c => Assert.Empty(c.ReasonCodes));
+
+    [Theory]
+    [InlineData("Sanctions Lists", "SDN List", "Delisted", FlagValue.Yes, ListType.Sanction, Unknown, NotConfirmedAndConflict)]
+    [InlineData("Sanctions Lists", "SDN List", "Active", FlagValue.Yes, ListType.Sanction, Hit, "")]
+    [InlineData("Sanctions Lists", "SDN List", "Delisted", FlagValue.Missing, ListType.Sanction, Unknown, SourceConditions.SanctionMeasureNotConfirmed)]
+    [InlineData("Official List", "Wanted Persons", "Active", FlagValue.Yes, ListType.OfficialWantedList, Hit, "")]
+    public void Blacklist_yes_conflicts_with_a_category_whose_entry_makes_no_hit(string category, string list, string status, FlagValue blacklist, ListType type, ConditionStatus expected, string codes)
+    {
+        var p = Profile(new SourceCategory(category, null)) with { OfficialList = new("OFAC", list, status, null) };
+        var c = Assert.Single(Determine(p, Flags(blacklist: blacklist)));
+        Assert.Equal((type, expected, codes), (c.Type, c.Status, string.Join(",", c.ReasonCodes)));
+    }
+
+    [Fact]
+    public void A_category_without_a_hit_marks_every_condition_of_the_profile() =>
+        Assert.All(Determine(Profile(Pep, new SourceCategory("Sanctions Lists", null)), Flags(pep: FlagValue.Yes, blacklist: FlagValue.Yes)),
+            c => Assert.Contains(SourceConditions.FlagCategoryConflict, c.ReasonCodes));
 
     [Fact]
     public void Is_rca_no_alone_marks_only_the_rca_condition()

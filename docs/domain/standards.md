@@ -1,6 +1,7 @@
 # Standards: BIAN and FIBO
 
-How the domain's concepts relate to BIAN (the banking industry's service domains and business objects) and FIBO (the financial industry's ontology), and why a term of ours is kept where it differs. This is the home of every such reference; what a term means here is in the [glossary](glossary.md), what a Context does in [contexts and boundaries](contexts-and-boundaries.md). A new domain name is checked against this table first.
+How the domain's concepts relate to BIAN (the banking industry's service domains and business objects) and FIBO (the financial industry's ontology), and why a term of ours is kept where it differs. A new domain name is checked against this table first.
+What a term means here: [glossary](glossary.md); what a Context does: [contexts and boundaries](contexts-and-boundaries.md).
 
 The relation reads from our side: *same*, *narrower* (ours is a part of theirs), *broader* (ours holds more), *none* (the standard has no such concept in what was read).
 
@@ -24,7 +25,7 @@ The relation reads from our side: *same*, *narrower* (ours is a part of theirs),
 | Evidence | `Evidence` | none | none; nearest `AssessmentSupportingDocument` | Theirs is a document that supports. Ours is one comparison, for or against, that may cite documents. Wolfsberg's *identifying information* (section 6.3) is what it compares |
 | Verification | `PendingVerifications` | none | same: `Verification`, "the outcome of the verification routine" | The system only lists the pending ones; BIAN's result `Notperformed` says the same |
 | Source condition | `SourceCondition` | none | none | Wolfsberg asks only that a list be in scope for screening. Ours asks whether what the source says of the listed party counts |
-| Legal stage, procedure event | `LegalStage`, `NewsEventType` | event: narrower than `Occurrences:Occurrence`, its type than `Occurrences:OccurrenceKind`; stage: none | none | Neither standard describes criminal procedure. Its home is [screening and sources](screening-and-sources.md) |
+| Legal stage, procedure event | `LegalStage`, `NewsEventType` | event: narrower than `Occurrences:Occurrence`, its type than `Occurrences:OccurrenceKind`; stage: none | none | Neither standard describes criminal procedure. Its home is [legal stage](legal-stage.md) |
 | Document | `DocumentRecord` | narrower: `Commons:Document`; nearest `Publishers:Publication` | narrower: `Document` | Theirs is any record, an identity document included. Ours is a public text read by its id |
 | Court judgment | `JudgmentId` | narrower: `Commons:Document`; the issuer is `LegalCore:CourtOfLaw` | none | Wolfsberg counts court records among the public domain of negative news (FAQ 1) |
 | Customer reference | `CaseRecord.SubjectRef` | none; nearest `ProductsAndServices:CustomerIdentifier` | nearest `CustomerReference` | FIBO's identifier names the customer within the organization, BIAN's reference points to the customer. Ours is the caller's opaque text for a customer or a related party, and must not be the customer's number |
@@ -43,17 +44,13 @@ BIAN cuts a bank by what each part manages; name screening has no service domain
 | Identity adjudication | none; nearest Party Lifecycle Management (`IdentityProofing`) | Proofing confirms that a customer is who they claim to be. This Context decides whether two records are one party; the customer's own claim is not in question |
 | Case | narrower: Regulatory Compliance | That one covers every regulatory test of the bank. This one is name screening alone |
 
-BIAN's assessment types name the uses a bank puts screening to: `KYCAssessment`, `PEPAssessment`, `AMLAssessment`.
-
 ## Sources
-
-Read on 2026-12-28.
 
 | Source | Release | Licence |
 |---|---|---|
 | [FIBO](https://github.com/edmcouncil/fibo/tree/master_2026Q3), EDM Council | `master_2026Q3` | MIT |
 | [BIAN semantic APIs](https://github.com/bian-official/public/tree/main/release14.0.0), for the business objects | 14.0.0 | Apache 2.0 |
-| [BIAN artefacts](https://github.com/bian-official/artefacts), for the service domains' roles and examples of use | uploaded 2021-10-06, no release stated | Apache 2.0 |
+| [BIAN artefacts](https://github.com/bian-official/artefacts), for the service domains' roles and examples of use | no release stated | Apache 2.0 |
 | [Wolfsberg Guidance on Sanctions Screening](https://wolfsberg-group.org/news/publication-of-guidance-on-sanctions-screening/) | 2019 | © The Wolfsberg Group |
 | [Wolfsberg Negative News Screening FAQs](https://wolfsberg-group.org/resources/general/118) | 2022 | © The Wolfsberg Group |
 | [重要政治性職務之人與其家庭成員及有密切關係之人範圍認定標準](https://law.moj.gov.tw/ENG/LawClass/LawAll.aspx?pcode=I0030048), Ministry of Justice | 2024-12-03 | a regulation |
@@ -74,8 +71,4 @@ A FIBO class is `https://spec.edmcouncil.org/fibo/ontology/` + the path + the cl
 
 `Commons` is the OMG Commons ontology FIBO now builds on: `https://www.omg.org/spec/Commons/` + `PartiesAndSituations/` (Party, PartyRole), `Organizations/` (LegalPerson, LegalEntity) or `Documents/` (Document).
 
-Not found, and so not relied on:
-
-- The Commons definitions: OMG's site refuses the request. What is said of those classes is from FIBO's own earlier definitions (`master_2023Q3` for Document, `master_2023Q4` for the others), which Commons has replaced and may have changed.
-- BIAN's Service Landscape 14 portal: it asks for personal details first.
-- The FATF glossary: its site refuses the request, so no FATF definition is given here.
+The Commons definitions themselves were not read: what is said of those classes is from FIBO's own earlier definitions (`master_2023Q3` for Document, `master_2023Q4` for the others), which Commons has replaced and may have changed. No FATF definition is given here: its glossary was not read.

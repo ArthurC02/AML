@@ -1,5 +1,5 @@
 {
-  "$id": "aml:AnalysisRecord:v29",
+  "$id": "aml:AnalysisRecord:v31",
   "type": [
     "object",
     "null"
@@ -2744,6 +2744,25 @@
                             "description": "事件所在句子的原文，最多 200 字",
                             "type": "string",
                             "x-sensitivity": "PERSONAL"
+                          },
+                          "procedureStates": {
+                            "description": "本句對此當事人的羈押或逮捕載明的程序狀態，依出現順序：REQUESTED 聲請、GRANTED 准許（不表示已執行）、REFUSED 駁回或不准、EXECUTED 載明已執行、NEGATED 否定、UNCERTAIN 未確定、UNSTATED 未載明；其他事件類型省略",
+                            "type": [
+                              "array",
+                              "null"
+                            ],
+                            "items": {
+                              "enum": [
+                                "UNSTATED",
+                                "REQUESTED",
+                                "GRANTED",
+                                "REFUSED",
+                                "EXECUTED",
+                                "NEGATED",
+                                "UNCERTAIN"
+                              ]
+                            },
+                            "default": null
                           }
                         },
                         "required": [

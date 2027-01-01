@@ -10,7 +10,7 @@ using static Aml.Tests.NotesAgeInputs;
 
 namespace Aml.Tests.Unit.IdentityAdjudication;
 
-[Unit(typeof(TemporalConsistency), Rule = "identity-rules.md#implausible-age-at-a-dated-document")]
+[Unit(typeof(TemporalConsistency), Rule = "stated-values.md#implausible-age-at-a-dated-document")]
 public class NotesAgeTests
 {
     private static int? MaxAge(string text, PartialDate? dob = null, string latin = "Chang Wen-hua", string? other = null) =>

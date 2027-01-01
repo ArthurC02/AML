@@ -203,20 +203,20 @@ public class NewsDigestTests
 
     [Theory]
     [InlineData("檢方向法院聲請羈押王大明。", "聲請羈押（僅聲請，非裁定）")]
-    [InlineData("檢方向法院聲請羈押王大明。法院裁定王大明羈押禁見。", $"聲請羈押（僅聲請，非裁定）；羈押{ToCheck}")]
+    [InlineData("檢方向法院聲請羈押王大明。法院裁定王大明羈押禁見。", $"聲請羈押（僅聲請，非裁定）；羈押{Ruled}")]
     [InlineData("檢方向法院聲請羈押王大明。王大明另案遭羈押。", $"聲請羈押（僅聲請，非裁定）；羈押{ToCheck}")]
     public void A_request_stays_in_the_summary_and_claims_no_outcome(string news, string events) =>
         Assert.Equal($"王大明：{events}[S2]。", Digest(news).Summary[^1]);
 
-    private const string ToCheck = "（是否已執行，請核對原文）";
+    private const string ToCheck = "（是否已執行，請核對原文）", Ruled = "（報導載明准許，非執行）", Refused = "（報導載明駁回或不准）";
 
     [Theory]
-    [InlineData("法院裁定王大明羈押禁見。", $"羈押{ToCheck}")]
+    [InlineData("法院裁定王大明羈押禁見。", $"羈押{Ruled}")]
     [InlineData("王大明遭警方逮捕。", $"逮捕或拘提{ToCheck}")]
-    [InlineData("法院裁定王大明不予羈押。", "未羈押")]
+    [InlineData("法院裁定王大明不予羈押。", $"未羈押{Refused}")]
     [InlineData("檢方不排除王大明遭羈押。", "羈押（報導為推測、條件或疑問）")]
-    [InlineData("法院裁定王大明羈押禁見。法院裁定王大明不予羈押。", $"羈押{ToCheck}；未羈押")]
+    [InlineData("法院裁定王大明羈押禁見。法院裁定王大明不予羈押。", $"羈押{Ruled}；未羈押{Refused}")]
     [InlineData("檢方起訴王大明。", "起訴")]
-    public void Only_a_stated_detention_or_arrest_asks_whether_it_was_carried_out(string news, string events) =>
+    public void Only_a_detention_or_arrest_of_no_stated_step_asks_whether_it_was_carried_out(string news, string events) =>
         Assert.Equal($"王大明：{events}[S2]。", Digest(news).Summary[^1]);
 }

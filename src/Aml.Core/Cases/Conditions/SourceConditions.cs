@@ -8,7 +8,7 @@ namespace Aml.Core.Cases.Conditions;
 
 public static class SourceConditions
 {
-    public const string PolicyVersion = "source-policy-0.5";
+    public const string PolicyVersion = "source-policy-0.6";
     public const string SanctionMeasureNotConfirmed = "SANCTION_MEASURE_NOT_CONFIRMED";
     public const string UnmappedCategory = "UNMAPPED_CATEGORY";
     public const string OfficialListEntryNotActive = "OFFICIAL_LIST_ENTRY_NOT_ACTIVE";
@@ -43,7 +43,7 @@ public static class SourceConditions
             .Select(c => (c.Status switch { ConditionStatus.Hit => 0, ConditionStatus.Unknown => 1, _ => 2 }, c.Type))
             .DefaultIfEmpty().Min();
 
-    private static (List<Decision> Decided, bool Conflict) Decide(ListedProfile listed)
+    private static (List<Decision> Decided, List<ListType> Mapped) Decide(ListedProfile listed)
     {
         var flags = listed.Flags;
         var mapped = listed.Profile.Categories.Select(ListCategories.MapCategory).Distinct().ToList();
@@ -51,13 +51,16 @@ public static class SourceConditions
         DecideFromUnflaggedCategories(decided, mapped, flags);
         DecideRca(decided, mapped, listed);
         if (decided.Count == 0) decided.Add(Unmapped);
-        return (decided, !flags.AllMissing && FlagsContradictCategories(decided, mapped));
+        return (decided, mapped);
     }
 
     private static List<SourceCondition> Conditions(ListedProfile listed, NewsStageReading? reading, DateOnly asOf)
     {
-        var (decided, conflict) = Decide(listed);
-        return [.. decided.Select(d => AsDecided(d.Type == ListType.AdverseMedia ? AdverseMedia(listed.Profile, reading) : Shape(d.Type, listed.Profile, asOf), d, conflict))];
+        var (decided, mapped) = Decide(listed);
+        var conditions = decided.ConvertAll(d => AsDecided(d.Type == ListType.AdverseMedia ? AdverseMedia(listed.Profile, reading) : Shape(d.Type, listed.Profile, asOf), d));
+        var hit = decided.Where((_, i) => conditions[i].Status == ConditionStatus.Hit).Select(d => d.Type).ToHashSet();
+        var conflict = !listed.Flags.AllMissing && mapped.Exists(t => t != ListType.Unknown && !hit.Contains(t));
+        return conflict ? conditions.ConvertAll(c => c with { ReasonCodes = [.. c.ReasonCodes.Append(FlagCategoryConflict).Distinct()] }) : conditions;
     }
 
     private static List<Decision> DecidedByFlags(SourceProfile profile, List<ListType> mapped, ListFlags flags)
@@ -92,15 +95,12 @@ public static class SourceConditions
         if (listed.IsRca && !decided.Any(d => d.Type == ListType.Rca)) decided.Add(new(ListType.Rca, ConditionStatus.Hit, ConditionBasis.Flag, FlagIsRca));
     }
 
-    private static bool FlagsContradictCategories(List<Decision> decided, List<ListType> mapped) =>
-        mapped.Any(t => t is not ListType.Unknown && !decided.Any(d => d.Status == ConditionStatus.Hit && d.Type == t));
-
-    private static SourceCondition AsDecided(SourceCondition condition, Decision d, bool conflict)
+    private static SourceCondition AsDecided(SourceCondition condition, Decision d) => condition with
     {
-        if (d.Status != ConditionStatus.Hit) condition = condition with { Status = d.Status };
-        var codes = condition.ReasonCodes.Concat(new[] { d.Code, conflict ? FlagCategoryConflict : null }.OfType<string>()).Distinct().ToList();
-        return condition with { Basis = d.Basis, ReasonCodes = codes };
-    }
+        Status = d.Status == ConditionStatus.Hit ? condition.Status : d.Status,
+        Basis = d.Basis,
+        ReasonCodes = d.Code is { } code ? [.. condition.ReasonCodes.Append(code).Distinct()] : condition.ReasonCodes,
+    };
 
     private static Decision? FromFlag(ListType t, FlagValue v, string? codeWhenYes) => v switch
     {

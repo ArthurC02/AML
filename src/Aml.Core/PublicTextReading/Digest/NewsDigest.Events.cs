@@ -9,19 +9,28 @@ public static partial class NewsDigests
         var (events, left) = (new List<PlacedEvent>(), EventTriggers.MaxTriggers);
         foreach (var sentence in news.Sentences().TakeWhile(_ => left > 0 && events.Count < MaxEvents))
         {
-            var told = owners.In(sentence).Take(left).ToList();
-            left -= told.Count;
-            events.AddRange(told.GroupBy(t => (t.Trigger.Type, t.Whose, t.Certainty)).SelectMany(g => OnePerOwner([.. g], new(told, owners))));
+            var steps = SaidStep.In(sentence, owners, owners.Marked).Where(step => step.IsEvent).Take(left).ToList();
+            left -= steps.Count;
+            var amounts = new SentenceAmounts(steps.ConvertAll(step => step.Told), owners);
+            events.AddRange(steps.GroupBy(s => (s.Told.Trigger.Type, s.Told.Whose, s.Told.Certainty)).SelectMany(g => OnePerOwner([.. g], amounts)));
         }
         return [.. events.Take(MaxEvents)];
     }
 
-    private static IEnumerable<PlacedEvent> OnePerOwner(List<Telling> told, SentenceAmounts amounts)
+    private static IEnumerable<PlacedEvent> OnePerOwner(List<SaidStep> steps, SentenceAmounts amounts)
     {
-        var read = Event(told, amounts.Of(told));
+        var told = steps.ConvertAll(step => step.Told);
+        var read = Event(told, amounts.Of(told)) with { ProcedureStates = ProcedureStates(steps) };
         var placed = new PlacedEvent(read, told[0].Clause.Sentence.TextStart) { Steps = told.ConvertAll(t => t.At) };
         if (amounts.Owners.Blank(told[0]) is { } blank) return [placed with { Event = read with { ActorBlank = blank } }];
         return told[0].Owners.Select(o => placed with { Event = read with { Actor = amounts.Owners.ShownAs(o), ActorMatch = o.Match } });
+    }
+
+    private static List<ProcedureState>? ProcedureStates(List<SaidStep> steps)
+    {
+        var states = steps.Where(step => step.OfCustody).Select(step => step.State).Distinct().ToList();
+        if (states.Count == 0) return null;
+        return states.Exists(state => state != ProcedureState.Unstated) ? states.FindAll(state => state != ProcedureState.Unstated) : states;
     }
 
     private static NewsEvent Event(List<Telling> told, string? amount)

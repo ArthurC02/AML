@@ -111,6 +111,20 @@ internal static class NewsSummaryWords
     public const string TellsOfOthers = "；所載案件事件的當事人是其他人或未指明，未認定為名單人物。";
     public const string TellsNoEvent = "；未讀到偵查、起訴、判決等事件。";
 
+    private static string Step(NewsEvent told) => told.StatesTold is { Count: > 0 } states
+        ? string.Join("、", states.Select(state => InState(state, told))) : Verb(told.Certainty, told.Type);
+
+    private static string InState(ProcedureState state, NewsEvent told) => state switch
+    {
+        ProcedureState.Requested => Verb(NewsCertainty.Requested, told.Type),
+        ProcedureState.Granted => Labels[told.Type] + "（報導載明准許，非執行）",
+        ProcedureState.Refused => Verb(NewsCertainty.Negated, told.Type) + "（報導載明駁回或不准）",
+        ProcedureState.Executed => Labels[told.Type] + "（報導載明已執行）",
+        ProcedureState.Negated => Verb(NewsCertainty.Negated, told.Type),
+        ProcedureState.Uncertain => Verb(NewsCertainty.Hedged, told.Type),
+        _ => Verb(told.Certainty, told.Type),
+    };
+
     private static string Verb(NewsCertainty certainty, NewsEventType type) => certainty switch
     {
         NewsCertainty.Negated => "未" + Labels[type],
@@ -127,7 +141,7 @@ internal static class NewsSummaryWords
     public const string Final = "判決確定";
 
     public static string Phrase(NewsEvent e, List<string> extra) =>
-        $"{((e.DateValue?.ToString() ?? e.Date) is { } date ? date + " " : "")}{e.Agency}{Verb(e.Certainty, e.Type)}{(extra.Count > 0 ? $"（{string.Join("；", extra)}）" : "")}";
+        $"{((e.DateValue?.ToString() ?? e.Date) is { } date ? date + " " : "")}{e.Agency}{Step(e)}{(extra.Count > 0 ? $"（{string.Join("；", extra)}）" : "")}";
 
     public static string? Source(NewsSource source) => source switch
     {

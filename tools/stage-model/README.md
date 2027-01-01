@@ -1,7 +1,7 @@
 # stage-model
 
 The person-stage classifier pipeline: build the rows, train bert-base-chinese on Colab, export ONNX, score against the
-rules and the LLM runs. Why and how it is judged: [docs/plan/model-training.md](../../docs/plan/model-training.md#stage-readers).
+rules and the LLM runs. Why and how it is judged: [stage models](../../docs/models/stage-models.md).
 
 The data holds real names. It stays outside the repo; the scripts print counts only. Run Python isolated
 (`python -I -X utf8 ...`).
@@ -12,7 +12,7 @@ The data holds real names. It stays outside the repo; the scripts print counts o
 |---|---|---|---|
 | `prep_stage.py [--out DIR]` | one row per (document, suspect): name, evidence with the person's forms marked, reference stage; drops train docs whose text matches an eval doc (leak), then adds court sets asserted disjoint from train | `data-r12/`, label dirs, `measurements/report`, `measurements/court`, tokenizer | `DIR/data/<set>.jsonl`, `stats.txt`, `stats-court.txt` |
 | `train_stage.py [--heldback]` | fine-tune, predictions per epoch on the development sets (`--sets`, default `dev,dev2,v9`); standalone (runs on Colab from a folder holding it and `data/`). The held-back v11 is never in `--sets`: `--heldback` evaluates it once after the last epoch, aggregate counts only, no file | `data/` | `out/pred-<set>-e<k>.jsonl` (development sets only), `--save DIR` weights |
-| `export_onnx.py <saved> <out> [<data> <set>]` | ONNX opset 17 (padded dummy with both token types so tracing keeps the mask; `eval()` wrapper; `dynamo=False` with fallback for older torch) + tokenizer (`vocab.txt` exported by id if missing under transformers 5) + `labels.json`; checks 20 rows against PyTorch, last line `ONNX_OK` | saved model | `<out>/model.onnx` ... |
+| `export_onnx.py <saved> <out> [<data> <set>]` | export and check against PyTorch, ending in `ONNX_OK` | saved model | ONNX, tokenizer and labels under `<out>` |
 | `gold.py verify [court] [out=<dir>]` | agreement of the reference port with `tools/Aml.StageEval`'s reference column (`ReferenceStage.Of`, the same derivation), every suspect and every row; the held-back v11 and accept5 are skipped. Run the current evaluator first (its header ends in the `judgment` column; rows from an older evaluator fail the header check on purpose, so re-run it); `out=` is its `out=` folder | development sets, `<out>/<set>.tsv` | stdout |
 | `score.py <pred> <sg.tsv>` | classifier against the rules on the same persons | | stdout |
 | `score_one.py <out dir> [--heldback]` | one-person LLM answers against the reference and earlier all-person runs, development sets only; `--heldback` adds the held-back v11 (and accept5), aggregate counts only, once the design is fixed | downloaded Colab output | stdout |
@@ -47,11 +47,11 @@ python -I -X utf8 tools/stage-model/prep_stage.py --out <work>      # data/ (aml
 From the job folder, train on the train split, evaluate on the six development sets and export the final weights.
 
 ```bash
-python3 -I train_stage.py --model bert-base-chinese --epochs 4 --lr 3e-5 --batch 16 --accum 1 --max-len 512 --seed 1 --sets dev,dev2,v9,accept,accept3,accept4 --save hf
+python3 -I train_stage.py --sets dev,dev2,v9,accept,accept3,accept4 --save hf
 python3 -I export_onnx.py hf onnx data dev
 ```
 
 Include the trainer, exporter, train and development rows in the [Colab job](../colab/README.md#1-make-a-job-folder).
 Install the ONNX dependencies from `requirements.txt`, write `done.txt` only after `ONNX_OK`, and package with
 `--extra onnx --alive train_stage.py`. Run on a T4 and measure the downloaded export with `Aml.StageEval onnx=<dir>`.
-See aml47's inputs and export parity in [classifier evidence](../../docs/plan/model-training.md#decisions-in-force-and-their-evidence).
+See aml47's inputs and export parity in [classifier evidence](../../docs/models/stage-models.md#decisions-in-force-and-their-evidence).

@@ -47,7 +47,8 @@ public sealed partial record NewsEvent(
     [property: Description("刑度原文（徒刑、緩刑、併科罰金、易科罰金、褫奪公權），只用於判決有罪")] string? Penalty,
     [property: Description("檢方求刑原文，只用於起訴")] string? RequestedPenalty,
     [property: Description("報導寫明判決確定或定讞")] bool Final,
-    [property: Description("事件所在句子的原文，最多 200 字")][property: Sensitivity(Sensitivity.Personal)] string Quote)
+    [property: Description("事件所在句子的原文，最多 200 字")][property: Sensitivity(Sensitivity.Personal)] string Quote,
+    [property: Description("本句對此當事人的羈押或逮捕載明的程序狀態，依出現順序：REQUESTED 聲請、GRANTED 准許（不表示已執行）、REFUSED 駁回或不准、EXECUTED 載明已執行、NEGATED 否定、UNCERTAIN 未確定、UNSTATED 未載明；其他事件類型省略")] IReadOnlyList<ProcedureState>? ProcedureStates = null)
 {
     internal bool IsOfThePerson => ActorMatch == NewsMatch.ProfileName;
 
@@ -74,7 +75,12 @@ public sealed partial record NewsEvent(
     }
 
     internal bool Covers(NewsEvent narrow) =>
-        (Type, Certainty, Actor) == (narrow.Type, narrow.Certainty, narrow.Actor) && narrow.Details().IsSubsetOf(Details());
+        (Type, Certainty, Actor) == (narrow.Type, narrow.Certainty, narrow.Actor) && narrow.Details().IsSubsetOf(Details())
+        && narrow.StatesTold.All(StatesTold.Contains);
+
+    internal bool IsUnstated => ProcedureStates is [ProcedureState.Unstated] && Certainty == NewsCertainty.Stated;
+
+    internal IReadOnlyList<ProcedureState> StatesTold => [.. (ProcedureStates ?? []).Where(state => state != ProcedureState.Unstated)];
 
     internal static List<NewsEvent> InDateOrder(List<NewsEvent> told) =>
         told.TrueForAll(e => e.DateValue is not null) ? [.. told.OrderBy(e => e.DateValue!.Value.LatestDay)] : told;

@@ -4,9 +4,9 @@ How work passes between the session agents (Claude, Codex, GitHub Copilot, Antig
 
 ## Who does what
 
-- **Claude**: product code and tests (`src/`, `tests/`), experiments, plans and specifications. A small change (a few lines in one file) it writes itself, because a brief and a worktree cost more than the change; a larger one, or several side by side, goes to its `writer` subagents on Opus (user, 2026-12-01, 2026-12-22).
+- **Claude**: product code and tests (`src/`, `tests/`), experiments, plans and specifications. A small change (a few lines in one file) it writes itself, because a brief and a worktree cost more than the change; a larger one, or several side by side, goes to its `writer` subagents on Opus (user ruling).
 - **Codex**: everything under `tools/`, and the training of models. It reviews, or labels as the second model family, only when a handoff asks it (label files stay outside the repo).
-- **Antigravity**, on Orchestrator (Neon), which the handoff names: the read-only review of changes it did not write (user, 2026-12-10). It changes no repo file but the handoff it owns, and takes no other new work unless the user says so.
+- **Antigravity**, on Orchestrator (Neon), which the handoff names: the read-only review of changes it did not write (user ruling). It changes no repo file but the handoff it owns, and takes no other new work unless the user says so.
 - **GitHub Copilot** finishes the handoffs it holds and takes new ones only when the user says so.
 
 A change outside your own area is asked for through a handoff, not made.
@@ -16,14 +16,14 @@ A change outside your own area is asked for through a handoff, not made.
 One piece of work is one file `handoff/<nnn>-<slug>.md`, both its specification and its state, complete enough to build from without the conversation:
 
 - **Goal.**
-- **Owner and status**, as `**Status:** <word>`: `ready`, `taken`, `built`, or `returned`, `blocked` (a question open, the owner's or the requester's). `accepted` is no status of a file: an accepted one is deleted.
+- **Owner and status**, as `**Status:** <word>` (the build test reads the first `Status:` in the file): `ready`, `taken`, `built`, or `returned`, `blocked` (a question open, the owner's or the requester's). `accepted` is no status of a file: an accepted one is deleted.
 - **Scope**: the files that may and may not change.
 - **Rules**: behaviour, codes, settings.
 - **Tests**: one row a case, expected values from the rules.
 - **Acceptance**: the command the requester runs and the numbers it must show.
 - **Questions.**
 
-The owner sets `taken`, builds on its own branch, and sets `built` with the commit and test totals; a question it cannot settle goes under questions with `blocked`. The requester reads the diff and reruns the acceptance itself (who builds does not accept), then accepts, or sets `returned` with what failed. Accepting is one commit: the conclusions, limits and open questions move to the feature or plan doc, links to the file go, and the file is deleted. The deletion needs no word of the user (user, 2026-12-31) and is the requester's, or the owner's where the requester says so. The build test `RepositoryFilesTests.Every_handoff_file_is_open_work` fails on a file that is not open work or names no status; work already merged under a file still `ready` or `built` it cannot see, so the requester looks through `handoff/` before a push. Policy rulings, pushes and unanswered `blocked` questions go to the user.
+The owner sets `taken`, builds on its own branch, and sets `built` with the commit and test totals; a question it cannot settle goes under questions with `blocked`. The requester reads the diff and reruns the acceptance itself (who builds does not accept), then accepts, or sets `returned` with what failed. Accepting is one commit: the conclusions, limits and open questions move to the document that owns them, links to the file go, and the file is deleted. The deletion needs no word of the user (user ruling) and is the requester's, or the owner's where the requester says so. The build test `RepositoryFilesTests.Every_handoff_file_is_open_work` fails on a file that names none of these statuses. It cannot see work already merged under a file still `ready` or `built`, so the requester looks through `handoff/` before a push. Policy rulings, pushes and unanswered `blocked` questions go to the user.
 
 ## Ringing another agent
 
@@ -46,6 +46,6 @@ The agents run in one Herdr session under the names `aml-claude`, `aml-codex`, `
 **When an agent is not found**
 
 - A name is lost when its agent restarts: `herdr agent rename <pane> <name>`.
-- `agent_not_found` for a pane whose agent still answers on its screen: Herdr no longer recognises it (seen 2026-12-25 with Chinese text on the screen). Open a new tab in its workspace and start it there: `herdr tab create --workspace <id> --cwd <its worktree> --no-focus`, then `herdr agent start <name> --kind <kind> --pane <new pane> -- <its arguments>`.
-- `aml-antigravity` starts with `--conversation <id> --model gemini-pro-orchestrator-neon --dangerously-skip-permissions --remote-control` (user, 2026-12-25); without `--remote-control` the user's app cannot reach it, and `/remote-control` in its session turns it on. Without `--dangerously-skip-permissions` it stops at a permission question for each doorbell, in its `auto` mode too, and only the user may answer it.
+- `agent_not_found` for a pane whose agent still answers on its screen: Herdr no longer recognises it. Open a new tab in its workspace and start it there: `herdr tab create --workspace <id> --cwd <its worktree> --no-focus`, then `herdr agent start <name> --kind <kind> --pane <new pane> -- <its arguments>`.
+- `aml-antigravity` starts with `--conversation <id> --model gemini-pro-orchestrator-neon --dangerously-skip-permissions --remote-control` (user ruling); without `--remote-control` the user's app cannot reach it, and `/remote-control` in its session turns it on. Without `--dangerously-skip-permissions` it stops at a permission question for each doorbell, in its `auto` mode too, and only the user may answer it.
 - Do not close a pane, tab or workspace you did not create, and never stop the Herdr server.

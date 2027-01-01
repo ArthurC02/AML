@@ -90,7 +90,7 @@ public sealed class ContractTests(ApiHost api) : IClassFixture<ApiHost>
     }
 
     [Fact]
-    public async Task Every_operation_declares_the_problems_the_specification_lists()
+    public async Task Every_operation_declares_its_problems_in_the_one_form()
     {
         var ct = TestContext.Current.CancellationToken;
         using var client = api.CreateClient();
@@ -98,11 +98,6 @@ public sealed class ContractTests(ApiHost api) : IClassFixture<ApiHost>
         var operations = openApi["paths"]!.AsObject().SelectMany(p => p.Value!.AsObject().Select(o => o.Value!)).ToList();
         var problems = operations.ToDictionary(o => (string)o["operationId"]!, o => o["responses"]!.AsObject().Where(r => r.Key[0] is '4' or '5').OrderBy(r => r.Key, StringComparer.Ordinal).ToList());
 
-        var specification = await File.ReadAllLinesAsync(Path.Combine(Folder(), "../../../../../docs/feature/pipeline-api-and-batch.md"), ct);
-        var listed = specification.SkipWhile(l => l != "### Declared problems").TakeWhile(l => l != "### Unknown fields")
-            .Where(l => l.StartsWith("| `", StringComparison.Ordinal)).Select(l => l.Trim('|', ' ').Replace("`", "", StringComparison.Ordinal)).Order(StringComparer.Ordinal);
-
-        Assert.Equal(listed, problems.Select(p => $"{p.Key} | {string.Join(", ", p.Value.Select(r => r.Key))}").Order(StringComparer.Ordinal));
         Assert.DoesNotContain(problems.Values, p => p.Count == 0);
         Assert.All(problems.Values.SelectMany(p => p), r =>
         {

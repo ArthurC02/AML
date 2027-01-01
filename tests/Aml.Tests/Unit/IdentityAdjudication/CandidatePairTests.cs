@@ -8,7 +8,7 @@ using static Aml.Tests.PairInputs;
 
 namespace Aml.Tests.Unit.IdentityAdjudication;
 
-[Unit(typeof(CandidatePair), Rule = "identity-rules.md#dates")]
+[Unit(typeof(CandidatePair), Rule = "comparison-rules.md#dates")]
 public class CandidatePairTests
 {
     private static readonly DateOnly AsOf = new(2026, 12, 3);

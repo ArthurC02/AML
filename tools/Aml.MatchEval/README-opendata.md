@@ -1,4 +1,5 @@
 # Measure identity on official public lists
+Run from the repository root. Select a publisher and a private output directory.
 
 ```powershell
 dotnet run -c Release --project tools/Aml.MatchEval -- opendata source=ofac out=<report-dir>
@@ -26,6 +27,6 @@ The UN Security Council publishes machine-readable XML. The published site terms
 
 ### Files and limits
 
-The tool downloads into a unique child of the OS temporary directory. `work=<existing-dir>` selects another parent outside a checkout and outside the report directory. Each HTTPS download has a three-minute deadline and a 64 MiB limit enforced while reading for OFAC and MODA. CEC allows a 160 MiB ZIP and an 8 MiB candidate CSV, streams the CSV directly from the archive, and rejects `keep`. OFAC's authenticated storage redirect is restricted to the publisher's observed distribution host. XML disallows DTDs and external resolution. The Taiwan JSON contains data only; the tool reads catalogue metadata from a fixed second endpoint for attribution.
+Use `work=<existing-dir>` outside the checkout and report directory to override the temporary parent. Downloads have size and time limits. CEC streams a CSV from the ZIP and rejects `keep`. Keep the report outside the download directory. The Taiwan attribution uses a separate catalogue request.
 
 The download directory and its files are removed after measurement, failure or Ctrl+C. For OFAC and MODA, `keep` retains a successful download and prints its location. The SHA-256 covers the list file alone. The cleanup byte count includes downloaded catalogue metadata when applicable.

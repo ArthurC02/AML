@@ -12,7 +12,7 @@ public sealed class ProcedureTraceTests
     [Theory]
     [InlineData("王大明被聲請羈押。", "Detention Requested 羈押@6 [聲請] Direct Kept")]
     [InlineData("法院裁准羈押王大明。", "Detention Granted 羈押@4 [裁准] Direct Kept")]
-    [InlineData("王大明經裁准羈押，當晚送押。", "Detention Granted 羈押@6 [裁准] Direct Kept", "Detention Executed 送押@11 [送押] Direct WordNotRead")]
+    [InlineData("王大明經裁准羈押，當晚送押。", "Detention Granted 羈押@6 [裁准] Direct Kept", "Detention Executed 送押@11 [送押] Direct Kept")]
     [InlineData("法院駁回羈押王大明之聲請。", "Detention Refused 羈押@4 [駁回,聲請] Direct Kept")]
     [InlineData("王大明遭裁定羈押，抗告駁回。", "Detention Granted 羈押@6 [裁定] Direct Kept", "Appeal Refused 抗告@9 [駁回] Unresolved Kept")]
     [InlineData("检方批准逮捕王大明，警方已执行逮捕。", "Arrest Granted 逮捕@4 [批准] Direct Kept", "Arrest Executed 逮捕@15 [执行] Unresolved Kept")]
@@ -24,7 +24,7 @@ public sealed class ProcedureTraceTests
     [InlineData("執行長王大明遭聲請羈押。", "Detention Requested 羈押@9 [聲請] Direct Kept")]
     [InlineData("警方將執行逮捕王大明。", "Arrest Uncertain 逮捕@5 [] Direct Kept")]
     [InlineData("警方準備執行逮捕王大明。", "Arrest Uncertain 逮捕@6 [] Direct Kept")]
-    [InlineData("警方將王大明送押。", "Detention Executed 送押@6 [送押] Direct WordNotRead")]
+    [InlineData("警方將王大明送押。", "Detention Executed 送押@6 [送押] Direct Kept")]
     [InlineData("法院核准警方執行逮捕王大明。", "Arrest Granted 逮捕@8 [核准] Direct Kept")]
     [InlineData("法院核准警方當晚執行逮捕王大明。", "Arrest Granted 逮捕@10 [核准] Direct Kept")]
     [InlineData("法院核准警方當日執行逮捕王大明。", "Arrest Granted 逮捕@10 [核准] Direct Kept")]
@@ -148,7 +148,7 @@ public sealed class ProcedureTraceTests
     [InlineData("王男遭逮捕，王男遭逮捕。", "逮捕@3 王男遭逮捕@0 [Arrest Stated 王男]", "逮捕@9 王男遭逮捕@6 [Arrest Stated 王男]")]
     [InlineData("法院裁定羈押王大明、被告李小文。", "羈押@4 法院裁定羈押王大明、被告李小文@0 [Detention Stated 王大明,Detention Stated 李小文]")]
     [InlineData("🚓王男遭逮捕。", "逮捕@5 🚓王男遭逮捕@0 [Arrest Stated 王男]")]
-    [InlineData("王大明經裁准羈押，當晚送押。", "羈押@6 王大明經裁准羈押@0 [Detention Stated 王大明]", "送押@11 當晚送押@9 []")]
+    [InlineData("王大明經裁准羈押，當晚送押。", "羈押@6 王大明經裁准羈押@0 [Detention Stated 王大明]", "送押@11 當晚送押@9 [Detention Stated 王大明]")]
     [InlineData("法院裁定羈押王大明、被告李小文，王大明遭羈押。", "羈押@4 法院裁定羈押王大明、被告李小文@0 [Detention Stated 王大明,Detention Stated 李小文]", "羈押@20 王大明遭羈押@16 [Detention Stated 王大明]")]
     public void Each_step_has_its_clause_and_only_the_rows_that_are_surely_its_own(string news, params string[] expected)
     {

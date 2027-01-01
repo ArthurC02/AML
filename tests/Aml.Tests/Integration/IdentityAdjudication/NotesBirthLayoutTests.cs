@@ -4,7 +4,7 @@ using static Aml.Tests.PairInputs;
 
 namespace Aml.Tests.Integration.IdentityAdjudication;
 
-[Integration(typeof(IdentityDecisionPolicy), Rule = "identity-rules.md#birth-date-stated-in-the-profile-notes")]
+[Integration(typeof(IdentityDecisionPolicy), Rule = "comparison-rules.md#birth-date-stated-in-the-profile-notes")]
 public class NotesBirthLayoutTests
 {
     private static bool BreaksBefore(int mask, int word) => ((mask >> (word - 1)) & 1) == 1;

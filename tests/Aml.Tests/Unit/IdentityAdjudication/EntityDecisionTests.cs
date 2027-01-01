@@ -9,7 +9,7 @@ using static Aml.Tests.EntityInputs;
 
 namespace Aml.Tests.Unit.IdentityAdjudication;
 
-[Unit(typeof(IdentityDecisionPolicy), typeof(EntityDecision), Rule = "identity-rules.md#direct-entity-identifier-match")]
+[Unit(typeof(IdentityDecisionPolicy), typeof(EntityDecision), Rule = "legal-persons.md#direct-entity-identifier-match")]
 public class EntityDecisionTests
 {
     private const string Renamed = "；依登記號碼判定為同一實體，請留意名稱差異（更名、譯名或分支機構）";

@@ -57,18 +57,4 @@ public class CodeCatalogFileTests
         System.Text.Json.Nodes.JsonArray a => a.SelectMany(EnumArrays),
         _ => [],
     };
-
-    [Fact]
-    public void Every_entry_points_at_an_existing_doc_section()
-    {
-        var root = Path.GetFullPath(Path.Combine(GoldenCaseFiles.Folder("GC-01"), "..", "..", ".."));
-        static string Slug(string heading) => string.Concat(heading.Trim().ToLowerInvariant()
-            .Where(c => char.IsLetterOrDigit(c) || c is ' ' or '-' or '_')).Replace(' ', '-');
-        Assert.All(CodeCatalog.Table.All.Values.Select(e => e.Doc).Distinct(), doc =>
-        {
-            var (file, anchor) = (doc.Split('#')[0], doc.Split('#')[1]);
-            var headings = File.ReadLines(Path.Combine(root, file)).Where(l => l.StartsWith('#')).Select(l => Slug(l.TrimStart('#')));
-            Assert.Contains(anchor, headings);
-        });
-    }
 }

@@ -8,7 +8,7 @@ using static Aml.Tests.PairInputs;
 
 namespace Aml.Tests.Unit.IdentityAdjudication;
 
-[Unit(typeof(IdentityDecisionPolicy), typeof(FellegiSunter), typeof(WeighedPair), Rule = "identity-rules.md#no_match-by-the-weight")]
+[Unit(typeof(IdentityDecisionPolicy), typeof(FellegiSunter), typeof(WeighedPair), Rule = "match-weight-rules.md#no_match-by-the-weight")]
 public class StatedSourcesTests
 {
     private static SourceProfile Profile(string name = "張文華") => Listed(name) with { Gender = null };

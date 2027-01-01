@@ -1,4 +1,7 @@
-# data
+# Package or remove model data
+Start with the original inputs and [copies register](COPIES.md). Keep archives and work directories outside the checkout.
+
+## Inputs
 
 The datasets the repository's tools read, packed so they can move to another machine: labels, raw texts, the train /
 development / held-back measured sets and rows, the cached language-model answers `tools/Aml.StageEval` replays, the
@@ -13,8 +16,7 @@ A missing declaration reports the search root. Multiple declarations report the 
 
 **The data is sensitive personal data**: real names of people in criminal proceedings. The scripts print counts and
 hashes only. The original bundle exists unencrypted only while it is being packed; the pseudonymised copy is still
-personal data. An NER sample of 120 texts of the pseudonymised copy still found person spans in 24 (an upper bound: NER
-also flags non-names), so the copy is not name-free and must be encrypted and handled as personal data. **The models are
+personal data. Names can survive. Encrypt both copies. **The models are
 sensitive too**: they were trained on the real texts, can reproduce pieces of them, and are copied unchanged into both
 copies.
 
@@ -78,8 +80,7 @@ set AML_NEWS_MODELS=<dir>\original\aml-train\measurements\aml43-pair
 The news evaluator writes its dumps, `net-ids.json` and caches into `AML_EVAL`, so `AML_EVAL` is a copy of `aml-eval`
 outside the bundle (inside it, `verify` would report the dumps as extra files). The tools then run unchanged
 (`AML_STAGE_WORK`, `AML_COLAB_HOME`, `AML_STAGE_EVAL_OUT` point outputs elsewhere).
-`tools/Aml.StageEval` takes `sets=<AML_TRAIN>\measurements`, the answer folder
-`<AML_TRAIN>\downloads\answers-20261123\gemma4_12b-it-q4_K_M` and `onnx=<AML_TRAIN>\downloads\aml47\onnx`.
+See [the stage model inputs](../../docs/models/stage-models.md) for the evaluator and answer sets.
 Add the base model's weights ([base model](#base-model)). The news pair travels without evaluator caches. Copy the pair to a working directory and run
 `bash tools/news-model/e2e.sh <tag> <working pair>`. The wrapper builds missing development tag rows and the
 evaluator memoises event answers under the working pair. Record the working copy in the register so the original
@@ -87,7 +88,7 @@ bundle remains verifiable.
 
 ## Base model
 
-The bert-base-chinese weights are not bundled: Apache-2.0 would allow it ([decisions: licences](../../docs/decisions.md#licences)), but the model is published under
+The bert-base-chinese weights are not bundled: Apache-2.0 would allow it ([decisions: licences](../../docs/decisions/platform-and-licences.md#licences)), but the model is published under
 a fixed id, so the bundle carries only its tokenizer files. The scripts expect the weights under
 `AML_TRAIN/models/bert-base-chinese/` (`model.safetensors` beside the bundled `config.json` and `vocab.txt`), and no
 script downloads them there. The copy the models were trained from is Hugging Face `google-bert/bert-base-chinese`
@@ -126,17 +127,14 @@ The closure is checked by rebuilding every tool output twice, once from the work
 bundle, `onnx=` the deployed classifier), `gold.py verify`, `recheck.py pick`; every output must be sha-identical and the
 Python runs, traced with an audit hook, must open nothing outside the bundle. When a tool starts reading a new file, add
 it to `CLOSURE` and repeat. For the pseudonymised copy the same rebuilds must run with the same row counts, labels and
-split; its StageEval counts may differ (the rules and the classifier read other names; the language model's stages
-are replayed from cache, so its column measures the cached answers, not a reading of the pseudonymised text).
+split.
 
-What the pseudonymised copy keeps: every file, row count, split, document id, label structure and reference stage;
-character offsets (same-length names); masked forms consistent with the full names. What it does not keep: a form that
-occurs only inside another person's longer name (names are mapped whole), so a few persons lose their form in the text
-and the news-model event rows differ by a few dozen; people the labels do not list keep their names unless the cue
-detector (`--extend`) finds them, so the NER sample still finds unlabelled names; the language model's answers are
-replayed by (document, person id), so StageEval's LLM column is the cached reading of the original text; the
-evaluator documents keep the token ids of the original text, so `Aml.NewsEval`'s "token ids identical" count falls there;
-the models are the originals' (trained on real names), and the guideline and prompts are absent.
+- Preserve document and person IDs, reference stages, offsets and the correspondence between full and masked forms.
+- Whole-name replacement can lose a form inside a longer name and change event rows.
+- Unlabelled names can survive even with `--extend`.
+- StageEval replays original answers by document and person ID. Rules and classifier counts can change.
+- NewsEval retains original token IDs, so fewer IDs may agree.
+- Models remain sensitive. Guidelines and prompts stay in the original only.
 
 ## Not in the bundle
 
@@ -154,12 +152,3 @@ The official financial-product corpus under `AML_DATA/product-fsc/round-*/` is i
 the encrypted original with its attribution. Each text and attribution row shares the same
 document ID, so `bundle.py remove` removes both. The pseudonymised copy excludes this folder
 because product labels do not provide a person-name inventory.
-
-## Implementation notes
-
-- `bundle_meta.py` compares held-back names in lower case because Windows opens `Accept5.jsonl` as `accept5.jsonl`, and skips `.bak-` paths as superseded backups.
-- `bundle_remove.py` matches `.jsonl` rows lacking a `doc` id by `id` or by a 200-character slice near the head (kept by the 16,000-character cut) and middle (whole text if 50–399 characters), discarding slices shared with other documents.
-- `pseudo_shared.py` consumes C# comments and string literals before matching `CommonSurnames`, ignoring retired declarations inside comments.
-- `pseudo_map.py` never replaces single-character forms, treats a two-character form matching someone's given name as a given name, preserves common/rare/compound surname buckets with no fixed points except one-surname groups, and maps `某`/`姓` suffixes only for common or compound surnames.
-- `pseudo_residual.py` runs NER over overlapping windows and keeps the middle part of each window.
-- `pseudo_replace.py` re-cuts event sentences, triggers, and `also` sentences from the pseudonymised raw text at their original offsets so substrings remain intact when a trigger starts inside a name.

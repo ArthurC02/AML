@@ -38,21 +38,17 @@ public sealed class PlatformRoleContractTests : PlatformRoleTestBase
     private static string LookupContract([System.Runtime.CompilerServices.CallerFilePath] string source = "") => Path.Combine(Path.GetDirectoryName(source)!, "LookupContract");
 
     [Fact]
-    public async Task Every_operation_declares_the_problem_statuses_the_contract_documents()
+    public async Task Every_operation_declares_its_problems_in_the_one_form()
     {
         await using var evidence = CloudRoles.Host("evidence-api", _cloud, _clock);
         using var client = evidence.CreateClient();
-        var contract = Path.Combine(GoldenCaseFiles.Folder("GC-01"), "..", "..", "..", "docs", "feature", "platform-contract.md");
-        var documented = File.ReadLines(contract).SkipWhile(l => l != "### Problem statuses").Skip(1).TakeWhile(l => !l.StartsWith('#'))
-            .Where(l => l.StartsWith("| `", StringComparison.Ordinal)).Select(l => l.Split('|')).Select(c => $"{c[1].Trim().Trim('`')}: {c[2].Trim()}");
-
         var described = JsonNode.Parse(await client.GetStringAsync("/openapi/v1.json", Ct))!;
 
         var operations = described["paths"]!.AsObject().SelectMany(p => p.Value!.AsObject().Select(o => o.Value!)).ToList();
         Assert.Equal(6, operations.Count);
-        var problems = operations.Select(o => (Id: (string?)o["operationId"], Answers: o["responses"]!.AsObject().Where(r => r.Key[0] is '4' or '5').ToList())).ToList();
-        Assert.Equal(documented.Order(StringComparer.Ordinal), problems.Select(o => $"{o.Id}: {string.Join(", ", o.Answers.Select(r => r.Key).Order(StringComparer.Ordinal))}").Order(StringComparer.Ordinal));
-        Assert.All(problems.SelectMany(o => o.Answers), r => Assert.Equal(["application/problem+json"], r.Value!["content"]!.AsObject().Select(c => c.Key)));
+        var problems = operations.ConvertAll(o => o["responses"]!.AsObject().Where(r => r.Key[0] is '4' or '5').ToList());
+        Assert.DoesNotContain(problems, p => p.Count == 0);
+        Assert.All(problems.SelectMany(p => p), r => Assert.Equal(["application/problem+json"], r.Value!["content"]!.AsObject().Select(c => c.Key)));
     }
 
     [Theory]

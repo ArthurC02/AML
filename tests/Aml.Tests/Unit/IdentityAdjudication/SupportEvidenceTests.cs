@@ -9,7 +9,7 @@ using static Aml.Tests.PairInputs;
 
 namespace Aml.Tests.Unit.IdentityAdjudication;
 
-[Unit(typeof(EvidenceBuilder), Rule = "identity-rules.md#comparison-rules")]
+[Unit(typeof(EvidenceBuilder), Rule = "comparison-rules.md#comparison-of-fields-and-periods")]
 public class SupportEvidenceTests
 {
     [Theory]

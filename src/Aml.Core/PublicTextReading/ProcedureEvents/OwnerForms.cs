@@ -51,7 +51,7 @@ internal static partial class OwnerForms
     [GeneratedRegex($"(?:{Whom}{Rest}{Undergone}|(?:[裁諭][定准知令]|命|判處?|駁回|對|將){Whom}){Rest}$")]
     public static partial Regex Affected();
 
-    [GeneratedRegex($"^{Opening}(?:(?:[因於在依由從自]{Rest})?{Undergone}{Rest}\uE004|(?:[因於依以經由]{Rest}|{Authority}?{Opening}{Acting})(?:{Paid}{Acting}\uE004|\uE004{NobodyNamed}))")]
+    [GeneratedRegex($"^{Opening}(?:(?:{EventWords.SameDayWords})?{EventWords.DeliveredWords}\uE004{NobodyNamed}|(?:[因於在依由從自]{Rest})?{Undergone}{Rest}\uE004|(?:[因於依以經由]{Rest}|{Authority}?{Opening}{Acting})(?:{Paid}{Acting}\uE004|\uE004{NobodyNamed}))")]
     public static partial Regex Subjectless();
 
     [GeneratedRegex($@"^\s*{Authority}{Opening}{Acting}\uE004(?:公司|辦公室|帳戶|資產|財產)?$")]

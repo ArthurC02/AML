@@ -15,7 +15,7 @@ using static Aml.Tests.PairInputs;
 
 namespace Aml.Tests.Unit.IdentityAdjudication;
 
-[Unit(typeof(DirectNameBirthMatch), Rule = "identity-rules.md#direct-name-and-birth-match")]
+[Unit(typeof(DirectNameBirthMatch), Rule = "direct-matches.md#direct-name-and-birth-match")]
 public class DirectNameBirthMatchTests
 {
     private const string Rule = "DIRECT_NAME_BIRTH_MATCH";

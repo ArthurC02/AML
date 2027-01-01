@@ -12,7 +12,7 @@ using Aml.Services.PublicTextReading.Stages;
 
 namespace Aml.Tests.Resilience.Cases;
 
-[Resilience(typeof(CaseReading), Rule = "screening-and-sources.md#news-not-read-yet")]
+[Resilience(typeof(CaseReading), Rule = "legal-stage.md#news-not-read-yet")]
 public sealed class GivenUpNewsTests : CaseDocumentsTestBase
 {
     private sealed class Readings : INewsStageReadings

@@ -7,7 +7,7 @@ using static Aml.Tests.PairInputs;
 
 namespace Aml.Tests.Unit.IdentityAdjudication;
 
-[Unit(typeof(NativeNames), Rule = "identity-rules.md#native-script-name-conflict")]
+[Unit(typeof(NativeNames), Rule = "comparison-rules.md#native-script-name-conflict")]
 public class NativeNameTests
 {
     private const string Roman = "Chang Wen-Hua";

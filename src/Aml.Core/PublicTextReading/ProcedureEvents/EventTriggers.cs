@@ -8,6 +8,7 @@ internal readonly record struct EventTrigger(NewsEventType Type, Match Match)
     public int At => Match.Index;
     public int End => Match.Index + Match.Length;
     public string Word => Match.Value;
+    public bool OfCustody => Type is NewsEventType.Arrest or NewsEventType.Detention;
 }
 
 internal static partial class EventTriggers
@@ -65,7 +66,7 @@ internal static partial class EventTriggers
     [GeneratedRegex($"{ArrangedBail}等?(?:相關)?(?:手續|事宜|服務|業務)?(?:為由|為名|之名|的?名義|為(?:藉口|借口|幌子|誘?餌))|[謊佯誆騙假訛]稱[^，,。；;、\n]{{0,10}}?{ArrangedBail}")]
     internal static partial Regex BailAsPretext();
 
-    [GeneratedRegex("羈押|收押|聲押|延押")]
+    [GeneratedRegex("羈押(?!(?:審查)?庭)|收押|聲押|延押")]
     private static partial Regex DetentionPattern();
 
     [GeneratedRegex("扣押(?<!(?:偽造|變造|假的)(?!文書|公文|私文)(?:[^，,。；經由被遭後案並而及]{0,8}[院署官])?的?假?扣押(?=(?:執行)?(?:命令|令|裁定|公文)))|查扣|凍結|查封|禁止處分|警示帳戶|圈存")]

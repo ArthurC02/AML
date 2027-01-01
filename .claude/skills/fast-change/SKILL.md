@@ -5,7 +5,7 @@ description: The quickest safe way to make a wide C# change, with the tool for e
 
 # Fast change
 
-What costs time is preparing tools, editing by hand what a tool can edit, and running the same check again. A rename of 1,130 symbols (2026-12-25) took 70 minutes: 20 to get a tool working, 14 of renaming, the rest 556 edits of strings by hand and repeated full suites.
+What costs time is preparing tools, editing by hand what a tool can edit, and running the same check again.
 
 ## The tool for each job
 
@@ -44,23 +44,16 @@ What costs time is preparing tools, editing by hand what a tool can edit, and ru
 ## Clean up
 
 - **Delete before you merge, merge before you move.** Code goes when no requirement needs it, called and tested or not. With it go its tests, words, settings, documents and the helpers only it used.
-- **Look before the commit, not after.** A third copy of one line (`Replace(..., m => Blank(m.Length))`) was found a commit late, because it was looked for by name. Search for what the code calls.
+- **Look before the commit, not after,** and for what the code calls, not for its name.
 - **Alike is not the same.** These stay apart: equal numbers with different reasons, the id types, a pair of opposite operations, a test's own statement of an expected value. A merge that needs a flag, a fourth parameter or a use across Contexts costs more than the copy.
-- **A list of a tool is a list of questions.** Of 38 names, test classes aside, that stood only once on 2026-12-31, none was dead. Read each place before touching it, and report what was left and why, so that the next clean-up does not ask again.
+- **A list of a tool is a list of questions.** Read each place before touching it, and report what was left and why, so that the next clean-up does not ask again.
 - **A second repair of the same kind means the default is wrong.** Turn it round: accept a closed list of known forms and leave the rest open, instead of adding the next exception. Each removal gets a test of the nearest real thing it must keep.
 - **A test that fails now and then has a cause.** Repeat it alone, then under the load it failed in, and measure what it waited for. The repair removes the measured cause; a longer limit alone is none.
 
-## Checks, and what they cost
+## Checks
 
-| Check | Time on a quiet machine |
-|---|---|
-| one module's tests | seconds to half a minute |
-| build and format | 0.5 and 1 minute |
-| the whole suite | 1.5 minutes, before a push only |
-| the gate | 4 to 5 minutes; 8 to 13 beside other agents' suites |
-
-- Editing and merging: the tests of the modules touched. Pushing: the gate, once. A step that touches every layer is one commit, not one a file.
-- Code that runs per character, pair or alias: time it right after the change against the old form. A cleaner index search was 34 to 44 percent slower, found only at the end, and had to go back.
+- Which check runs when: [testing](../../../docs/development/testing.md#which-check-runs-when); the gate takes minutes, and twice as long beside other agents' suites. A step that touches every layer is one commit, not one a file.
+- **Code that runs per character, pair or alias: time it right after the change against the old form,** and put the old form back if it is more than 5 percent slower.
 
 ## Handing work out
 
@@ -70,4 +63,4 @@ What costs time is preparing tools, editing by hand what a tool can edit, and ru
 
 ## When a tool fails
 
-Ask what is special about this repo before replacing the tool: reduce to the smallest solution that fails, then to the project and the item. Roslynator could not open `Aml.slnx` because the test project was given the analyzers' sources as additional files; one condition on `DesignTimeBuild` in `Directory.Build.props` repaired it, where a tool of our own had cost 20 minutes. Errors the language server reports in another worktree are often stale: the build decides.
+Ask what is special about this repo before replacing the tool: reduce to the smallest solution that fails, then to the project and the item. If Roslynator cannot open `Aml.slnx`, look at the condition on `DesignTimeBuild` in `Directory.Build.props`: it keeps the analyzers' sources from the design-time build. Errors the language server reports in another worktree are often stale: the build decides.

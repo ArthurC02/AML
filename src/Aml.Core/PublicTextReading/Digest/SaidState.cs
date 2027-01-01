@@ -4,24 +4,27 @@ using Aml.Core.PublicTextReading.Sentences;
 
 namespace Aml.Core.PublicTextReading.Digest;
 
-internal enum ProcedureState { Unstated, Requested, Granted, Refused, Executed, Negated, Uncertain }
+public enum ProcedureState { Unstated, Requested, Granted, Refused, Executed, Negated, Uncertain }
 
 internal sealed partial class SaidState
 {
-    private const string RuledStep = "裁押", ExecutedStep = "送押";
+    private const string RuledStep = "裁押";
 
     private readonly string _clause, _form;
-    private readonly bool _askedSoFar;
+    private readonly bool _askedSoFar, _denied, _grantsNext;
     private readonly List<Match> _requests, _approvals, _refusals, _executions;
 
     public SaidState(Telling told, string marked, (int From, int To) part)
     {
         var (step, end) = (told.Trigger.At, told.Trigger.End);
-        _clause = told.Clause.Read;
+        _clause = told.Clause.Read[..part.To];
         _form = marked[part.From..step] + OwnerForms.Procedure + marked[end..part.To];
-        List<Match> In(Regex words) => [.. words.Matches(_clause).Where(m => m.Index >= part.From && m.Index + m.Length <= part.To)];
-        (_requests, _approvals, _refusals, _executions) = (In(Requested()), In(Approved()), In(Refused()), In(Executed()));
-        _askedSoFar = Requested().Match(_clause) is { Success: true } asked && asked.Index < part.To;
+        List<Match> In(Regex words) => words.Matches(_clause, part.From).ToList();
+        (_approvals, _refusals, _executions) = (In(Approved()), In(Refused()), In(Executed()));
+        _requests = In(Requested()).FindAll(r => told.Clause.Requests.Asks(told.Trigger, r.Index, r.Index + 1));
+        _askedSoFar = told.Clause.Requests.Asks(told.Trigger, 0, part.To);
+        _denied = told.Clause.Sentence.Clauses.Find(c => c.Start > told.Clause.Start) is { } next && StateForms.Denied().IsMatch(next.Read);
+        _grantsNext = told.Clause.Triggers.Exists(t => t.At == part.To) && StateForms.EndsInGrant().IsMatch(_form);
         State = Of(told);
         Words = [.. _requests.Concat(Deciding(State)).OrderBy(m => m.Index)];
     }
@@ -42,8 +45,11 @@ internal sealed partial class SaidState
     private ProcedureState? Ruled(EventTrigger step)
     {
         var plain = StateForms.Plain().IsMatch(_form);
-        if (StateForms.Executed().IsMatch(_form) || (plain && step.Word.EndsWith(ExecutedStep, StringComparison.Ordinal))) return ProcedureState.Executed;
-        return StateForms.Granted().IsMatch(_form) || (plain && step.Word.EndsWith(RuledStep, StringComparison.Ordinal)) ? ProcedureState.Granted : null;
+        var executed = StateForms.Executed().IsMatch(_form) || (plain && ExecutedStep().IsMatch(step.Word));
+        var granted = !_grantsNext && StateForms.Granted().IsMatch(_form);
+        if (!executed && !granted && !(plain && step.Word.EndsWith(RuledStep, StringComparison.Ordinal))) return null;
+        if (_denied) return ProcedureState.Uncertain;
+        return executed ? ProcedureState.Executed : ProcedureState.Granted;
     }
 
     private ProcedureState NotRuled(Telling told)
@@ -70,7 +76,7 @@ internal sealed partial class SaidState
 
     private bool IsDenied(Match approval) => _refusals.Exists(r => r.Index < approval.Index && r.Index + r.Length >= approval.Index + approval.Length);
 
-    [GeneratedRegex(StateForms.RequestWords)]
+    [GeneratedRegex(EventWords.RequestWords)]
     private static partial Regex Requested();
 
     [GeneratedRegex(StateForms.ApprovalWords)]
@@ -79,6 +85,9 @@ internal sealed partial class SaidState
     [GeneratedRegex($"(?:不(?:予|獲|同意)?|拒絕)(?:批准|核准|裁准|准予|裁定)|不獲准|{EventWords.RefusalWords}|不予|免予")]
     private static partial Regex Refused();
 
-    [GeneratedRegex("執行|送押")]
+    [GeneratedRegex($"執行|{StateForms.ExecutedStepWords}")]
     private static partial Regex Executed();
+
+    [GeneratedRegex($"(?:{StateForms.ExecutedStepWords})$")]
+    private static partial Regex ExecutedStep();
 }

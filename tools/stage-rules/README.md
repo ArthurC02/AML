@@ -1,8 +1,8 @@
 # stage-rules
 
 Which legal-stage rules (`src/Aml.Core/PublicTextReading/Stages/`) the unanimous vote of rules, classifier and language model
-needs. Why and how a rule change is judged: [docs/plan/model-training.md](../../docs/plan/model-training.md#stage-readers)
-("What is judged") and [why the rules are few](../../docs/feature/watchlist-and-adverse-information.md#stage-from-attached-news).
+needs. Why and how a rule change is judged: [stage models](../../docs/models/stage-models.md)
+("What is judged") and [why the rules are few](../../docs/feature/public-text-reading/legal-stage-reading.md).
 The agent skill `prune-rules` walks through it.
 
 ```bash
@@ -13,7 +13,7 @@ python -I -X utf8 tools/stage-rules/prune.py --dry-run Keyword
 ```
 
 The tool searches all folders under `Stages/` by filename. `RulingText.cs` and each source named
-in `EXTRA` must exist exactly once. The [data pseudonymiser](../data/README.md) finds its surname list independently.
+in `EXTRA` must exist exactly once.
 A missing source stops the tool with its name. An ambiguous name stops it with the matching paths.
 
 `--selfcheck` compares the ordered patches on flat and nested copies, tries each patch and checks the error
@@ -27,8 +27,7 @@ runs it on the six development sets, and restores the file. It prints, per unit 
 change of the rules-alone count (a diagnostic). The verdict per unit: "precision falls" when any set's precision falls;
 "no effect" when no set's DECIDED, RIGHT or rules-alone count moves at all (dead or covered by another rule); "may go"
 otherwise. `out=` is not taken: the evaluator's rows go into the copy. The held-back sets are
-never run; the copy, its build and its per-person rows are removed at the end. About six minutes per unit (one
-evaluator run each).
+never run; the copy, its build and its per-person rows are removed at the end.
 
 Units:
 

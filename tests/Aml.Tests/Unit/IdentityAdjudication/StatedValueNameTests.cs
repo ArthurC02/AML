@@ -10,7 +10,7 @@ using static Aml.Tests.PairInputs;
 
 namespace Aml.Tests.Unit.IdentityAdjudication;
 
-[Unit(typeof(HardConflictGate), Rule = "identity-rules.md#two-year-conflict-on-stated-values")]
+[Unit(typeof(HardConflictGate), Rule = "stated-values.md#two-year-conflict-on-stated-values")]
 public class StatedValueNameTests
 {
     private static readonly (string Name, string Other)[] TwoWritings =

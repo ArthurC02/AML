@@ -7,6 +7,7 @@ internal sealed partial class NewsClause(NewsSentence sentence, int start, strin
 {
     private EventSlots? _slots;
     private List<EventTrigger>? _triggers;
+    private RequestedSteps? _requests;
     private int? _modalEnd;
 
     public NewsSentence Sentence => sentence;
@@ -17,6 +18,7 @@ internal sealed partial class NewsClause(NewsSentence sentence, int start, strin
     public EventSlots Slots => _slots ??= sentence.News.SlotsOf(Text);
     public string? Amount => EventSlots.Amount(Text);
     public List<EventTrigger> Triggers => _triggers ??= EventTriggers.Placed(blanked);
+    public RequestedSteps Requests => _requests ??= new(blanked, Triggers);
     public bool TellsBail => Triggers.Exists(t => t.Type == NewsEventType.Bail);
     public bool PaysBail => blanked.AsSpan().ContainsAny(EventWords.BailMoney);
     public bool MayPayBail => PaysBail || BareAmount().IsMatch(blanked);
@@ -39,7 +41,8 @@ internal sealed partial class NewsClause(NewsSentence sentence, int start, strin
         var before = blanked.AsSpan(from, trigger.At - from);
         var after = blanked.AsSpan(trigger.End, to - trigger.End);
         var requested = !trigger.Word.StartsWith(EventWords.SummaryJudgmentRequest, StringComparison.Ordinal)
-            && (trigger.Word == EventWords.DetentionRequest || before.Contains(EventWords.Request, StringComparison.Ordinal) || after.Contains(EventWords.Request, StringComparison.Ordinal));
+            && (trigger.Word == EventWords.DetentionRequest || before.Contains(EventWords.Request, StringComparison.Ordinal) || after.Contains(EventWords.Request, StringComparison.Ordinal))
+            && Requests.Asks(trigger, from, to);
         if (requested && blanked.AsSpan(from, to - from) is var around && around.ContainsAny(EventWords.Refusals) && Refusal().IsMatch(around)) return NewsCertainty.Negated;
         if (InQuestion(before)) return NewsCertainty.Hedged;
         if (SentenceText.EndsWithAny(SentenceText.WithoutPassive(before), EventWords.Denials) || SentenceText.Negated(blanked, trigger.At)) return NewsCertainty.Negated;

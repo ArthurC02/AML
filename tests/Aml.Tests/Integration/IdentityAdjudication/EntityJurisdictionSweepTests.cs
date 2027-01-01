@@ -7,7 +7,7 @@ using Aml.Core.SharedKernel;
 
 namespace Aml.Tests.Integration.IdentityAdjudication;
 
-[Integration(typeof(IdentityDecisionPolicy), Rule = "identity-rules.md#direct-entity-identifier-match")]
+[Integration(typeof(IdentityDecisionPolicy), Rule = "legal-persons.md#direct-entity-identifier-match")]
 public class EntityJurisdictionSweepTests
 {
     private const string Firm = "鼎盛資產管理股份有限公司";

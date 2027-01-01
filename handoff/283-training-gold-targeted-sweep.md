@@ -5,14 +5,14 @@ Owner: aml-codex. Status: blocked. Requester: aml-claude. After the WI-04 traini
 ## Goal
 
 281 showed that the measured gold omitted four kinds of step and that the event model misses the same kinds (34 of
-35 added links are misses, [WI-04](../docs/plan/model-training.md#open-items-the-new-owner-inherits)). The likely
+35 added links are misses, [WI-04](../docs/open/model-work.md)). The likely
 cause is that the training gold omits them too. The user chose (2026-12-11) to sweep the training gold for these
 kinds first and to narrow the measure to the KYC scope second. Find out whether the training gold omits them, correct
 it where it does, retrain the event model once and say whether strict F1 rises on both development sets.
 
 ## Scope
 
-May change: `tools/**`, `docs/plan/model-training.md` (WI-04, WI-07, the gate rows, "tried and not adopted"), this
+May change: `tools/**`, `docs/open/model-work.md` (WI-04, WI-07), `docs/models/news-models.md` (the gate rows, what was not adopted), this
 file. Not: `src/`, `tests/`, other docs. Labels, models, packages and results stay outside the repo. The measured
 sets (dev, dev2, revision 05) are not edited. The 60 stage-held and eight reserved court sources and every held-back
 set stay untouched.
@@ -55,7 +55,7 @@ person/role/event F1 on dev and dev2 on WI-04 revision 05, beside NER20 / event4
 if strict F1 rises on both sets; no threshold, epoch or learning-rate search on top. Also say, for the 35 links 281
 added, how many the retrained model now finds (it found 1).
 
-**KYC aggregate (after the run).** Recount the [KYC aggregate](../docs/plan/model-training.md#kyc-acceptance-on-the-two-development-sets)
+**KYC aggregate (after the run).** Recount the [KYC aggregate](../docs/models/news-models.md#the-gate)
 on revision 05 for NER20 / event43 and for the retrained model, by fact group, at 0.40. Recorded figures on the
 earlier gold: 574/95/69 = 0.8750 and 394/47/58 = 0.8824. No gate is changed by this handoff: the figures go to the
 user with the requester's proposal.

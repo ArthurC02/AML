@@ -9,8 +9,8 @@ public class UnresolvedSummaryTests
     private const string Heading = "對象待核，請看原文：";
 
     [Theory]
-    [InlineData("他遭聲請羈押，法院裁定不予羈押，以十萬元交保。", "聲請羈押（僅聲請，非裁定）、未羈押、交保或釋放（十萬元）「他遭聲請羈押，法院裁定不予羈押，以十萬元交保」")]
-    [InlineData("他遭声请羁押，法院裁定不予羁押，以十万元交保。", "聲請羈押（僅聲請，非裁定）、未羈押、交保或釋放（十万元）「他遭声请羁押，法院裁定不予羁押，以十万元交保」")]
+    [InlineData("他遭聲請羈押，法院裁定不予羈押，以十萬元交保。", "聲請羈押（僅聲請，非裁定）、未羈押（報導載明駁回或不准）、交保或釋放（十萬元）「他遭聲請羈押，法院裁定不予羈押，以十萬元交保」")]
+    [InlineData("他遭声请羁押，法院裁定不予羁押，以十万元交保。", "聲請羈押（僅聲請，非裁定）、未羈押（報導載明駁回或不准）、交保或釋放（十万元）「他遭声请羁押，法院裁定不予羁押，以十万元交保」")]
     public void The_events_of_one_sentence_share_its_quote(string news, string expected)
     {
         var d = Digest(news);

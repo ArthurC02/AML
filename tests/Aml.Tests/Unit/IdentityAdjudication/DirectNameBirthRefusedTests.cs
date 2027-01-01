@@ -13,7 +13,7 @@ using static Aml.Tests.PairInputs;
 
 namespace Aml.Tests.Unit.IdentityAdjudication;
 
-[Unit(typeof(DirectNameBirthMatch), typeof(DecisionContrast), Rule = "identity-rules.md#match-by-the-weight")]
+[Unit(typeof(DirectNameBirthMatch), typeof(DecisionContrast), Rule = "match-weight-rules.md#match-by-the-weight")]
 public class DirectNameBirthRefusedTests
 {
     private const string Rule = DirectNameBirthMatch.Reason;

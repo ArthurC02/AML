@@ -8,7 +8,7 @@ using static Aml.Tests.DocumentAgeInputs;
 
 namespace Aml.Tests.Unit.IdentityAdjudication;
 
-[Unit(typeof(TemporalConsistency), Rule = "identity-rules.md#implausible-age-at-a-dated-document")]
+[Unit(typeof(TemporalConsistency), Rule = "stated-values.md#implausible-age-at-a-dated-document")]
 public class DocumentAgeTests
 {
     [Fact]

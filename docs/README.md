@@ -1,50 +1,42 @@
-# AML Screening PoC Documentation
+# Documents
 
-Start with the [system overview](feature/system-overview.md), then the domain document that holds the rule, then the feature document that says how it is built.
+For a task, start at the [code map](code-map.md): its row names the code to open and the one or two documents to read. This page is for finding a document by subject and for writing one. Follow a link only when the sentence you change depends on it.
+
+| Folder | Holds |
+|---|---|
+| `domain/` | The authority: what a term means and what a rule decides. Code follows it. Only a sentence marked "(user ruling)" was decided by the user; one marked "(not ruled on by the user)" is a session's choice in force |
+| `feature/` | How a rule is built: traps, limits and invariants the code does not show at a glance; a folder a Context, as in `src/`, and `platform/` for the public-data host |
+| `decisions/` | Why it is so, and what must not be done again |
+| `development/` | Tests, build checks, Golden Cases, what was measured, operations, the Registry |
+| `models/` | Training and judging the models |
+| `open/` | What is not decided or not built. Nothing there is true of the product |
+
+## By subject
+
+| Subject | Rule | How it is built |
+|---|---|---|
+| Terms, Contexts, what may leave the bank | [glossary](domain/glossary.md), [contexts and boundaries](domain/contexts-and-boundaries.md), [BIAN and FIBO](domain/standards.md) | [system overview](feature/system-overview.md) |
+| Is it the same person | [identity rules](domain/identity-rules.md) (outcomes, order, conflicts, stage 3), [direct matches](domain/direct-matches.md), [comparison of fields](domain/comparison-rules.md), [match weight](domain/match-weight-rules.md) | [pair evidence](feature/identity-adjudication/pair-evidence.md), [identity decision](feature/identity-adjudication/identity-decision.md), [match weight](feature/identity-adjudication/match-weight.md) |
+| Is it the same firm or ship | [legal persons](domain/legal-persons.md) | [identity decision](feature/identity-adjudication/identity-decision.md#entity-decision), [names](feature/identity-adjudication/pair-evidence.md#organisation-name-comparison) |
+| Age, birth date and gender a report states | [stated values](domain/stated-values.md) (what they conclude), [reading them](domain/reading-stated-values.md) (whose value it is) | [values stated in news](feature/identity-adjudication/values-stated-in-news.md) |
+| Finding candidates in the list | | [candidate retrieval](feature/identity-adjudication/candidate-retrieval.md) |
+| Does the list condition hold | [list conditions](domain/list-conditions.md) | |
+| Legal stage of a news item | [legal stage](domain/legal-stage.md) | [the rules' reading](feature/public-text-reading/legal-stage-reading.md), [the three readers](feature/public-text-reading/stage-readers.md) |
+| Result, leaning, priority, disposition of a pair | [pair result](domain/pair-result.md) | [scoring rule](feature/identity-adjudication/scoring-rule.md) (explains, decides nothing) |
+| Which source may enter a Case, in which order | [source admission](domain/source-admission.md) | [received URL](feature/public-text-reading/received-url.md), [court judgments](feature/public-text-reading/court-judgments.md), [grounding search](feature/search/grounding-search.md) |
+| Reading a page or a news item | [the news digest](domain/case-and-explanation.md#the-news-digest) | [page reading](feature/public-text-reading/page-reading.md), [digest](feature/public-text-reading/news-digest.md), [events and custody](feature/public-text-reading/news-events.md), [news models](feature/public-text-reading/news-model-reading.md) |
+| The bank's files, cleaning, normal forms | | [input files](feature/parties-and-lists/input-files.md), [text cleaning](feature/parties-and-lists/text-cleaning.md), [normalization](feature/parties-and-lists/normalization.md) |
+| A Case and its explanation | [case and explanation](domain/case-and-explanation.md) | [lifecycle](feature/cases/case-lifecycle.md), [bank API](feature/cases/bank-api.md), [report](feature/cases/case-report.md), [jobs](feature/cases/jobs.md), [persistence](feature/cases/persistence.md) |
+| The public-data platform | [what may cross](domain/contexts-and-boundaries.md#personal-data-boundary) | [contract](feature/platform/contract.md), [page requests](feature/platform/page-requests.md), [person lookup](feature/platform/person-lookup.md), [operations](feature/platform/operations.md), [page store](feature/platform/page-store.md), [fact store](feature/platform/fact-store.md), [on GCP](feature/platform/on-gcp.md); applying it: [cloud](../deploy/README.md), [on premises](../deploy/onprem/README.md), [alerts](../deploy/observability/README.md) |
+| Why | | [identity](decisions/identity.md), [sources and API](decisions/sources-and-api.md), [platform and licences](decisions/platform-and-licences.md) |
+| Working on the code | | [testing](development/testing.md), [formal models](development/formal-models.md), [build checks](development/build-checks.md), [Golden Cases](development/golden-cases.md), [measurements](development/measurements.md), [operations](development/operations.md), [Registry](development/registry.md) |
+| Models | | [training](models/training.md), [stage models](models/stage-models.md), [news models](models/news-models.md) |
+| Open | | [questions](open/questions.md), [not built](open/not-built.md), [model work](open/model-work.md), [architecture](open/architecture.md) |
 
 ## Writing documents
 
-- **State what is so now**, around responsibilities, data flow, invariants, decisions and evidence, so that the reader builds a model of the system. Update a conclusion; never append a work log. Training and experiment logs stay with their artifacts.
-- **One home for each fact**, and every other place, overviews and this index included, links to it: a decision and its reason in `decisions.md` (edit the section of its subject; add one only for a subject none covers); a term, rule or invariant in `domain/`, in the domain's words, moved there from a feature spec, never copied ([Domain Memory adoption](plan/domain-memory.md)); its engineering in the feature spec; status, measurements and open questions in the plan doc.
-- **In the same change as the code.**
-
-## Which document answers what
-
-**Domain** (the authority for terms, rules and invariants, cited by the Registry of domain facts)
-
-| Document | Answers |
-|---|---|
-| [Glossary](domain/glossary.md) | What the domain's terms mean and which values each state takes |
-| [Contexts and boundaries](domain/contexts-and-boundaries.md) | Which Contexts the domain is cut into, which side of the bank's boundary each runs on and how they relate, and what customer data may leave the bank |
-| [Standards](domain/standards.md) | How the terms and Contexts relate to BIAN and FIBO, and why ours are kept where they differ |
-| [Identity rules](domain/identity-rules.md) | When two records are the same person or firm: the hard conflicts, the direct matches, the stage 3 table and the match weight, and which of them may conclude MATCH or NO_MATCH |
-| [Screening and sources](domain/screening-and-sources.md) | When a source condition holds for each list type, the combination matrix and result labels, the stage vote, the disposition recommendation, and which sources may enter a Case |
-| [Case and explanation](domain/case-and-explanation.md) | What a Case is and which states it takes, what starts an analysis, what the explanation and the evidence score must hold |
-
-**Feature** (how it is built)
-
-| Document | Answers |
-|---|---|
-| [System overview](feature/system-overview.md) | What the system is for, how a Case flows through it, where each part runs, the infrastructure definitions, and how the personal data boundary is built |
-| [Identity adjudication](feature/identity-adjudication.md) | How candidates are retrieved and how the system decides whether a candidate is the same person |
-| [Extraction and normalization](feature/extraction-and-normalization.md) | How inputs become fields: text cleaning, names, dates, ages, countries, identifications, addresses, missing values and quality findings |
-| [Watchlist and adverse information](feature/watchlist-and-adverse-information.md) | How source conditions, the legal stage and the news digest are read |
-| [Scoring rule](feature/scoring-rule.md) | How each pair's evidence is laid out with its points in the explanation (it decides nothing), and the points proposed for it |
-| [External sources](feature/external-sources.md) | How court judgments, received URLs and grounding search become source Profiles |
-| [Platform contract](feature/platform-contract.md) | What the bank asks the cloud public-data platform and by which key, the shape of a document reading, and the platform's fact store |
-| [Pipeline, API and batch](feature/pipeline-api-and-batch.md) | How a Case is analysed, served and batched: REST resources, job table, data contracts, Case versions, persistence |
-
-**Why, where and what is open**
-
-| Document | Answers |
-|---|---|
-| [Decisions](decisions.md) | Why the system is shaped this way: the decisions in force, one section per subject |
-| [Code map](code-map.md) | Where each task's code starts, and the spec that holds its rule |
-| [PoC delivery plan](plan/poc-delivery-plan.md) | What is built, how it is validated and measured, the Golden Cases, the implementation baseline and operations |
-| [Open questions](plan/open-questions.md) | Which decisions wait on the bank or the user |
-| [Screening funnel](plan/funnel-experiments.md) | What the experiments on wide screening and accumulated evidence established |
-| [Model training](plan/model-training.md) | How the news models and the stage readers are trained and measured, and the open work on them |
-| [Architecture review](plan/architecture-review.md) | The requirements that shape the architecture, its gaps, and what identity, observability and cost allocation still need (proposals, not built) |
-| [The platform on GCP](plan/cloud-platform.md) | How the public-data platform runs as three Cloud Run services: roles, state, settings, what was rehearsed, and what is open |
-| [API plan](plan/api-plan.md) | How both APIs are to change before launch: callers, on-premises and cloud, non-functional requirements, and the slices it is built in |
-| [Domain Memory adoption](plan/domain-memory.md) | Which sources the Registry of domain facts may cite, and what of it is built and open |
+- **What is so now.** No date, no history, no status of finished work, no measurement but the number a threshold in force rests on. Git holds the rest. Correct a sentence; never append to it.
+- **Only what the code cannot tell quickly:** a rule and its boundary, a trap, a known limit, a reason, what was measured worse and must not be tried again. A list of fields, values, routes, constants or defaults is named by its type or by `openapi.json`, not copied.
+- **One home for each fact**, chosen by the table of folders; everywhere else links to it. A domain rule is moved into `domain/`, never copied from it. A choice nobody ruled on is marked so.
+- **One file, one task.** A title and at most three lines on what is decided here, where the code starts and what it depends on. A file that reaches 20 KB is first cut, then split by task and entered above and in the code map.
+- **In the same change as the code.** The build refuses a file that is too long, a working date and a link without a target (`RepositoryFilesTests`).

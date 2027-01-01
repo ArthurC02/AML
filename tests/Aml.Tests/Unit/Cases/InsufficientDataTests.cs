@@ -12,7 +12,7 @@ using Aml.Core.SharedKernel.Dates;
 
 namespace Aml.Tests.Unit.Cases;
 
-[Unit(typeof(AssessmentPolicy), typeof(ExplanationBuilder), Rule = "screening-and-sources.md#insufficient-data-of-a-review")]
+[Unit(typeof(AssessmentPolicy), typeof(ExplanationBuilder), Rule = "pair-result.md#insufficient-data-of-a-review")]
 public class InsufficientDataTests
 {
     private static readonly PartyIdentification Passport = new("PASSPORT", "P12345678", "TW");

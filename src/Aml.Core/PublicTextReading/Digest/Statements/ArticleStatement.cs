@@ -95,7 +95,7 @@ internal sealed partial class ArticleStatement(NewsDigest digest)
         JoinParts(events.Select(m => $"{m.Name} {Quoted(ModelStep(m.Event), m.Event.Quote)}"));
 
     private static string ModelStep(NewsModelEvent told) =>
-        ReadingCodes.Table.Name(told.Type) + (told.Certainty == NewsCertainty.Stated ? "" : InBrackets(ReadingCodes.Table.Name(told.Certainty)));
+        ReadingCodes.Table.Name(told.Type) + (told.Certainty == NewsCertainty.Stated ? ExecutionToCheck(told.Type, told.Certainty) : InBrackets(ReadingCodes.Table.Name(told.Certainty)));
 
     private IEnumerable<(string Name, NewsModelEvent Event)> ModelEvents() =>
         digest.Events.Count > 0 ? [] : (digest.Model?.Entities ?? []).SelectMany(e => e.Events, (entity, told) => (entity.Name, told));

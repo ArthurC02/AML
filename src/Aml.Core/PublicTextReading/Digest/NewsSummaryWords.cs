@@ -116,8 +116,11 @@ internal static class NewsSummaryWords
         NewsCertainty.Negated => "未" + Labels[type],
         NewsCertainty.Hedged => Labels[type] + "（報導為推測、條件或疑問）",
         NewsCertainty.Requested => "聲請" + Labels[type] + "（僅聲請，非裁定）",
-        _ => Labels[type],
+        _ => Labels[type] + ExecutionToCheck(type, certainty),
     };
+
+    public static string ExecutionToCheck(NewsEventType type, NewsCertainty certainty) =>
+        (type, certainty) is (NewsEventType.Arrest or NewsEventType.Detention, NewsCertainty.Stated) ? "（是否已執行，請核對原文）" : "";
 
     public static string RequestedPenalty(string asked) => "求刑" + asked;
 

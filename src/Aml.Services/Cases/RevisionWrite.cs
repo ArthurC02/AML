@@ -8,6 +8,8 @@ public sealed record RevisionWrite(Func<Task>? BeforeWrite, bool IfStageAnswerMi
 {
     public UnreadNews? IfNewsNotRead { get; init; }
 
+    public bool AsksGivenUpNewsAgain { get; init; }
+
     public JobLease? Ends { get; init; }
 
     public static RevisionWrite Of(JobAttempt attempt) =>

@@ -62,6 +62,6 @@ public class NewsDigestDateTests
     public void Dated_events_of_one_person_are_told_in_date_order()
     {
         var d = DigestOf(News("王大明於5月6日遭起訴。王大明於3月2日遭羈押。", new PartialDate(2026, 5, 7)));
-        Assert.Equal("王大明：2026-03-02 羈押；2026-05-06 起訴[S2]。", d.Summary[^1]);
+        Assert.Equal("王大明：2026-03-02 羈押（是否已執行，請核對原文）；2026-05-06 起訴[S2]。", d.Summary[^1]);
     }
 }

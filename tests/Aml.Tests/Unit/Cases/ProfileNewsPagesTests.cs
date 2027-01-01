@@ -5,6 +5,8 @@ using Aml.Core.IdentityAdjudication.MatchWeights;
 using Aml.Core.PartiesAndLists;
 using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.PartiesAndLists.Retrieval;
+using Aml.Core.PublicTextReading;
+using Aml.Core.PublicTextReading.Digest;
 using Aml.Core.PublicTextReading.Documents;
 using Aml.Core.PublicTextReading.NamedPersons;
 using Aml.Core.PublicTextReading.Stages;
@@ -173,6 +175,25 @@ public class ProfileNewsPagesTests
         Assert.All(explained.NewsDigests[1].Events, e => Assert.NotEqual(NewsMatch.ProfileName, e.ActorMatch));
         Assert.NotEmpty(explained.NewsDigests[1].Events);
         Assert.DoesNotContain(analysis.Alerts[0].Identity.Evidence.Keys, g => g is EvidenceGroup.StatedAge or EvidenceGroup.StatedBirthDate);
+    }
+
+    [Theory]
+    [InlineData(null, UnreadNews.Pending, UnreadNews.Pending)]
+    [InlineData(UnreadNews.WaitOver, UnreadNews.Pending, UnreadNews.Pending)]
+    [InlineData(UnreadNews.Pending, UnreadNews.WaitOver, UnreadNews.Pending)]
+    [InlineData(UnreadNews.WaitOver, null, UnreadNews.WaitOver)]
+    public void Each_article_of_a_profile_says_for_itself_whether_it_was_read_and_one_still_to_come_holds_the_wait(UnreadNews? naming, UnreadNews? other, UnreadNews expected)
+    {
+        var input = Input(Profile("1", $"{Host}/a", $"{Host}/b")) with { Documents = [Page($"{Host}/a", "男子涉嫌詐欺，遭臺北地檢署提起公訴。"), Page($"{Host}/b", Indicted)] };
+        var states = new Dictionary<string, UnreadNews?> { ["1"] = naming, ["1#not-naming"] = other };
+        var made = CaseAnalyzer.NewsReadingRequests(input).ToDictionary(r => r.ReadingKey, r => states[r.ReadingKey] is { } unread
+            ? NewsReading.NotRead(r, unread) : new NewsReading(null, [.. r.Texts.Select(text => NewsDigests.ReadDigest(new(text), r.Names))]));
+
+        var explanation = ExplanationBuilder.Build(input, CaseAnalyzer.Analyze(input, TestDates.AsOf), CaseNews.Digests(input, made));
+
+        Assert.Equal([naming, other], Assert.Single(explanation.Alerts).NewsDigests.Select(d => d.NotRead));
+        Assert.All(explanation.Alerts[0].NewsDigests, d => Assert.Equal(d.NotRead is null, d.Events.Count > 0));
+        Assert.Equal(expected, explanation.NewsNotRead());
     }
 
     [Theory]

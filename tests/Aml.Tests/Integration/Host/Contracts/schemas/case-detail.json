@@ -1,5 +1,5 @@
 {
-  "$id": "aml:CaseDetail:v28",
+  "$id": "aml:CaseDetail:v29",
   "type": [
     "object",
     "null"
@@ -3077,6 +3077,93 @@
                             "WAIT_OVER",
                             null
                           ],
+                          "default": null
+                        },
+                        "unresolvedPassages": {
+                          "description": "對象待核（UNRESOLVED）事件的原文段落，供人判讀：相近的原句共用一段，每個事件只在一段中，不參與任何判斷；沒有這種事件時為空。沒有判讀時省略",
+                          "type": [
+                            "array",
+                            "null"
+                          ],
+                          "items": {
+                            "type": [
+                              "object",
+                              "null"
+                            ],
+                            "properties": {
+                              "text": {
+                                "description": "報導原文的一段，含前後文；位置不能確定時只有事件的原句",
+                                "type": "string",
+                                "x-sensitivity": "PERSONAL"
+                              },
+                              "start": {
+                                "description": "此段在報導全文中的起點（UTF-16 單位，從 0 起）；位置不能確定時省略",
+                                "type": [
+                                  "string",
+                                  "integer",
+                                  "null"
+                                ],
+                                "pattern": "^-?(?:0|[1-9]\\d*)$"
+                              },
+                              "end": {
+                                "description": "此段在報導全文中的終點（不含）；沒有起點時省略",
+                                "type": [
+                                  "string",
+                                  "integer",
+                                  "null"
+                                ],
+                                "pattern": "^-?(?:0|[1-9]\\d*)$"
+                              },
+                              "quotes": {
+                                "description": "此段所含的原句與各自的事件；同在一段不表示對象或狀態相同",
+                                "type": "array",
+                                "items": {
+                                  "type": [
+                                    "object",
+                                    "null"
+                                  ],
+                                  "properties": {
+                                    "events": {
+                                      "description": "引用此原句的事件在 events 中的位置，從 0 起",
+                                      "type": "array",
+                                      "items": {
+                                        "type": [
+                                          "string",
+                                          "integer"
+                                        ],
+                                        "pattern": "^-?(?:0|[1-9]\\d*)$"
+                                      }
+                                    },
+                                    "start": {
+                                      "description": "原句在報導全文中的起點（UTF-16 單位，從 0 起）；原句為空、遭截斷、不在全文中或不只一處時省略",
+                                      "type": [
+                                        "string",
+                                        "integer",
+                                        "null"
+                                      ],
+                                      "pattern": "^-?(?:0|[1-9]\\d*)$"
+                                    },
+                                    "end": {
+                                      "description": "原句在報導全文中的終點（不含）；沒有起點時省略",
+                                      "type": [
+                                        "string",
+                                        "integer",
+                                        "null"
+                                      ],
+                                      "pattern": "^-?(?:0|[1-9]\\d*)$"
+                                    }
+                                  },
+                                  "required": [
+                                    "events"
+                                  ]
+                                }
+                              }
+                            },
+                            "required": [
+                              "text",
+                              "quotes"
+                            ]
+                          },
                           "default": null
                         }
                       },

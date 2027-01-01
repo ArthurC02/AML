@@ -104,7 +104,8 @@ public sealed record NewsDigest(
     [property: Description("由人物與事件依固定句型組成的摘要；每句都來自上列人物與事件")][property: Sensitivity(Sensitivity.Personal)] IReadOnlyList<string> Summary,
     [property: Description("新聞模型讀出的人物、機構與事件，與上列規則結果分開，不參與任何判斷；未設定模型時為 null")] NewsModelReadout? Model = null,
     [property: Description("語言模型指出可能寫到行為手法、地點與日期的報導原句，供人判讀，不參與任何判斷；未設定語言模型或沒有回答時為 null")] ArticleFactsReading? ArticleFacts = null,
-    [property: Description("公開資料平台無法使用，這則新聞沒有判讀，人物與事件為空不代表沒有：PENDING 平台恢復後由 PIN_CASE_DOCUMENTS 工作補讀；WAIT_OVER 等待時限（CaseDocuments:MaxWaitMinutes）已過，不再自動補讀。已判讀時省略")] UnreadNews? NotRead = null)
+    [property: Description("公開資料平台無法使用，這則新聞沒有判讀，人物與事件為空不代表沒有：PENDING 平台恢復後由 PIN_CASE_DOCUMENTS 工作補讀；WAIT_OVER 等待時限（CaseDocuments:MaxWaitMinutes）已過，不再自動補讀。已判讀時省略")] UnreadNews? NotRead = null,
+    [property: Description("對象待核（UNRESOLVED）事件的原文段落，供人判讀：相近的原句共用一段，每個事件只在一段中，不參與任何判斷；沒有這種事件時為空。沒有判讀時省略")] IReadOnlyList<ReviewPassage>? UnresolvedPassages = null)
 {
     internal static NewsDigest Unread(NewsItem news, string sourceRef, UnreadNews unread) =>
         new(sourceRef, [], [], [NewsSummaryWords.Reported(news, $"[{sourceRef}]"), NewsSummaryWords.NoEventsKnown(unread)], NotRead: unread);

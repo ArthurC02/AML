@@ -181,7 +181,7 @@ The nine fields of the bank's screening specification, in its order and wording:
 - A digest restates the news and decides nothing: no condition, stage, relevance, identity or disposition reads it.
 - A person a digest names has a part (suspect, victim, witness, official) only where a word written just before the name says so; without such a word the person has none: nobody is a suspect by default.
 - The report line and every event line of a digest's summary cite the news source `[S#]`.
-- Every phrase of a digest's summary is a slot of a cited sentence; nothing is reworded or added.
+- Every phrase of a digest's summary is a slot of a cited sentence; nothing is reworded, and nothing is added but a fixed note of what the step does not tell: a request is no ruling, and a stated arrest or detention does not tell whether it was carried out.
 - A digest may carry sentences of the article a language model pointed at for how, where or when the deed was done. They are no answers: each is shown as the article's own sentence, marked as the model's pointer, beside what the rules read, for the reviewer to read, and said of nobody. In the digest, an article that was not read is told apart from one in which nothing was found.
 - An event that two or more different reports tell (one article under two alerts is one report) is listed once for the Case, with every report that tells it, the most reliable source first ([the rule](screening-and-sources.md#page-persons-as-candidates)); the alerts it names are linked by it and stay decided apart.
 - Two reports tell the same event where one is a reprint of the other (below), or where all of these are written in both (Claude's reading of "same party, event time and charge", 2026-12-29):

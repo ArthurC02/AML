@@ -74,7 +74,7 @@ public sealed record AlertExplanation(
 
     private const int MaxDecisiveEvidence = 3;
 
-    public UnreadNews? NewsNotRead() => NewsDigests.Select(digest => digest.NotRead).FirstOrDefault(unread => unread is not null);
+    public UnreadNews? NewsNotRead() => NewsDigests.Min(digest => digest.NotRead);
 
     public IReadOnlyList<ListType> ConditionsHit() => [.. SourceConditions.Where(condition => condition.Status == ConditionStatus.Hit).Select(condition => condition.Type)];
 
@@ -127,7 +127,7 @@ public sealed record CaseExplanation(
     [property: Description("儲存格式版本")]
     public int SchemaVersion { get; init; } = StoredFormat.Version;
 
-    public UnreadNews? NewsNotRead() => Alerts.Select(alert => alert.NewsNotRead()).FirstOrDefault(unread => unread is not null);
+    public UnreadNews? NewsNotRead() => Alerts.Min(alert => alert.NewsNotRead());
 }
 
 public static class SourceUse

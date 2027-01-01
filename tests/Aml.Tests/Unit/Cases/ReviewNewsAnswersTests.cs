@@ -56,7 +56,7 @@ public class ReviewNewsAnswersTests
     [Fact]
     public void A_surname_form_is_not_taken_for_the_list_person()
     {
-        Assert.Equal(Title + "報導中未讀到名單人物姓名[S1]。\n張姓男子（與名單人物同姓的匿稱，是否同一人待核）：2026-05-19 逮捕或拘提（詐欺）；移送（詐欺）[S1]。" + Told("張姓男子涉嫌詐欺，昨日遭警方逮捕，並移送臺北地檢署"),
+        Assert.Equal(Title + "報導中未讀到名單人物姓名[S1]。\n張姓男子（與名單人物同姓的匿稱，是否同一人待核）：2026-05-19 逮捕或拘提（是否已執行，請核對原文）（詐欺）；移送（詐欺）[S1]。" + Told("張姓男子涉嫌詐欺，昨日遭警方逮捕，並移送臺北地檢署"),
             Answered("張姓男子涉嫌詐欺，昨日遭警方逮捕，並移送臺北地檢署。")["P12"]);
     }
 
@@ -165,8 +165,8 @@ public class ReviewNewsAnswersTests
     private const string ToCheck = "\n請核對先後順序與原文（新聞模型讀出同一程序的不同狀態，僅供參考）：張文華 ";
 
     [Theory]
-    [InlineData(Name, Applied + Granted, $"{ToCheck}羈押「{Granted}」；張文華 羈押（已聲請）「{Applied}」。")]
-    [InlineData(Name, Granted + Refused, $"{ToCheck}羈押「{Granted}」；張文華 羈押（報導否定）「{Refused}」。")]
+    [InlineData(Name, Applied + Granted, $"{ToCheck}羈押（是否已執行，請核對原文）「{Granted}」；張文華 羈押（已聲請）「{Applied}」。")]
+    [InlineData(Name, Granted + Refused, $"{ToCheck}羈押（是否已執行，請核對原文）「{Granted}」；張文華 羈押（報導否定）「{Refused}」。")]
     [InlineData(Name, Granted + "高等法院裁定羈押張文華兩個月。", "")]
     [InlineData(Name, Applied + Freed, "")]
     [InlineData("李志強", "檢方向法院聲請羈押李志強。法院裁定羈押李志強。張文華出席。", "")]

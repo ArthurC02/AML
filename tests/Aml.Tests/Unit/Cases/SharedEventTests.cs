@@ -153,6 +153,7 @@ public sealed class SharedEventTests
     [InlineData(Indicted, Indicted, "張文華 2026-03-05 起訴（原句相同，應為轉載），同句罪名：詐欺")]
     [InlineData(Indicted, "臺北地檢署於2026年3月5日依加重詐欺罪嫌起訴張文華。", "張文華 2026-03-05 起訴（當事人、日期與同句罪名類別相同），同句罪名：詐欺")]
     [InlineData("張文華日前遭臺北地檢署提起公訴，全案移由法院審理。", "張文華日前遭臺北地檢署提起公訴，全案移由法院審理。", "張文華 起訴（原句相同，應為轉載）")]
+    [InlineData("張文華日前經臺北地方法院裁定羈押，全案由檢方偵辦中。", "張文華日前經臺北地方法院裁定羈押，全案由檢方偵辦中。", "張文華 羈押（是否已執行，請核對原文）（原句相同，應為轉載）")]
     public void The_report_says_the_event_once_with_every_candidate_that_tells_it(string first, string second, string said)
     {
         var input = Two(first, second);

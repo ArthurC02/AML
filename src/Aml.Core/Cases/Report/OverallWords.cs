@@ -2,6 +2,7 @@ using System.Globalization;
 using Aml.Core.Cases.Codes;
 using Aml.Core.Cases.Explanation;
 using Aml.Core.Cases.State;
+using Aml.Core.PublicTextReading.Digest;
 using Aml.Core.PublicTextReading.ProcedureEvents;
 using static Aml.Core.SharedKernel.Phrasing;
 
@@ -51,7 +52,7 @@ internal static class OverallWords
     public static string ToldByMoreThanOne(IEnumerable<SharedEvent> events) => $"不同來源所載視為同一事件：{string.Join("；", events.Select(Told))}。";
 
     private static string Told(SharedEvent shared) =>
-        $"{shared.Actor} {(shared.Date is { } date ? $"{date} " : "")}{(shared.Certainty == NewsCertainty.Requested ? CodeCatalog.Table.Name(shared.Certainty) : "")}{CodeCatalog.Table.Name(shared.Type)}"
+        $"{shared.Actor} {(shared.Date is { } date ? $"{date} " : "")}{(shared.Certainty == NewsCertainty.Requested ? CodeCatalog.Table.Name(shared.Certainty) : "")}{CodeCatalog.Table.Name(shared.Type)}{NewsSummaryWords.ExecutionToCheck(shared.Type, shared.Certainty)}"
         + $"{InBrackets(shared.Reprinted ? "原句相同，應為轉載" : "當事人、日期與同句罪名類別相同")}"
         + $"{(shared.Offences.Count == 0 ? "" : $"，同句罪名：{Join(shared.Offences.Select(offence => CodeCatalog.Table.Find(offence)?.Name ?? offence))}")}，見於{Join(shared.Reports.Select(report => $"{PageName}{Number(report.AlertNumber)}[{report.SourceRef}]"))}";
 

@@ -17,6 +17,7 @@ name Aml.Core.PublicTextReading.Digest.NewsEvent
 name Aml.Core.PublicTextReading.NewsModels.NewsModelEntity
 name Aml.Core.PublicTextReading.Digest.ArticleFactsReading
 name Aml.Core.PublicTextReading.Digest.ArticleFact
+name Aml.Core.PublicTextReading.Digest.ReviewPassage
 member Aml.Core.Cases.CaseNews Digests
 member Aml.Core.PublicTextReading.Digest.NewsDigests ReadDigest
 member Aml.Core.PublicTextReading.Digest.NewsDigestReading Cite

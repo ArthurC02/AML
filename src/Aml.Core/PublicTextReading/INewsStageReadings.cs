@@ -15,6 +15,8 @@ public sealed record NewsReading(NewsStageReading? Stage, IReadOnlyList<NewsDige
 
     public bool IsWhole() => Unread is null && Stage?.ReasonCodes.Contains(StageVote.ReaderNoAnswer) is not true
         && Digests is { } digests && digests.All(d => d.ArticleFacts is not null);
+
+    public bool IsGivenUp() => Unread is UnreadNews.WaitOver;
 }
 
 public enum ReadTextProblem { PageNotHeld, ItemNotRead }

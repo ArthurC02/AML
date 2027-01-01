@@ -142,12 +142,12 @@ public sealed class PinnedReadingsTests : ServiceTestBase
     }
 
     [Fact]
-    public async Task Missing_answer_and_unread_are_not_kept_and_are_asked_again()
+    public async Task A_missing_answer_and_news_still_to_be_read_are_not_kept_and_are_asked_again()
     {
         var ct = TestContext.Current.CancellationToken;
         var files = TwoProfileFiles("檢方今日起訴張文華。", "警方今日約談張文華。");
         var caseId = new CaseId("c-incomplete");
-        var first = new PlatformPort(r => r.ReadingKey.EndsWith("701", StringComparison.Ordinal) ? NoAnswer(r) : NewsReading.NotRead(r, UnreadNews.WaitOver));
+        var first = new PlatformPort(r => r.ReadingKey.EndsWith("701", StringComparison.Ordinal) ? NoAnswer(r) : NewsReading.NotRead(r, UnreadNews.Pending));
         await Service(first).CreateAsync("s-inc", new("e-inc"), TxtCaseReader.ReadFiles(files), ct, files, caseId: caseId);
         Assert.DoesNotContain(Contracts.Cases.CaseFiles.NewsReadings.FileName, (await _cases.LatestInputAsync(caseId, ct))!.Keys);
 

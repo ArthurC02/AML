@@ -71,7 +71,11 @@ public sealed class CaseService(ICaseStore store, TimeProvider clock, TimeZoneIn
     }
 }
 
-internal sealed record ReadingContext(DateOnly AsOf, RevisionWrite Write, IReadOnlyDictionary<string, NewsReading>? Pinned);
+internal sealed record ReadingContext(DateOnly AsOf, RevisionWrite Write, IReadOnlyDictionary<string, NewsReading>? Pinned)
+{
+    public NewsReading? Held(string contentKey) =>
+        Pinned?.GetValueOrDefault(contentKey) is { } held && (held.IsWhole() || held.IsGivenUp() && !Write.AsksGivenUpNewsAgain) ? held : null;
+}
 
 public sealed class CaseReading(INewsStageReadings readings, IdentityRules rules)
 {
@@ -97,9 +101,8 @@ public sealed class CaseReading(INewsStageReadings readings, IdentityRules rules
 
     private async Task<IReadOnlyDictionary<string, NewsReading>> ReadAllAsync(IReadOnlyList<NewsStageRequest> requests, Dictionary<string, string> keys, ReadingContext context, CancellationToken ct)
     {
-        var pinned = context.Pinned;
-        var reused = requests.Where(r => pinned is not null && pinned.TryGetValue(keys[r.ReadingKey], out var held) && held.IsWhole())
-            .ToDictionary(r => r.ReadingKey, r => pinned![keys[r.ReadingKey]], StringComparer.Ordinal);
+        var reused = requests.Select(r => (r.ReadingKey, Held: context.Held(keys[r.ReadingKey]))).Where(r => r.Held is not null)
+            .ToDictionary(r => r.ReadingKey, r => r.Held!, StringComparer.Ordinal);
         var missing = requests.Where(r => !reused.ContainsKey(r.ReadingKey)).ToList();
         var made = await MadeAsync(missing, context.AsOf, context.Write.IfNewsNotRead, ct).ConfigureAwait(false);
         return reused.Concat(made).ToDictionary(r => r.Key, r => r.Value, StringComparer.Ordinal);
@@ -107,9 +110,10 @@ public sealed class CaseReading(INewsStageReadings readings, IdentityRules rules
 
     private static Dictionary<string, string> WithReadings(IReadOnlyDictionary<string, string> files, Dictionary<string, string> keys, IReadOnlyDictionary<string, NewsReading> made)
     {
-        var whole = made.Where(r => r.Value.IsWhole()).GroupBy(r => keys[r.Key], StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First().Value, StringComparer.Ordinal);
+        var settled = made.Where(r => r.Value.IsWhole() || r.Value.IsGivenUp()).GroupBy(r => keys[r.Key], StringComparer.Ordinal)
+            .ToDictionary(g => g.Key, g => g.First().Value, StringComparer.Ordinal);
         var updated = new Dictionary<string, string>(files.Where(f => !CaseFiles.NewsReadings.IsFile(f.Key)), StringComparer.Ordinal);
-        if (whole.Count > 0) updated[CaseFiles.NewsReadings.FileName] = CaseFiles.NewsReadings.Write(whole);
+        if (settled.Count > 0) updated[CaseFiles.NewsReadings.FileName] = CaseFiles.NewsReadings.Write(settled);
         return updated;
     }
 

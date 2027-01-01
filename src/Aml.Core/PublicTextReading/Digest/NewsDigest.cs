@@ -78,7 +78,7 @@ public sealed partial record NewsEvent(
 
     internal bool Covers(NewsEvent narrow) =>
         (Type, Certainty, Actor) == (narrow.Type, narrow.Certainty, narrow.Actor) && narrow.Details().IsSubsetOf(Details())
-        && narrow.StatesTold.All(StatesTold.Contains);
+        && narrow.StatesTold.All(StatesTold.Contains) && (!narrow.IsUnstated || IsUnstated || StatesTold.Contains(ProcedureState.Executed));
 
     internal bool IsUnstated => ProcedureStates is [ProcedureState.Unstated] && Certainty == NewsCertainty.Stated;
 
@@ -89,6 +89,8 @@ public sealed partial record NewsEvent(
 
     internal HashSet<string> Details() =>
         [.. new[] { DateValue?.ToString() ?? Date, Agency, Amount, Penalty, RequestedPenalty }.OfType<string>(), .. Offences, .. Final ? new[] { NewsSummaryWords.Final } : []];
+
+    internal string Cited() => NewsSummaryWords.Quoted(WithoutTheSentence().Phrase() + (Actor is null ? NewsSummaryWords.OwnerToCheck : ""), Quote);
 
     internal string Phrase()
     {
@@ -114,10 +116,17 @@ public sealed record NewsDigest(
     [property: Description("新聞模型讀出的人物、機構與事件，與上列規則結果分開，不參與任何判斷；未設定模型時為 null")] NewsModelReadout? Model = null,
     [property: Description("語言模型指出可能寫到行為手法、地點與日期的報導原句，供人判讀，不參與任何判斷；未設定語言模型或沒有回答時為 null")] ArticleFactsReading? ArticleFacts = null,
     [property: Description("公開資料平台無法使用，這則新聞沒有判讀，人物與事件為空不代表沒有：PENDING 平台恢復後由 PIN_CASE_DOCUMENTS 工作補讀；WAIT_OVER 等待時限（CaseDocuments:MaxWaitMinutes）已過，不再自動補讀。已判讀時省略")] UnreadNews? NotRead = null,
-    [property: Description("對象待核（UNRESOLVED）事件的原文段落，供人判讀：相近的原句共用一段，每個事件只在一段中，不參與任何判斷；沒有這種事件時為空。沒有判讀時省略")] IReadOnlyList<ReviewPassage>? UnresolvedPassages = null)
+    [property: Description("對象待核（UNRESOLVED）事件的原文段落，供人判讀：相近的原句共用一段，每個事件只在一段中，不參與任何判斷；沒有這種事件時為空。沒有判讀時省略")] IReadOnlyList<ReviewPassage>? UnresolvedPassages = null,
+    [property: Description("請優先核對：同一人物有未載明是否執行的逮捕或羈押，全文另載同一程序遭駁回或不准；不參與任何判斷。沒有判讀時省略")] IReadOnlyList<RefusalToCheck>? RefusalsToCheck = null)
 {
     internal static NewsDigest Unread(NewsItem news, string sourceRef, UnreadNews unread) =>
         new(sourceRef, [], [], [NewsSummaryWords.Reported(news, $"[{sourceRef}]"), NewsSummaryWords.NoEventsKnown(unread)], NotRead: unread);
+
+    internal IEnumerable<string> RefusalsOf(string actor, string shownAs, string cite) =>
+        (RefusalsToCheck ?? []).Where(pair => Events[pair.Alleged].Actor == actor)
+            .Select(pair => NewsSummaryWords.CheckTheRefusal(shownAs, [Events[pair.Alleged].Cited(), Events[pair.Refused].Cited()], cite));
+
+    internal string PhraseOf(NewsEvent told) => (NamesAnother(told) ? told.ByItsAgency().WithoutTheSentence() : told.ByItsAgency()).Phrase();
 
     internal bool NamesAnother(NewsEvent told) => told.Actor is not null
         && (People.Any(p => p.Party != NewsPartyRole.Official && p.Name != told.Actor && told.Quote.Contains(p.Name, StringComparison.Ordinal))

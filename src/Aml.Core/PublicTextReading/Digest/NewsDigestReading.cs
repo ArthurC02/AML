@@ -11,16 +11,18 @@ public sealed record NewsDigestReading(IReadOnlyList<NewsPerson> People, IReadOn
     public NewsDigest Cite(NewsItem news, string sourceRef)
     {
         var unresolved = UnresolvedQuote.In(Events, news.Written);
-        return new(sourceRef, People, Events, Summary(news, sourceRef.Length > 0 ? $"[{sourceRef}]" : "", unresolved), Model, ArticleFacts,
-            UnresolvedPassages: ReviewPassage.Of(unresolved, Events, news.Written));
+        var digest = new NewsDigest(sourceRef, People, Events, [], Model, ArticleFacts,
+            UnresolvedPassages: ReviewPassage.Of(unresolved, Events, news.Written), RefusalsToCheck: RefusalToCheck.In(Events, news.Written));
+        return digest with { Summary = Summary(news, digest, unresolved) };
     }
 
-    private List<string> Summary(NewsItem news, string cite, IReadOnlyList<UnresolvedQuote> unresolved)
+    private List<string> Summary(NewsItem news, NewsDigest digest, IReadOnlyList<UnresolvedQuote> unresolved)
     {
+        var cite = digest.SourceRef.Length > 0 ? $"[{digest.SourceRef}]" : "";
         var lines = new List<string> { NewsSummaryWords.Reported(news, cite) };
         if (People.Count > 0) lines.Add(NewsSummaryWords.People(People.Select(p => p.Label())));
         var actors = People.Select(p => p.Name).Concat(Events.Select(e => e.Actor).OfType<string>()).Distinct(StringComparer.Ordinal);
-        lines.AddRange(actors.Select(actor => ActorLine(actor, Events.Where(e => e.Actor == actor), cite)).OfType<string>());
+        lines.AddRange(actors.SelectMany(actor => digest.RefusalsOf(actor, actor, cite).Prepend(ActorLine(actor, Events.Where(e => e.Actor == actor), cite))).OfType<string>());
         if (ActorLine(NewsSummaryWords.NotNamed, Events.Where(e => e.ActorBlank == NewsActorBlank.NotNamed), cite) is { } notNamed) lines.Add(notNamed);
         if (unresolved.Count > 0) lines.Add(NewsSummaryWords.ActorEvents(NewsSummaryWords.Unresolved, QuotedOnce(unresolved), cite));
         if (Events.Count == 0) lines.Add(NewsSummaryWords.NoEvents);

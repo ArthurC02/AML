@@ -14,10 +14,10 @@ internal sealed partial class ArticleStatement(NewsDigest digest)
     private const int MaxDeeds = 3, MaxTold = 3;
 
     private static readonly NewsEventType[] WithStates = [NewsEventType.Arrest, NewsEventType.Indictment, NewsEventType.Detention, NewsEventType.Bail, NewsEventType.Conviction];
-    private static readonly NewsEventType[] Outcomes = [NewsEventType.Indictment, NewsEventType.NonIndictment, NewsEventType.Conviction, NewsEventType.Acquittal];
 
     private readonly NewsPerson? _person = digest.People.FirstOrDefault(p => p.Match == NewsMatch.ProfileName);
     private readonly EventsByOwner _events = new(digest.EventsWithOwnersSuggested());
+    private readonly EventsToCheck _toCheck = new(digest, digest.EventsWithOwnersSuggested());
 
     public string Gist(string title, string cite) => string.Join('\n', GistLines(title, cite));
 
@@ -61,8 +61,9 @@ internal sealed partial class ArticleStatement(NewsDigest digest)
         var ofPerson = _events.OfThePerson;
         if (ofPerson.Count > 0) yield return ActorEvents(PersonOfTheList(_person?.Name), SaysAppealable() ? Phrases(ofPerson).Append(MayBeAppealed) : Phrases(ofPerson), cite);
         else yield return Titled(title) + NothingOfThePerson(cite);
+        foreach (var refusal in digest.RefusalsOf(_person?.Name ?? "", PersonOfTheList(_person?.Name), cite)) yield return refusal;
         foreach (var others in ofPerson.Count > 0 ? [] : _events.OfOthers.Take(MaxTold)) yield return ActorEvents(ActorOf(others), Phrases(others), cite);
-        if (Unsettled(title) is { Count: > 0 } unsettled) yield return ActorEvents(Unresolved, unsettled, cite);
+        foreach (var line in _toCheck.Lines(told => IsBesideThePerson(told, title), cite)) yield return line;
         if (ofPerson.Count == 0 && _events.NotNamed.Count > 0) yield return ActorEvents(NotNamed, Phrases(_events.NotNamed), cite);
         if (Lead(title) is { } lead) yield return LeadOf(lead, cite);
         if (ReadByTheModel(ModelEvents()) is { Length: > 0 } added) yield return ByModel(added);
@@ -76,15 +77,8 @@ internal sealed partial class ArticleStatement(NewsDigest digest)
         return _events.Unresolved.Count > 0 ? PersonUnsettled(_person.Label(), cite) : NothingOfPerson(_person.Label(), cite);
     }
 
-    private List<string> Unsettled(string title)
-    {
-        var suggested = EventsByOwner.Fullest(_events.Unresolved.Where(e => e.SuggestedOwner is not null));
-        var beside = _events.BesideThePerson(_events.Unresolved)
-            .Where(e => e.Quote != title || !_events.OfThePerson.Exists(own => (own.Type, own.Certainty) == (e.Type, e.Certainty)))
-            .Where(e => !suggested.Exists(s => s.Covers(e)));
-        var told = Phrases(EventsByOwner.Fullest(beside).OrderByDescending(e => Outcomes.Contains(e.Type))).ToList();
-        return [.. Phrases(suggested), .. told.Take(MaxTold), .. told.Count > MaxTold ? new[] { More(told.Count - MaxTold) } : []];
-    }
+    private bool IsBesideThePerson(NewsEvent told, string title) => told.ActorBlank == NewsActorBlank.Unresolved
+        && (told.SuggestedOwner is not null || !_events.OfThePerson.Exists(own => own.Quote == told.Quote || (told.Quote == title && (own.Type, own.Certainty) == (told.Type, told.Certainty))));
 
     private string? Lead(string title) =>
         digest.Events.Where(e => e.Quote.TrimEnd('。') != title).GroupBy(e => e.Quote, StringComparer.Ordinal)
@@ -171,8 +165,7 @@ internal sealed partial class ArticleStatement(NewsDigest digest)
         (Unresolved, kept(_events.Unresolved)), (NotNamed, kept(_events.NotNamed)),
     ];
 
-    private IEnumerable<string> Phrases(IEnumerable<NewsEvent> events) =>
-        events.Select(e => (digest.NamesAnother(e) ? e.ByItsAgency().WithoutTheSentence() : e.ByItsAgency()).Phrase()).Distinct();
+    private IEnumerable<string> Phrases(IEnumerable<NewsEvent> events) => events.Select(digest.PhraseOf).Distinct();
 
     private List<string> SumsAndSentences(IEnumerable<NewsEvent> events) => [.. events.Select(SumAndSentence).Distinct()];
 

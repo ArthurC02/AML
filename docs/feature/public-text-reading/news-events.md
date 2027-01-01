@@ -14,7 +14,7 @@ Beside it: the digest that carries the events is [news digest](news-digest.md); 
 
 ## Certainty and source
 
-- `NEGATED`: after a negation or denial (尚未被起訴, 無羈押必要), or a request the court refused (駁回, 未獲准, 無保請回), but not where the refusal is itself denied, asked about or hoped for (並未駁回, 盼法院駁回).
+- `NEGATED`: after a negation or denial (尚未被起訴, 無羈押必要), or a request the court refused (駁回, 未獲准, 無保請回), but not where the refusal is itself denied, asked about or hoped for (並未駁回, 盼法院駁回). An arrest or detention `STATED` by these words whose [state](#the-state-of-custody) is `REFUSED` (不批准逮捕) is `NEGATED` too, and an event apart from an arrest the same sentence tells.
 - `HEDGED`: after a modal, plan, question or open possibility, or under a condition. A clause opening with 若, 如果 or the like hedges itself and those after it in its sentence, until one opens with a contrast (但, 不過, 惟 …).
 - `REQUESTED`: 聲請 near the keyword in its clause (for an arrest or detention, a request that [asks for that step](#the-state-of-custody)), unless one of the above applies or a grant follows the keyword (獲准, 准予), which gives `STATED`. 聲請簡易判決處刑 is an indictment and skips this check.
 - **A sentence proposed is not one passed.** A conviction right after 建議, 要求, 主張 or 訴請 (檢方建議法院判處…) is `REQUESTED` (請求 hedges it, as a modal), and right after 駁回 or 撤銷 (駁回檢方建議判處…, 撤銷原判處…) `NEGATED`, unless that is itself denied, hedged or only asked for. What the court adopts (依檢方建議判處…) is passed, what it does not (未採納檢方建議判處…) is not. A fine added to it (併科, 並處) is as certain as the sentence, unless it is imposed anew (改, 判) after one revoked, and `REQUESTED` after a clause that only asks for one (求刑, 求處, 建議處…).

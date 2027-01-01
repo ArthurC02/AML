@@ -38,7 +38,18 @@ internal static class NewsSummaryWords
 
     public static string PersonUnsettled(string person, string cite) => $"報導提到{person}，但所載事件的對象待核，未認定為其本人{cite}。";
 
-    public static string More(int events) => string.Create(CultureInfo.InvariantCulture, $"另有 {events} 項見引用來源的原句");
+    public static string MoreAfter(int events) => string.Create(CultureInfo.InvariantCulture, $"；另有 {events} 項見引用來源的原句");
+
+    public static string ToCheck(IReadOnlyList<ReviewPassage?> passages, string told, string cite) => ActorEvents(Unresolved + PlacesOf(passages), [told], cite);
+
+    private static string PlacesOf(IReadOnlyList<ReviewPassage?> passages)
+    {
+        var places = passages.Where(p => p?.Start is not null).Select(p => string.Create(CultureInfo.InvariantCulture, $"{p!.Start + 1}–{p.End}")).ToList();
+        if (places.Count > 0) return $"第 {string.Join("、", places)} 字";
+        return passages.Count > 1 ? string.Create(CultureInfo.InvariantCulture, $"，共 {passages.Count} 處") : "";
+    }
+
+    public const string OwnerToCheck = "（對象待核）";
 
     public static string MoreUnresolved(int events) => string.Create(CultureInfo.InvariantCulture, $"另有 {events} 項事件對象待核，見本則新聞的事件清單");
 
@@ -62,6 +73,8 @@ internal static class NewsSummaryWords
     public static string MayBe(string owner) => $"新聞模型認為可能是{owner}";
 
     public static string CheckTheOrder(string told) => $"請核對先後順序與原文（新聞模型讀出同一程序的不同狀態，僅供參考）：{told}";
+
+    public static string CheckTheRefusal(string actor, IEnumerable<string> told, string cite) => $"請優先核對原文（同一程序另載駁回或不准，是否已執行未載明）：{ActorEvents(actor, told, cite)}";
 
     public static string Part(string person, IEnumerable<string> told) => JoinParts(told) is { Length: > 0 } said ? $"{person}：{said}" : person;
 

@@ -81,7 +81,7 @@ internal sealed partial class SaidState
     private static partial Regex Approved();
 
     [GeneratedRegex($"(?:不(?:予|獲|同意)?|拒絕)(?:批准|核准|裁准|准予|裁定)|不獲准|{EventWords.RefusalWords}|不予|免予")]
-    private static partial Regex Refused();
+    internal static partial Regex Refused();
 
     [GeneratedRegex($"執行|{StateForms.ExecutedStepWords}")]
     private static partial Regex Executed();

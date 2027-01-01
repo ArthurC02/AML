@@ -12,6 +12,8 @@ internal sealed partial record SaidStep(Telling Told, string Marked, (int From, 
 
     public ProcedureState State => _state ??= Said.State == ProcedureState.Executed && !IsCarriedOut ? ProcedureState.Unstated : Said.State;
 
+    public NewsCertainty Certainty => OfCustody && (Told.Certainty, State) == (NewsCertainty.Stated, ProcedureState.Refused) ? NewsCertainty.Negated : Told.Certainty;
+
     public bool IsEvent => !Told.Trigger.Match.Groups["step"].Success || (Told.Owners.Count > 0 && State == ProcedureState.Executed);
 
     public bool OfCustody => Told.Trigger.OfCustody;

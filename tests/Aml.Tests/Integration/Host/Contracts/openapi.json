@@ -4596,6 +4596,16 @@
               "$ref": "#/components/schemas/ReviewPassage"
             },
             "description": "對象待核（UNRESOLVED）事件的原文段落，供人判讀：相近的原句共用一段，每個事件只在一段中，不參與任何判斷；沒有這種事件時為空。沒有判讀時省略"
+          },
+          "refusalsToCheck": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/RefusalToCheck"
+            },
+            "description": "請優先核對：同一人物有未載明是否執行的逮捕或羈押，全文另載同一程序遭駁回或不准；不參與任何判斷。沒有判讀時省略"
           }
         }
       },
@@ -5796,6 +5806,33 @@
           "NOT_ON_LIST",
           null
         ]
+      },
+      "RefusalToCheck": {
+        "required": [
+          "alleged",
+          "refused"
+        ],
+        "type": "object",
+        "properties": {
+          "alleged": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "description": "未載明是否執行的逮捕或羈押在 events 中的位置，從 0 起",
+            "format": "int32"
+          },
+          "refused": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "description": "載明駁回或不准的事件在 events 中的位置，從 0 起；該事件可能對象待核，並列不表示是同一人",
+            "format": "int32"
+          }
+        }
       },
       "RequestedDocument": {
         "required": [

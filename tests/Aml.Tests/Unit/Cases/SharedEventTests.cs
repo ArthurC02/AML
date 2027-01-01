@@ -43,6 +43,12 @@ public sealed class SharedEventTests
         Assert.Equal((second, same ? "Indictment 張文華 2026-03-05 FRAUD: 1[S1]N1 2[S1]N2" : null), (second, Shared(Two(Indicted, text))));
 
     [Theory]
+    [InlineData("批准", "Arrest 張文華 2026-03-05 FRAUD: 1[S1]N1 2[S1]N2")]
+    [InlineData("不批准", null)]
+    public void An_arrest_refused_in_two_reports_is_no_shared_arrest(string ruling, string? shared) =>
+        Assert.Equal(shared, Shared(Two($"檢察院2026年3月5日以涉嫌詐欺{ruling}逮捕張文華。", $"檢察院2026年3月5日就涉嫌詐欺一案{ruling}逮捕張文華。")));
+
+    [Theory]
     [InlineData("the sentence as it stands", Undated, true)]
     [InlineData("a page's own lines around it", "記者王小明報導 2026/05/21 14:20\n" + Undated + "延伸閱讀：更多社會新聞。", true)]
     [InlineData("another dateline", "（中央社記者王小明臺北5日電）" + Undated, true)]

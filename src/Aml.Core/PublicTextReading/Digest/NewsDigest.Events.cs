@@ -12,7 +12,7 @@ public static partial class NewsDigests
             var steps = SaidStep.In(sentence, owners).Where(step => step.IsEvent).Take(left).ToList();
             left -= steps.Count;
             var amounts = new SentenceAmounts(steps.ConvertAll(step => step.Told), owners);
-            events.AddRange(steps.GroupBy(s => (s.Told.Trigger.Type, s.Told.Whose, s.Told.Certainty)).SelectMany(g => OnePerOwner([.. g], amounts)));
+            events.AddRange(steps.GroupBy(s => (s.Told.Trigger.Type, s.Told.Whose, s.Certainty)).SelectMany(g => OnePerOwner([.. g], amounts)));
         }
         return [.. events.Take(MaxEvents)];
     }
@@ -20,7 +20,7 @@ public static partial class NewsDigests
     private static IEnumerable<PlacedEvent> OnePerOwner(List<SaidStep> steps, SentenceAmounts amounts)
     {
         var told = steps.ConvertAll(step => step.Told);
-        var read = Event(told, amounts.Of(told)) with { ProcedureStates = ProcedureStates(steps) };
+        var read = Event(told, amounts.Of(told)) with { ProcedureStates = ProcedureStates(steps), Certainty = steps[0].Certainty };
         var placed = new PlacedEvent(read, told[0].Clause.Sentence.TextStart);
         if (amounts.Owners.Blank(told[0]) is { } blank) return [placed with { Event = read with { ActorBlank = blank } }];
         return told[0].Owners.Select(o => placed with { Event = read with { Actor = amounts.Owners.ShownAs(o), ActorMatch = o.Match } });

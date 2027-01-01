@@ -53,6 +53,18 @@ public class ReviewNewsAnswersTests
         Assert.Equal((NoAgency, NoDate), (answers["P15"], answers["P16"]));
     }
 
+    [Theory]
+    [InlineData("負責人遭逮捕，並遭移送。", "友人遭起訴。", "第 115–150 字：起訴[S1]。", "第 1–41 字：逮捕或拘提（是否已執行，請核對原文）；移送[S1]。")]
+    [InlineData("負責人遭逮捕。", "負責人遭逮捕。", "，共 2 處：逮捕或拘提（是否已執行，請核對原文）「負責人遭逮捕」[S1]。")]
+    [InlineData("負責人遭逮捕。", "主任遭逮捕。", "第 1–36、110–145 字：逮捕或拘提（是否已執行，請核對原文）[S1]。")]
+    [InlineData("負責人遭逮捕，並遭移送。", "", "：逮捕或拘提（是否已執行，請核對原文）；移送[S1]。")]
+    public void Events_to_be_checked_are_told_together_for_each_passage_to_open(string first, string second, params string[] told)
+    {
+        var between = string.Concat(Enumerable.Repeat("市府今日說明活動內容。", 12));
+
+        Assert.Equal(told.Select(line => "對象待核，請看原文" + line), Answered(first + between + second)["P12"]!.Split('\n').Where(line => line.StartsWith("對象待核", StringComparison.Ordinal)));
+    }
+
     [Fact]
     public void A_surname_form_is_not_taken_for_the_list_person()
     {

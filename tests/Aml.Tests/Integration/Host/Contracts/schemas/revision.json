@@ -3115,6 +3115,42 @@
                         ]
                       },
                       "default": null
+                    },
+                    "refusalsToCheck": {
+                      "description": "請優先核對：同一人物有未載明是否執行的逮捕或羈押，全文另載同一程序遭駁回或不准；不參與任何判斷。沒有判讀時省略",
+                      "type": [
+                        "array",
+                        "null"
+                      ],
+                      "items": {
+                        "type": [
+                          "object",
+                          "null"
+                        ],
+                        "properties": {
+                          "alleged": {
+                            "description": "未載明是否執行的逮捕或羈押在 events 中的位置，從 0 起",
+                            "type": [
+                              "string",
+                              "integer"
+                            ],
+                            "pattern": "^-?(?:0|[1-9]\\d*)$"
+                          },
+                          "refused": {
+                            "description": "載明駁回或不准的事件在 events 中的位置，從 0 起；該事件可能對象待核，並列不表示是同一人",
+                            "type": [
+                              "string",
+                              "integer"
+                            ],
+                            "pattern": "^-?(?:0|[1-9]\\d*)$"
+                          }
+                        },
+                        "required": [
+                          "alleged",
+                          "refused"
+                        ]
+                      },
+                      "default": null
                     }
                   },
                   "required": [

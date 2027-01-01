@@ -5,7 +5,6 @@ using Aml.Core.IdentityAdjudication.MatchWeights;
 using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.PublicTextReading.Identifiers;
 using Aml.Core.PublicTextReading.NewsModels.Asking;
-using Aml.Core.PublicTextReading.NewsModels.Corrections;
 using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Ids;
 

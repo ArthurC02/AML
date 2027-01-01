@@ -1,7 +1,7 @@
 using System.Text.Json;
 using Aml.Core.Search;
 using Aml.Infra.Persistence;
-using Aml.Services.Cases.CaseJobs;
+using Aml.Services.Cases;
 using Aml.Services.Jobs;
 using Aml.Services.Search;
 using Dapper;

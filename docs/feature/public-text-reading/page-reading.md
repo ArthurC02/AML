@@ -138,7 +138,7 @@ A kept page is never read again, so it stays with its readout after the models a
 
 - It is in the revision's lineage and beside a `MODEL_READ` person. In platform mode it is `UNKNOWN`, since the bank host does not know the platform's version.
 - A re-analysis finds the standing anew; a stored revision never changes.
-- To disable the news models, unset `NewsModels:Directory` and `NewsModels:EvidenceDirectory` (the second alone fails the start) on the host that reads pages, and restart it. Pages read before keep their `MODEL_READ` persons.
+- To disable the news models, unset `NewsModels:Directory` on the host that reads pages, and restart it. Pages read before keep their `MODEL_READ` persons.
 - To see which version read a page, read `lineage.documents[].newsModelVersion` of a revision that used it; without the field no news model read it.
 
 ## Document and keys

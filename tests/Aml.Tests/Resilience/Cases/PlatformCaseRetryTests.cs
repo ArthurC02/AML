@@ -1,7 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using Aml.Core.PublicTextReading.Digest;
-using Aml.Services.Cases.CaseJobs;
+using Aml.Services.Cases;
 using Microsoft.AspNetCore.Mvc.Testing;
 
 namespace Aml.Tests.Resilience.Cases;

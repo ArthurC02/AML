@@ -5,7 +5,7 @@ using Aml.Core.Cases;
 using Aml.Core.Cases.State;
 using Aml.Core.PublicTextReading.Documents;
 using Aml.Hosting.Host;
-using Aml.Services.Cases.CaseJobs;
+using Aml.Services.Cases;
 using Microsoft.AspNetCore.Http.HttpResults;
 using static Aml.Api.Cases.CaseUploads;
 using static Aml.Api.Host.Uploads;

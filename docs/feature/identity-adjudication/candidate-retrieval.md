@@ -1,7 +1,7 @@
 # Candidate retrieval
 
 Decided here: which Profiles, and which persons of a text, become candidates of a Case, and how a name is searched in the list database.
-Code: `src/Aml.Core/PartiesAndLists/Retrieval/ProfileIndex.cs`; a Case's own search is `CaseListSearch` in `src/Aml.Services/Cases/CaseJobs/`.
+Code: `src/Aml.Core/PartiesAndLists/Retrieval/ProfileIndex.cs`; a Case's own search is `CaseListSearch` in `src/Aml.Services/Cases/`.
 Rules: [candidates and Profiles](../../domain/identity-rules.md#candidates-and-profiles). Names are compared by the [name comparison](pair-evidence.md#name-comparison).
 
 ## Where candidates come from

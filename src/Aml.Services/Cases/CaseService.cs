@@ -9,6 +9,7 @@ using Aml.Core.PublicTextReading.Digest;
 using Aml.Core.PublicTextReading.Documents;
 using Aml.Core.SharedKernel;
 using Aml.Services.Host;
+using Aml.Services.Jobs;
 using Aml.Services.Ports;
 using Aml.Services.PublicTextReading.Stages;
 
@@ -69,6 +70,23 @@ public sealed class CaseService(ICaseStore store, TimeProvider clock, TimeZoneIn
         var stored = await store.GetAnalysisAsync(basis.CaseId, effective, ct).ConfigureAwait(false);
         return RevisionChanges.Compare(stored?.Result, analysis);
     }
+}
+
+internal static class BankDay
+{
+    public static DateOnly Today(this TimeProvider clock, TimeZoneInfo bank) => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(clock.GetUtcNow(), bank).DateTime);
+}
+
+public sealed record RevisionWrite(Func<Task>? BeforeWrite, bool IfStageAnswerMissing)
+{
+    public UnreadNews? IfNewsNotRead { get; init; }
+
+    public bool AsksGivenUpNewsAgain { get; init; }
+
+    public JobLease? Ends { get; init; }
+
+    public static RevisionWrite Of(JobAttempt attempt) =>
+        new(attempt.BeforeWrite, IfStageAnswerMissing: attempt.LastAttempt) { IfNewsNotRead = attempt.LastAttempt ? UnreadNews.Pending : null };
 }
 
 internal sealed record ReadingContext(DateOnly AsOf, RevisionWrite Write, IReadOnlyDictionary<string, NewsReading>? Pinned)

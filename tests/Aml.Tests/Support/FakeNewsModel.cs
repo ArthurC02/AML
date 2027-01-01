@@ -1,5 +1,4 @@
 using Aml.Core.PublicTextReading.NewsModels.Asking;
-using Aml.Core.PublicTextReading.NewsModels.Asking.EvidenceModels;
 
 namespace Aml.Tests;
 
@@ -10,8 +9,6 @@ internal sealed class FakeNewsModel(IReadOnlyDictionary<string, string> roles, p
     public int Classifications { get; private set; }
 
     public List<(string Mention, string Sentence)> Asked { get; } = [];
-
-    public IEventEvidenceModels? EventEvidence { get; init; }
 
     public IReadOnlyList<TaggedSpan> Tag(string text)
     {

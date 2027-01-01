@@ -10,7 +10,7 @@ internal sealed record ModelPair(string Directory, JsonElement NerRoot, string[]
 
 internal static class NewsModelDirectory
 {
-    internal const string Ner = "ner", Event = "ev", Model = "model.onnx";
+    private const string Ner = "ner", Event = "ev", Model = "model.onnx";
 
     private static readonly string[] InputsBeyondTheSentence = ["aml_event_document_context", "aml_event_caption_version"];
 
@@ -71,7 +71,7 @@ internal static class NewsModelDirectory
         return [.. Enumerable.Range(0, map.EnumerateObject().Count()).Select(i => map.GetProperty(i.ToString(CultureInfo.InvariantCulture)).GetString()!)];
     }
 
-    internal static string CompleteHash(string file)
+    private static string CompleteHash(string file)
     {
         using var stream = File.OpenRead(file);
         return Convert.ToHexStringLower(SHA256.HashData(stream));

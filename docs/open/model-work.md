@@ -9,7 +9,6 @@ What waits, on whom, and when it is done. The ids are used by `handoff/` and `to
 - **WI-18, a stage set labelled independently of the classifier:** two blind passes, merged. Only then may a language-model fine-tune be tried again. The 40 targets that exist (`AML_DATA/labels/wi18-independent-stage`) were chosen on purpose, for training only: they cannot estimate precision. The user.
 - **WI-22, the register of data copies:** every bundle copy encrypted and in `tools/data/COPIES.md`; after a document is removed, the models that learned it are retrained. The data's owner.
 - Whether events of an earlier matter belong among the current labels: 94 keys in 34 documents await a source review. The labels' owner and the user.
-- The rights to the training text of the paired evidence, before a deployment uses it. The user.
 - The queue of 86 court texts was chosen by a model session that had read them: not blind, approved for no use. The user.
 
 ## Engineering, waiting on something

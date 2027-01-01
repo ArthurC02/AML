@@ -1,5 +1,4 @@
 using Aml.Core.PublicTextReading.NewsModels.Asking;
-using Aml.Core.PublicTextReading.NewsModels.Asking.EvidenceModels;
 using Aml.Services.PublicTextReading.Stages;
 
 namespace Aml.Tests.Unit.PublicTextReading;
@@ -8,8 +7,6 @@ namespace Aml.Tests.Unit.PublicTextReading;
 public sealed class NewsModelMemoTests
 {
     private const string Indicted = "張文華遭起訴。", Detained = "張文華遭羈押。";
-
-    private static NewsModelMemo Memo(FakeEventEvidence? evidence, CancellationToken stop) => new(new FakeNewsModel(new Dictionary<string, string>()) { EventEvidence = evidence }, [], stop);
 
     [Fact]
     public void A_text_is_tagged_once_and_a_question_is_asked_once_whatever_it_is_asked_with()
@@ -42,45 +39,6 @@ public sealed class NewsModelMemoTests
         var answer = Assert.Single(new NewsModelMemo(model, [stored, stored], CancellationToken.None).Events([(mention, sentence)]));
 
         Assert.Equal((expected, question == "the same question" ? 0 : 1), (answer.GetValueOrDefault("Indictment"), model.Classifications));
-    }
-
-    [Fact]
-    public void Without_evidence_models_the_memo_has_none() => Assert.Null(Memo(null, CancellationToken.None).EventEvidence);
-
-    private static readonly Dictionary<string, Action<IEventEvidenceModels>> Members = new()
-    {
-        ["Tokens"] = e => e.Tokens(Indicted),
-        ["Vectors"] = e => e.Vectors(Indicted),
-        ["InEarlierContext"] = e => e.InEarlierContext("張文華", "遭起訴。", "張文華涉詐欺。"),
-        ["SubjectReader"] = e => e.SubjectReader([1], 0),
-        ["CastReader"] = e => e.CastReader([1], 0),
-        ["Participants"] = e => e.Participants([], 0, 0),
-        ["EarlierParticipants"] = e => e.EarlierParticipants([], 0, 0),
-        ["Owner"] = e => e.Owner([], 0),
-        ["Addition"] = e => e.Addition([]),
-    };
-
-    [Theory]
-    [InlineData("Tokens", 2)]
-    [InlineData("Vectors", 1)]
-    [InlineData("InEarlierContext", 1)]
-    [InlineData("SubjectReader", 2)]
-    [InlineData("CastReader", 2)]
-    [InlineData("Participants", 2)]
-    [InlineData("EarlierParticipants", 2)]
-    [InlineData("Owner", 2)]
-    [InlineData("Addition", 2)]
-    public void Only_what_a_page_gives_every_person_alike_is_kept_and_a_stop_is_taken_at_the_next_evidence_call(string member, int asked)
-    {
-        var fake = new FakeEventEvidence();
-        using var stop = new CancellationTokenSource();
-        var evidence = Memo(fake, stop.Token).EventEvidence!;
-
-        for (var i = 0; i < 2; i++) Members[member](evidence);
-        stop.Cancel();
-
-        Assert.Throws<OperationCanceledException>(() => Members[member](evidence));
-        Assert.Equal(asked, fake.CallsTo(member));
     }
 
     [Fact]

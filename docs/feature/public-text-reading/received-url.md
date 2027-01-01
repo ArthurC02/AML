@@ -1,7 +1,7 @@
 # Received URL
 
 How a URL a Case names becomes a page of that Case: the page's fetch job, the job that waits for it, the files it is pinned as, its persons and firms as candidates, and the assessment of a page.
-Code starts at `CaseDocumentsService` (`Services/Cases/CaseJobs`) for the Case and `DocumentReceiver` (`Services/PublicTextReading/Documents`) for the page.
+Code starts at `CaseDocumentsService` (`Services/Cases`) for the Case and `DocumentReceiver` (`Services/PublicTextReading/Documents`) for the page.
 Rules: [source admission](../../domain/source-admission.md) (what a received URL is exempt from, whose news a page is, who is a candidate). How a page is fetched and read: [page reading](page-reading.md).
 
 ## The page

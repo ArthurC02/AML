@@ -31,8 +31,8 @@ public sealed partial class OnnxStageClassifier : IStageReader, IDisposable
     public Task<StageAnswer?> ReadAsync(string text, IReadOnlyList<string> names, TimeSpan timeout, CancellationToken ct)
     {
         var searched = SearchedText.Of(text, names);
-        var normalized = TextFolding.NfkcKeepingLength(searched.Text.Read, false);
-        var forms = searched.Names.Select(n => TextFolding.NfkcKeepingLength(n, false)).Where(f => f.EnumerateRunes().Count() >= MinFormChars).Distinct(StringComparer.Ordinal).ToList();
+        var normalized = TextFolding.NfkcKeepingLength(searched.Text.Read);
+        var forms = searched.Names.Select(n => TextFolding.NfkcKeepingLength(n)).Where(f => f.EnumerateRunes().Count() >= MinFormChars).Distinct(StringComparer.Ordinal).ToList();
         var name = AskedName(forms, searched.Names);
         var budget = maxLength - 3 - Math.Min(MaxNameTokens, Encode(name).Count);
         var evidence = new StageEvidence(normalized, forms).Within(budget, s => Encode(s).Count);
@@ -42,7 +42,7 @@ public sealed partial class OnnxStageClassifier : IStageReader, IDisposable
     private static string AskedName(List<string> forms, IReadOnlyList<string> names)
     {
         if (forms.Count > 0) return forms[0];
-        return names.Count > 0 ? TextFolding.NfkcKeepingLength(names[0], false) : "";
+        return names.Count > 0 ? TextFolding.NfkcKeepingLength(names[0]) : "";
     }
 
     internal LegalStage Classify(string name, string evidence)

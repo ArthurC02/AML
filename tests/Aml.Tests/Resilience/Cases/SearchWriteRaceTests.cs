@@ -3,7 +3,6 @@ using Aml.Core.Cases.State;
 using Aml.Core.Search;
 using Aml.Infra.Cases.Txt;
 using Aml.Services.Cases;
-using Aml.Services.Cases.CaseJobs;
 using Aml.Services.Ports;
 using Dapper;
 

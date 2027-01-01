@@ -170,23 +170,4 @@ public class NewsModelCaseTests : ServiceTestBase
         Assert.Matches(@"^ner:[0-9a-f]{12}\S* ev:[0-9a-f]{12}", withModels.Lineage!.NewsModelVersion);
         Assert.Equal(readout.Version, withModels.Lineage.NewsModelVersion);
     }
-
-    [Fact]
-    public async Task The_paired_evidence_bundle_reads_a_case_and_leaves_it_as_it_is()
-    {
-        var directory = Environment.GetEnvironmentVariable("AML_NEWS_MODELS");
-        var evidence = Environment.GetEnvironmentVariable("AML_EVENT_EVIDENCE");
-        Assert.SkipWhen(string.IsNullOrEmpty(directory) || string.IsNullOrEmpty(evidence),
-            "AML_NEWS_MODELS or AML_EVENT_EVIDENCE is not set: the models and the evidence bundle are outside the repository");
-        var files = IndictedCase();
-        using var model = new OnnxNewsModel(directory!, evidence);
-
-        var rulesOnly = await Analyse(files, null, "rules");
-        var withModels = await Analyse(files, model, "evidence");
-
-        AssertSameCase(rulesOnly, withModels);
-        Assert.Contains(" evidence:", withModels.Lineage!.NewsModelVersion, StringComparison.Ordinal);
-        var first = Assert.Single(withModels.Explanation!.Alerts).NewsDigests[0].Model!.Entities[0];
-        Assert.Equal(("林美玲", true), (first.Name, first.ProfileName));
-    }
 }

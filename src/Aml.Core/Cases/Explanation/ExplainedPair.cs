@@ -4,6 +4,7 @@ using Aml.Core.Cases.Assessment;
 using Aml.Core.Cases.Codes;
 using Aml.Core.Cases.Conditions;
 using Aml.Core.IdentityAdjudication;
+using Aml.Core.IdentityAdjudication.MatchWeights;
 using Aml.Core.IdentityAdjudication.PairEvidence;
 using Aml.Core.IdentityAdjudication.PairEvidence.PairDates;
 using Aml.Core.PartiesAndLists.Parties;
@@ -189,10 +190,10 @@ internal sealed class ExplainedPair
         var weights = _analysed.Rules.MatchWeight;
         static string Bits(double x) => x.ToString("0.00", CultureInfo.InvariantCulture);
         string Terms(Func<MatchWeightTerm, bool> counted) => Join(weight.Terms.Where(counted)
-            .Select(t => WeightTerm(EnumCodes.TryParseCode<EvidenceGroup>(t.Level.Split(':')[0], out var group) ? CodeCatalog.Table.Name(group) : t.Level, Bits(t.Weight), t)));
+            .Select(t => WeightTerm(CodeCatalog.Table.Name(FellegiSunter.GroupOf(t.Level)), Bits(t.Weight), t)));
         return _identity.Basis() switch
         {
-            IdentityBasis.NoMatchByWeight => SummarySentences.NoMatchByWeight(Terms(t => t.Weight <= weights.InformativeNegativeWeight))
+            IdentityBasis.NoMatchByWeight => SummarySentences.NoMatchByWeight(Terms(weights.WeighsAgainst))
                 + TotalWeight(Bits(weight.Total), weights.NoMatchAtOrBelow is { } low ? NotAbove(Bits(low)) : "", weight.ParameterVersion),
             IdentityBasis.MatchByWeight => MatchByWeightTerms(Terms(t => t.Weight > 0))
                 + TotalWeight(Bits(weight.Total), weights.MatchAtOrAbove is { } high ? NotBelow(Bits(high)) : "", weight.ParameterVersion),

@@ -12,7 +12,7 @@ internal sealed record WeighedPair(MatchWeight Weight, ComparedPair Pair, Felleg
         Parameters.MatchAtOrAbove is { } threshold && Weight.Total >= threshold
         && Pair.Evidence.Values.Any(v => v.IsSupport && v.Strength >= Parameters.MatchSupportStrength && Parameters.DiscriminatingGroups.Contains(v.Group))
         && !Pair.BlocksMatch()
-        && !Weight.Terms.Any(WeighsAgainst)
+        && !Weight.Terms.Any(Parameters.WeighsAgainst)
         && SourcesSound();
 
     internal bool NoMatchHolds() => EnoughWeighsAgainst() && !NegativesRestOnOneDocument();
@@ -31,16 +31,14 @@ internal sealed record WeighedPair(MatchWeight Weight, ComparedPair Pair, Felleg
 
     private bool EnoughWeighsAgainst() =>
         Parameters.NoMatchAtOrBelow is { } threshold && Weight.Total <= threshold
-        && Weight.Terms.Count(WeighsAgainst) >= Parameters.MinimumNegativeGroups
+        && Weight.Terms.Count(Parameters.WeighsAgainst) >= Parameters.MinimumNegativeGroups
         && !Pair.Evidence.HasSupport(Strength.Medium)
         && SourcesSound();
 
     private List<Evidence> AgainstBesideName() =>
-        Weight.Terms.Where(t => t.Restates is null && WeighsAgainst(t))
+        Weight.Terms.Where(t => t.Restates is null && Parameters.WeighsAgainst(t))
             .Select(t => Pair.Evidence.GetValueOrDefault(FellegiSunter.GroupOf(t.Level))).OfType<Evidence>()
             .Where(v => v.Group != EvidenceGroup.Name).ToList();
-
-    private bool WeighsAgainst(MatchWeightTerm term) => term.Weight <= Parameters.InformativeNegativeWeight;
 
     private bool SourcesSound() =>
         !Pair.Candidate.Ids.Suspect && !Pair.Profile.IsSuspect()

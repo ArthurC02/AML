@@ -1,7 +1,7 @@
 using Aml.Core.Cases.Codes;
 using Aml.Core.PartiesAndLists.Retrieval;
 using Aml.Core.PublicTextReading.Stages;
-using Aml.Services.Cases.CaseJobs;
+using Aml.Services.Cases;
 using Aml.Services.Jobs;
 using Aml.Services.PublicTextReading.Stages;
 using Aml.Services.Search;

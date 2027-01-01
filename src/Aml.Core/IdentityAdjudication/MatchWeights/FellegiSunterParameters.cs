@@ -51,6 +51,8 @@ public sealed record FellegiSunterParameters
 
     public static IReadOnlyList<string> EarlierDefaultVersions { get; } = ["fs-shadow-0.1", "fs-calibration-0.1", "fs-calibration-0.2", "fs-placeholder-0.3", "fs-synthetic-2"];
 
+    internal bool WeighsAgainst(MatchWeightTerm term) => term.Weight <= InformativeNegativeWeight;
+
     public FellegiSunterParameters Validated()
     {
         if (ReferenceEquals(Levels, NoLevelsGiven)) return (this with { Levels = Default.Levels }).Validated();

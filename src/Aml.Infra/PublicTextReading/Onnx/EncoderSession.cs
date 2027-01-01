@@ -14,16 +14,12 @@ internal static class EncoderSession
         return options;
     }
 
-    internal static T[] OpenAll<T>(IReadOnlyList<Func<T>> factories, Action<T, int>? check = null) where T : IDisposable
+    internal static T[] OpenAll<T>(IReadOnlyList<Func<T>> factories) where T : IDisposable
     {
         var opened = new List<T>(factories.Count);
         try
         {
-            foreach (var open in factories)
-            {
-                opened.Add(open());
-                check?.Invoke(opened[^1], opened.Count - 1);
-            }
+            foreach (var open in factories) opened.Add(open());
             return [.. opened];
         }
         catch

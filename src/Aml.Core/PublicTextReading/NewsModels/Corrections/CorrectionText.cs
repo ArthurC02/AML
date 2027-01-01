@@ -15,6 +15,4 @@ internal static class CorrectionText
     internal const char ExceptMark = '除';
     internal const char RemainderMark = '餘';
     internal const char AndOthersMark = '等';
-    internal const char HouseholdMark = '戶';
-    internal const char OffenderMark = '犯';
 }

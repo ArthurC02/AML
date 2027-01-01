@@ -24,32 +24,13 @@ public sealed class EncoderSessionOpenAllTests
     }
 
     [Fact]
-    public void When_a_check_fails_the_one_it_checked_is_disposed_with_those_before_and_none_after_is_opened()
-    {
-        Opened first = new(), second = new();
-        var asked = 0;
-
-        Assert.Throws<InvalidDataException>(() => EncoderSession.OpenAll<Opened>([() => first, () => second, () => { asked++; return new(); }],
-            (_, i) => Fail(i == 1)));
-
-        Assert.Equal((1, 1, 0), (first.Disposals, second.Disposals, asked));
-    }
-
-    private static void Fail(bool fails)
-    {
-        if (fails) throw new InvalidDataException("second");
-    }
-
-    [Fact]
     public void When_all_open_they_are_given_in_order_and_none_is_disposed()
     {
         Opened first = new(), second = new();
-        var checkedAt = new List<int>();
 
-        var opened = EncoderSession.OpenAll<Opened>([() => first, () => second], (_, i) => checkedAt.Add(i));
+        var opened = EncoderSession.OpenAll<Opened>([() => first, () => second]);
 
         Assert.Equal([first, second], opened);
-        Assert.Equal([0, 1], checkedAt);
         Assert.Equal((0, 0), (first.Disposals, second.Disposals));
     }
 }

@@ -21,7 +21,8 @@ public class EventQuestionsTests
     [InlineData("王明遭檢方起訴。", "1:王明")]
     public void A_name_inside_another_persons_longer_name_is_not_named_there(string sentence, string named)
     {
-        var asked = EventQuestions.Asked([sentence], [ParticipantInputs.Suspect("王明華"), ParticipantInputs.Suspect("王明")], release: false);
+        TaggedEntity[] people = [new("王明華", ["王明華"], Suspect, 1), new("王明", ["王明"], Suspect, 1)];
+        var asked = EventQuestions.Asked([sentence], people, release: false);
         Assert.Equal(named, string.Join(",", asked.Where(q => !q.Whole).Select(q => $"{q.Entity}:{q.Form}")));
     }
 

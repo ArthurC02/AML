@@ -1,7 +1,6 @@
 using Aml.Core.PublicTextReading.Digest;
 using Aml.Core.PublicTextReading.NamedPersons;
 using Aml.Core.PublicTextReading.NewsModels.Asking;
-using Aml.Core.PublicTextReading.NewsModels.Corrections;
 
 internal static class NameEvaluation
 {

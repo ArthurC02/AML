@@ -2,7 +2,7 @@ using System.Runtime.CompilerServices;
 using Aml.Core.Cases;
 using Aml.Core.PublicTextReading.Documents;
 using Aml.Core.Search;
-using Aml.Services.Cases.CaseJobs;
+using Aml.Services.Cases;
 using Aml.Services.PublicTextReading.Documents;
 using Aml.Services.Search;
 

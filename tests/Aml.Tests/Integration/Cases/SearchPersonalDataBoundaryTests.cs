@@ -6,7 +6,7 @@ using Aml.Core.Cases.State;
 using Aml.Core.PartiesAndLists.Retrieval;
 using Aml.Core.Search;
 using Aml.Infra.Search.Gemini;
-using Aml.Services.Cases.CaseJobs;
+using Aml.Services.Cases;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;

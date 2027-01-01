@@ -1,5 +1,4 @@
 using System.Runtime.InteropServices;
-using Aml.Core.PublicTextReading.NewsModels.Asking.EvidenceModels;
 
 namespace Aml.Infra.PublicTextReading.Onnx.NewsModels.Tagging;
 

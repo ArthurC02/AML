@@ -4,7 +4,7 @@ using Aml.Core.PartiesAndLists.Retrieval;
 using Aml.Core.PublicTextReading.Documents;
 using Aml.Core.Search;
 using Aml.Infra.Cases.Txt;
-using Aml.Services.Cases.CaseJobs;
+using Aml.Services.Cases;
 using Aml.Services.Ports;
 using Aml.Services.PublicTextReading.Documents;
 

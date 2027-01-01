@@ -9,5 +9,4 @@ PublicTextReading.Lookups
 PublicTextReading.Judgments
 Search
 Cases
-Cases.CaseJobs
 Cases.Intake

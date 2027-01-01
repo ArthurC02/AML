@@ -2,7 +2,7 @@ using Aml.Core.Cases;
 using Aml.Core.PartiesAndLists.Retrieval;
 using Aml.Core.PublicTextReading.Documents;
 using Aml.Core.SharedKernel;
-using Aml.Services.Cases.CaseJobs;
+using Aml.Services.Cases;
 using Aml.Services.Jobs;
 using Aml.Services.Ports;
 

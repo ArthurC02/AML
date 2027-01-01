@@ -3,7 +3,6 @@ using Aml.Core.Cases.State;
 using Aml.Infra.Cases.Persistence;
 using Aml.Infra.Persistence;
 using Aml.Services.Cases;
-using Aml.Services.Cases.CaseJobs;
 using Aml.Services.Jobs;
 
 namespace Aml.Tests.Resilience.Cases;

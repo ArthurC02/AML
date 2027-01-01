@@ -1,7 +1,7 @@
 # Court judgments
 
 How the platform collects court judgments from the Judicial Yuan's open data, when a day counts as covered, and how a Case looks its customer up in them.
-Code starts at `JudgmentCollector` and `JudgmentSettling` (`Services/PublicTextReading/Judgments`), `JudgmentApi` (`Infra/PublicTextReading/JudicialYuan`) and `CaseLookupJob` (`Services/Cases/CaseJobs`).
+Code starts at `JudgmentCollector` and `JudgmentSettling` (`Services/PublicTextReading/Judgments`), `JudgmentApi` (`Infra/PublicTextReading/JudicialYuan`) and `CaseLookupJob` (`Services/Cases`).
 Rules: [source admission](../../domain/source-admission.md) (what a lookup may add and take away) and [judgment coverage](../../domain/contexts-and-boundaries.md#terms). Schedule, queue and secrets: [the platform on GCP](../platform/on-gcp.md).
 
 ## The source

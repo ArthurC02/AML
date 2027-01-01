@@ -7,7 +7,6 @@ using Aml.Core.PartiesAndLists.Retrieval;
 using Aml.Core.SharedKernel;
 using Aml.Infra.Cases.Txt;
 using Aml.Services.Cases;
-using Aml.Services.Cases.CaseJobs;
 using static Aml.Tests.ListSearchFiles;
 
 namespace Aml.Tests.Integration.Cases;

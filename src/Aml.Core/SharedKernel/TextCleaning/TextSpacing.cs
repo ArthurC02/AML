@@ -11,15 +11,6 @@ public static partial class TextSpacing
 
     public static string RemoveWhiteSpace(string s) => string.Concat(s.Where(c => !char.IsWhiteSpace(c)));
 
-    public static int[] NonWhiteSpaceBefore(string s)
-    {
-        var counts = new int[s.Length + 1];
-        for (var i = 0; i < s.Length; i++) counts[i + 1] = counts[i] + (char.IsWhiteSpace(s[i]) ? 0 : 1);
-        return counts;
-    }
-
-    public static string TrimEndFullStops(string s) => s.TrimEnd('。', '！', '？');
-
     public static string RemoveWhiteSpaceAndInformationSeparators(string s) =>
         string.Concat(s.Where(c => !TextCharacters.IsWhiteSpaceOrInformationSeparator(c)));
 

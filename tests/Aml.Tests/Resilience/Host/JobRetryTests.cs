@@ -1,6 +1,6 @@
 using System.Reflection;
 using Aml.Infra.Jobs;
-using Aml.Services.Cases.CaseJobs;
+using Aml.Services.Cases;
 using Aml.Services.Jobs;
 using Aml.Services.Ports;
 using Dapper;

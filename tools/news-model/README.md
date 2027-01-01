@@ -132,7 +132,7 @@ NER20 / event43; its frozen inputs (paths relative to `AML_TRAIN`) hash:
 
 The runtime side of the contract is guarded by `tests/Aml.Tests/Integration/PublicTextReading/NewsModelTokensTests.cs` (tokens,
 offsets), `tests/Aml.Tests/Unit/PublicTextReading/DocumentRolesTests.cs` (role adjustment) and
-`tests/Aml.Tests/Integration/PublicTextReading/EventEvidenceFilesTests.cs` (a checkpoint that reads more than the sentence is refused).
+`tests/Aml.Tests/Integration/PublicTextReading/EventModelConfigTests.cs` (a checkpoint that reads more than the sentence is refused).
 
 ## External inputs
 Keep the bundled `dev.jsonl` because its writer is unknown. The external `prep_dev2.py` builds `data-dev2`. Do not reconstruct either development split from current labels.

@@ -1,7 +1,7 @@
 # Grounding search
 
 How the system searches the web for the customer: the queries, the provider, the filtering of results, and the `SEARCH_WEB` job that brings the pages found into the Case.
-Code starts at `SearchQueries` (`Core/Search/SearchRules.cs`), `SearchService` and `GroundingSearch` (`Services/Search`), `CaseSearchJob` (`Services/Cases/CaseJobs`) and `GeminiWebSearch` (`Infra/Search/Gemini`).
+Code starts at `SearchQueries` (`Core/Search/SearchRules.cs`), `SearchService` and `GroundingSearch` (`Services/Search`), `CaseSearchJob` (`Services/Cases`) and `GeminiWebSearch` (`Infra/Search/Gemini`).
 Rules: [source admission](../../domain/source-admission.md) (order of the sources, allowlist, found-page gate) and [what a query may hold](../../domain/contexts-and-boundaries.md#queries). A found page is read as any page: [page reading](../public-text-reading/page-reading.md).
 
 ## Who does what

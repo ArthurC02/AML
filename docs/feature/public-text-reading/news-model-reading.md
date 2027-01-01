@@ -1,6 +1,6 @@
 # News model reading
 
-Decided here: what the two news models, the optional paired evidence and the language model's article facts read from a news text, and how their answers are corrected.
+Decided here: what the two news models and the language model's article facts read from a news text, and how their answers are corrected.
 Code: `Core/PublicTextReading/NewsModels/NewsModelReading`, `Infra/PublicTextReading/Onnx/NewsModels/OnnxNewsModel`; article facts: `Core/PublicTextReading/Digest/ArticleFacts`.
 Beside it: which models are kept, and what each rule gained, is [news models](../../models/news-models.md#reader-rules); the digest that carries the readout is [news digest](news-digest.md).
 
@@ -20,7 +20,7 @@ Beside it: which models are kept, and what each rule gained, is [news models](..
 
 ## From spans to entities
 
-`Corrections/TaggedEntities` corrects the tagger's known errors. **The steps run in a fixed order, each reading what those before it left, so reordering them changes who is joined.**
+`Asking/TaggedEntities` corrects the tagger's known errors. **The steps run in a fixed order, each reading what those before it left, so reordering them changes who is joined.**
 
 - Quote marks, brackets and a role word before the name are stripped while two characters or more remain. A one-character span and an organisation ending in 戶 (帳戶) are dropped.
 - A well-formed name is two to four ideographs opening with a common surname. One that holds exactly one other well-formed name of three or more characters is its form (王大明等). A two-character name inside a three-character one stays apart (王明, 王明華), unless the third character is one that follows a name (王明涉, 王明犯).
@@ -68,21 +68,6 @@ A text is asked at most `EventQuestions.MaxClassifications` questions: named and
 - Known limit: a quote can omit the context that names the person.
 - Event questions run one at a time: on a CPU that is faster than padded batches.
 - Long texts with many suspects can come close to `Batch:Timeout`.
-
-## Paired evidence (opt-in)
-
-An optional second reading, off by default ([why](../../decisions/sources-and-api.md)): further models say which person each event is about, and `PairedEvidenceReading` decides which events each person lists. The models stand behind the port `IEventEvidenceModels`.
-
-- **Setting.** `NewsModels:EvidenceDirectory` is read only with `NewsModels:Directory`; set alone it fails the start. The news model's version then also names the bundle.
-- **The bundle** (`EventEvidenceDirectory`) lies outside the repository. Its manifest `evidence.json` gives the SHA-256 of every file and of the two models of the pair it was made with. A missing file, another hash or an unexpected input or output stops the load, naming the file.
-- The features, their order, the word lists, the label order, the token windows and every cut are what the models were trained with: a change to any of them needs new models. Two traps:
-  - the order of the groups in `WordClasses.Lexical` is the trained class numbering, so a group may be neither moved, inserted nor removed;
-  - a word group of `SentenceMarks.Words` that gives no mark is still needed, because it keeps a marking word that overlaps it from being read (不服 in 不服刑事判決 keeps 服刑 from marking an earlier case).
-- **What it decides.** With Profile names, the events of the Profile person; without, those of every entity alone. A listed label the readings do not keep is removed. A decided label nobody lists is added with the highest probability of the evidence that admits it, never under 0.40, so it is not always a measured probability; without a quote it is not added.
-- The cast reader is not asked past `PersonCodes.MaxNames` or with two entities of one name.
-- **Failures.** Every failure of a model call is `InvalidDataException`, the port's one declared failure. A shared input that fails, or a document past `EvidenceBounds`, is read without the evidence; a person whose own inputs fail keeps what the ordinary reading listed.
-- **Cost.** It adds tens of seconds a document on a CPU, minutes for a long one, within the same `Batch:Timeout`. The worst case is a document the evidence cannot read: its events are listed a second time after whatever was asked before it stopped.
-- **Parity.** `OnnxEventEvidenceParityTests` runs only with `AML_NEWS_MODELS` (the pair) and `AML_EVENT_EVIDENCE` (the bundle) set, and compares answers only with `AML_EVENT_EVIDENCE_PARITY` (the answers exported beside the models) too.
 
 ## Article facts
 

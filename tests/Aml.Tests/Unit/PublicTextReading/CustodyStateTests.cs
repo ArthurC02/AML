@@ -76,7 +76,7 @@ public sealed class CustodyStateTests
     [InlineData("如法院裁定羈押王大明，王大明當晚送押。")]
     [InlineData("法院是否裁定羈押王大明，王大明當晚送押。")]
     public void A_step_that_names_nobody_is_carried_out_only_after_a_grant_or_an_execution_of_the_same_person(string news) =>
-        Assert.DoesNotContain(Read(news).Events, e => e.Actor is not null && e.ProcedureStates?.Contains(ProcedureState.Executed) == true);
+        Assert.DoesNotContain(Digest(news).Events, e => e.Actor is not null && e.ProcedureStates?.Contains(ProcedureState.Executed) == true);
 
     [Theory]
     [InlineData("檢方聲請羈押王大明，法院裁定羈押，當晚送押。", "Detention Requested 王大明", "Detention Granted,Executed 王大明")]
@@ -119,9 +119,9 @@ public sealed class CustodyStateTests
     [InlineData("法院駁回羈押王大明的聲請改以十萬元交保。", ProcedureState.Refused)]
     public void A_request_is_told_of_the_procedure_it_asks_for_alone(string news, ProcedureState expected)
     {
-        var read = Read(news);
-        Assert.Equal([expected], read.Events.Where(e => e.Type == NewsEventType.Detention).SelectMany(e => e.ProcedureStates ?? []));
-        var summary = string.Join('\n', read.Cite(new("N1", "標題", "某報", null, news), "S1").Summary);
+        var digest = Digest(news);
+        Assert.Equal([expected], digest.Events.Where(e => e.Type == NewsEventType.Detention).SelectMany(e => e.ProcedureStates ?? []));
+        var summary = string.Join('\n', digest.Summary);
         Assert.Equal(expected == ProcedureState.Requested, summary.Contains("聲請羈押", StringComparison.Ordinal));
         Assert.Equal(expected == ProcedureState.Refused, summary.Contains("未羈押", StringComparison.Ordinal));
     }
@@ -130,21 +130,19 @@ public sealed class CustodyStateTests
     public void Kinds_of_events_past_the_eighth_are_cut_and_no_state_of_custody_takes_the_place_of_one()
     {
         const string kinds = "王大明遭約談。王大明遭起訴。王大明遭通緝。王大明遭逮捕。王大明遭移送。王大明遭交保。王大明遭法院裁定羈押。王大明隨後送押。王大明遭羈押。王大明遭引渡。王大明遭搜索。";
-        var line = Read(kinds).Cite(new("N1", "標題", "某報", null, kinds), "S1").Summary[^1];
+        var line = Digest(kinds).Summary[^1];
         Assert.Contains("羈押（報導載明准許，非執行）；羈押（報導載明已執行）；", line, StringComparison.Ordinal);
         Assert.DoesNotContain("；羈押（是否已執行", line, StringComparison.Ordinal);
-        Assert.EndsWith("；遣返或引渡[S1]。", line, StringComparison.Ordinal);
+        Assert.EndsWith("；遣返或引渡[S2]。", line, StringComparison.Ordinal);
     }
 
     [Theory]
-    [InlineData("王大明遭裁定羈押，當晚送押。", "王大明：羈押（報導載明准許，非執行）、羈押（報導載明已執行）[S1]。")]
-    [InlineData("法院裁定羈押王大明。王大明隨後送押。", "王大明：羈押（報導載明准許，非執行）；羈押（報導載明已執行）[S1]。")]
-    [InlineData("检察院对王大明不批准逮捕。", "王大明：未逮捕或拘提（報導載明駁回或不准）[S1]。")]
-    [InlineData("公安机关对王大明提请批准逮捕。", "王大明：聲請逮捕或拘提（僅聲請，非裁定）[S1]。")]
-    [InlineData("法院裁准羈押王大明之聲請。", "王大明：羈押（報導載明准許，非執行）[S1]。")]
-    [InlineData("王大明遭羈押。", "王大明：羈押（是否已執行，請核對原文）[S1]。")]
+    [InlineData("王大明遭裁定羈押，當晚送押。", "王大明：羈押（報導載明准許，非執行）、羈押（報導載明已執行）[S2]。")]
+    [InlineData("法院裁定羈押王大明。王大明隨後送押。", "王大明：羈押（報導載明准許，非執行）；羈押（報導載明已執行）[S2]。")]
+    [InlineData("检察院对王大明不批准逮捕。", "王大明：未逮捕或拘提（報導載明駁回或不准）[S2]。")]
+    [InlineData("公安机关对王大明提请批准逮捕。", "王大明：聲請逮捕或拘提（僅聲請，非裁定）[S2]。")]
+    [InlineData("法院裁准羈押王大明之聲請。", "王大明：羈押（報導載明准許，非執行）[S2]。")]
+    [InlineData("王大明遭羈押。", "王大明：羈押（是否已執行，請核對原文）[S2]。")]
     public void The_summary_tells_an_earlier_step_beside_the_later_one_and_never_the_one_for_the_other(string news, string line) =>
-        Assert.Contains(line, Read(news).Cite(new("N1", "標題", "某報", null, news), "S1").Summary);
-
-    private static NewsDigestReading Read(string news) => NewsDigests.ReadDigest(new(news), ["王大明"]);
+        Assert.Contains(line, Digest(news).Summary);
 }

@@ -8,7 +8,6 @@ using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.PartiesAndLists.Retrieval;
 using Aml.Core.PublicTextReading.Digest;
 using Aml.Core.PublicTextReading.NewsModels;
-using Aml.Core.PublicTextReading.NewsModels.Asking.EvidenceModels;
 using Aml.Core.PublicTextReading.Documents;
 using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Dates;
@@ -43,7 +42,7 @@ public sealed class UnitWarmUp
         var input = new CaseInput(subject, [new CandidateRow("王大明", new("1"), null)], new Dictionary<ProfileId, SourceProfile> { [new("1")] = profile },
             new Dictionary<ProfileId, IReadOnlyList<NewsItem>>(), [], Documents: [record]);
         WarmCaseAnswers(input, asOf);
-        WarmPairedEvidence();
+        WarmNewsReading();
         WarmPlatformDocuments();
         _ = RealShapeFiles.Read();
     }
@@ -76,21 +75,10 @@ public sealed class UnitWarmUp
             "text/html", "詐欺案", DateTimeOffset.UnixEpoch, "C0FFEE", page.Text, DocumentReadings.Read(new(id, page.Text), null).Persons, []);
     }
 
-    private static void WarmPairedEvidence()
+    private static void WarmNewsReading()
     {
-        static List<TextToken> Characters(string t) => [.. t.Select((c, i) => (c, i)).Where(x => !char.IsWhiteSpace(x.c)).Select(x => new TextToken(100000 + x.c, x.i, x.i + 1))];
-        var evidence = new FakeEventEvidence
-        {
-            OnTokens = Characters,
-            OnVectors = t => new(Characters(t), new sbyte[Characters(t).Count * TokenVectors.Width]),
-            OnParticipants = (_, n, p) => ([.. Enumerable.Repeat(.5f, n * p)], new float[n]),
-            OnEarlierParticipants = (_, n, p) => [.. Enumerable.Repeat(.5f, n * p)],
-        };
         var model = new FakeNewsModel(new Dictionary<string, string> { ["張文華"] = "PER-Suspect", ["李大明"] = "PER-Suspect", ["檢方"] = "ORG-Other" },
-            ("張文華", "逮捕", "Arrest", .3f), ("李大明", "起訴", "Indictment", .9f))
-        {
-            EventEvidence = evidence,
-        };
+            ("張文華", "逮捕", "Arrest", .3f), ("李大明", "起訴", "Indictment", .9f));
         const string text = "張文華與李大明共同涉嫌詐欺，遭檢方起訴。法院裁定張文華羈押，李大明以十萬元交保。隨後警方另案逮捕。";
         _ = NewsModelReading.Read(text, ["張文華"], model);
         _ = NewsModelReading.Read(text, [], model);

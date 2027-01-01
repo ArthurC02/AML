@@ -4,7 +4,7 @@ using Aml.Core.PublicTextReading.Documents;
 using Aml.Infra.PublicTextReading.Persistence;
 using Aml.Infra.PublicTextReading.Web;
 using Aml.Infra.PublicTextReading.Web.Fetch;
-using Aml.Services.Cases.CaseJobs;
+using Aml.Services.Cases;
 using Aml.Services.Jobs;
 using Dapper;
 

@@ -25,13 +25,11 @@ These tests skip where their variables are unset, so CI never runs them. Run the
 | Variables | Tests switched on |
 |---|---|
 | `AML_NEWS_MODELS=<dir with ner/ and ev/>` | `NewsModelCaseTests`, `SyntheticDocumentCaseTests`, `SyntheticDocumentTests` |
-| the same with `AML_EVENT_EVIDENCE=<paired-evidence dir>` | `OnnxEventEvidenceParityTests` and the paired-evidence case of `NewsModelCaseTests`; `AML_EVENT_EVIDENCE_PARITY=<exported answers>` also compares each evidence model with its exported answers |
 | `AML_STAGE_MODEL=<classifier onnx dir>` | `StageReaderCaseTests`; with `AML_STAGE_PARITY_ROWS` and `AML_STAGE_PARITY_PRED`, `OnnxStageClassifierParityTests` |
 | `AML_EMBEDDING_DIRECTORY` (or `StageModels__EmbeddingDirectory`) with `AML_SECOND_LOOK_EMBED_PARITY=<rows>` | `SecondLookParityTests`, tokens and floats; its live part needs `AML_SECOND_LOOK_PARITY_ROWS`, `StageModels__LlmUrl` and `StageModels__LlmModel` |
 
 - The baseline: `AML_STAGE_MODEL` is `AML_TRAIN/downloads/aml47/onnx`, `AML_NEWS_MODELS` is `AML_TRAIN/measurements/aml43-pair`, the parity rows are `AML_TRAIN/stage-clf/data/dev.jsonl` and the predictions `AML_TRAIN/downloads/aml47/out/pred-dev-e4.jsonl`.
 - A classifier candidate brings its own development rows and the predictions of its exported checkpoint, in the same order.
-- Run the baseline with the evidence variables unset; the paired evidence needs its own tagger, so test it in a separate shell ([paired evidence](news-models.md#paired-evidence)).
 - Where `rtk` is installed, `rtk proxy dotnet test` shows the real result.
 
 ## Data

@@ -8,7 +8,6 @@ using Aml.Infra.PartiesAndLists.Persistence;
 using Aml.Infra.PartiesAndLists.Txt;
 using Aml.Infra.Persistence;
 using Aml.Services.Cases;
-using Aml.Services.Cases.CaseJobs;
 using Aml.Services.Ports;
 using Aml.Services.PublicTextReading.Stages;
 

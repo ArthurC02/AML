@@ -1,4 +1,4 @@
-using Aml.Core.PublicTextReading.NewsModels.Asking.EvidenceModels;
+using Aml.Infra.PublicTextReading.Onnx;
 using Aml.Infra.PublicTextReading.Onnx.NewsModels.Tagging;
 
 namespace Aml.Tests.Unit.PublicTextReading;

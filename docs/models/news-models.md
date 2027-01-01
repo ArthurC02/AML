@@ -71,16 +71,19 @@ For blind readings of who owns a step. The unit is one occurrence of a procedure
 - What the pair was trained on and what can be rebuilt: [tools/news-model](../../tools/news-model/README.md).
 - The retained event model uses CLS pooling. Native inference goes through `event_pooling.event_logits`, which reads the saved mode; loading plain `BertForSequenceClassification` weights does not. The runtime refuses an event model with document-context or caption inputs (`NewsModelDirectory`).
 
-### Paired evidence
+### What a Case gets from each model
 
-The optional second reading is off by default ([why](../decisions/sources-and-api.md)).
+- **The tagger** finds people the rules miss on a received page: 35 of 35 against 4 of 35 on 14 synthetic articles, and the customer was found and sent to review in 14 of them against 4. It wrongly called 18 of the 35 people victims; the report prints no such role.
+- **The event model** changes no decision. The report tells its events only when the rules read no event in the whole article, and that happened in none of the 91 development articles with a Profile (one of 30 synthetic ones). The prompt to check two states of one step never fired.
+- What the report leaves out: readings of a Profile person for whom the rules assign no event although the labels hold one. The model's labels for these, on sets the pair was chosen on, so flattering to it:
 
-- Its readers consume people and roles from the tagger, so the bundle is measured only with **NER568 and event43** together. Keep the loader's hash check; another tagger needs its own evaluation.
-- It scores above the retained pair (497 / 46 / 48 and 341 / 27 / 17) and does not pass either. It finds more and adds a few false facts, and its rules were chosen on these same sets, so its gain on unseen text is unknown.
-- It takes tens of seconds a reading, minutes for a long document.
-- To rebuild the bundle: copy `provenance.json`, `embedding.onnx`, `participant.onnx` and `downstack/out/model.json` into an empty sibling of `wi07-live536` and run its `bundle.py` there, with the pair's exports in place. It verifies the pinned provenance and writes the bundle with `evidence.json`.
-- The rights to its training text must be confirmed before a deployment uses it.
-- Locations below `AML_TRAIN/measurements`: pair `wi07-joint568/ner568-event43`, evidence `wi07-live536/evidence`. `Aml.NewsEval wi07 paired` checks parity with the reference; the tests are `OnnxEventEvidenceParityTests` ([variables](training.md#model-enabled-tests-before-adoption)).
+| | dev | dev2 |
+|---|---:|---:|
+| Profile readings with a labelled procedure and no event of the person by the rules, of all | 64 of 176 | 41 of 125 |
+| of these, at least one procedure right by the model | 61 | 34 |
+| TP / FP / FN of its labels, over every reading without an event by the rules | 159 / 12 / 40 | 87 / 8 / 24 |
+
+- Time a received page, on synthetic articles: rules 24 ms, with the tagger 218 ms, with both 849 ms.
 
 ## Reader rules
 
@@ -171,6 +174,7 @@ Do not repeat one of these without a new observation that makes a different resu
 - Dropping a detention request because a grant or refusal also stands: a later request may be pending.
 - Suppressing an unnamed suspect beside a higher-scored named one: it loses more than it removes.
 - Gemma 12B as owner filter, owner proposer or event reader: no better at whose step it is.
+- Paired evidence: a second reading in which seven further models (token embedding, earlier context, subject and cast readers, current and earlier participants, owner) and an addition scorer settled whose each event is. With a tagger of its own it scored 497 / 46 / 48 on dev and 341 / 27 / 17 on dev2, against the retained pair's 480 / 42 / 65 and 324 / 24 / 34: not past the gate, and its rules were chosen on these same sets. It took tens of seconds a reading, and the rights to its training text are open. Last present in revision `f57b3cc4`. Reconsider it only with the rights cleared, both gates passed and evidence from independent texts.
 
 **Rule digest**
 

@@ -11,8 +11,9 @@ internal static partial class StateForms
     private const string One = "(?:\uE000\uE001*|\uE002+|\uE003+)(?:（\\d{1,3}歲?）)?";
     private const string Person = $"{One}(?:(?:以及|[、及與和]){One})*(?:等(?:[\\d兩二三四五六七八九十]*人)?)?";
     private const string Level = "(?:地方|高等|人民|(?:中級|高級)人民)?";
-    private const string Court = $"{EventWords.PlaceWords}{{0,2}}(?:{Level}(?:法院|檢察院)|地院|高院|地檢署|公安局)|法官|合議庭|檢察官|檢方|檢警|警方|公安機關";
-    private const string Bench = $"(?:{EventWords.PlaceWords}{{0,2}}(?:{Level}法院|地院|高院)?(?:法官|合議庭)?(?<=[院官庭]))";
+    private const string CourtHouse = $"{Level}法院|地院|高院";
+    private const string Court = $"{EventWords.PlaceWords}{{0,2}}(?:{CourtHouse}|{Level}檢察院|地檢署|公安局)|法官|合議庭|檢察官|檢方|檢警|警方|公安機關";
+    private const string Bench = $"(?:{EventWords.PlaceWords}{{0,2}}(?:{CourtHouse})?(?:法官|合議庭)?(?<=[院官庭]))";
     private const string Authority = $"(?:{Court})";
     private const string When = @"(?>(?:[\d民國年月日時分昨今去晚（）()]|日前|前[天日年]|[上下]午|晚間|凌晨|上[週周月])+|" + EventWords.SameDayWords + ")";
     private const string Adverbial = $"(?:{When}|依法|依職權|當[庭場]|隨即|隨後|旋即|立即|業已|已經?|並且?|且|而|但|再|另|也|亦|均|[一二三]審|後(?![天日])|\\s)";

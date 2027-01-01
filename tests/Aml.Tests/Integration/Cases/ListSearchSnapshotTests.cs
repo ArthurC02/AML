@@ -2,7 +2,6 @@ using Aml.Core.PartiesAndLists.Retrieval;
 using Aml.Infra.Cases.Txt;
 using Aml.Infra.PartiesAndLists.Txt;
 using Aml.Services.Cases;
-using Aml.Services.Cases.CaseJobs;
 using Aml.Services.PartiesAndLists;
 using static Aml.Tests.ListSearchFiles;
 

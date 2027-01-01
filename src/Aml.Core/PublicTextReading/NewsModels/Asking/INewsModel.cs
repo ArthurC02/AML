@@ -1,5 +1,3 @@
-using Aml.Core.PublicTextReading.NewsModels.Asking.EvidenceModels;
-
 namespace Aml.Core.PublicTextReading.NewsModels.Asking;
 
 public sealed record TaggedSpan(int Start, int Length, string Role);
@@ -7,8 +5,6 @@ public sealed record TaggedSpan(int Start, int Length, string Role);
 public interface INewsModel
 {
     string Version { get; }
-
-    IEventEvidenceModels? EventEvidence => null;
 
     IReadOnlyList<TaggedSpan> Tag(string text);
 

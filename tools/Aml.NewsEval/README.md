@@ -36,7 +36,6 @@ Pass `wi07` after the project separator. Keep held-back data closed. Invalid opt
 |---|---|
 | selftest | Invented cases without a model |
 | bare wi07 / live | Cached readings / fresh ONNX readings on the same development sets |
-| paired | Fresh paired readings using `wi07-joint568/ner568-event43` and `wi07-live536/{evidence,reference.json}` under measurements |
 | parity | Compare live readings with cached outputs |
 | compare | Compare production readings with the reuse control |
 | families | Compare by case family using `wi07-465/fam.json` under measurements |
@@ -48,7 +47,7 @@ Pass `wi07` after the project separator. Keep held-back data closed. Invalid opt
 
 Keep exported diversity manifests private. Never send them to blind readers. Shared rows can support several keys, so review them together and do not add family counts across views. Cite the original sentence, never a joined query.
 
-Paired evidence is [off by default](../../docs/feature/public-text-reading/news-model-reading.md#paired-evidence-opt-in). Agreement on reused development sets cannot establish generalisation. Confirm rights for the full training corpus before release.
+Agreement on reused development sets cannot establish generalisation. Confirm rights for the full training corpus before release.
 
 Example input for `wi07 order <file>`
 

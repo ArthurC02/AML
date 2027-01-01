@@ -1,6 +1,6 @@
 using Aml.Core.PublicTextReading.NamedPersons;
 using Aml.Core.PublicTextReading.NewsModels;
-using Aml.Core.PublicTextReading.NewsModels.Corrections;
+using Aml.Core.PublicTextReading.NewsModels.Asking;
 using Aml.Core.PublicTextReading.ProcedureEvents;
 using static Aml.Tests.Unit.PublicTextReading.NewsModelInputs;
 

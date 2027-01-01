@@ -1,6 +1,5 @@
 using System.Globalization;
 using System.Text;
-using Aml.Core.PublicTextReading.NewsModels.Asking.EvidenceModels;
 
 namespace Aml.Infra.PublicTextReading.Onnx;
 

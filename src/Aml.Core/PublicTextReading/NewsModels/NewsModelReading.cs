@@ -5,7 +5,6 @@ using Aml.Core.PublicTextReading.NewsModels.Asking;
 using Aml.Core.PublicTextReading.NewsModels.Asking.Questions;
 using Aml.Core.PublicTextReading.NewsModels.AskingAgain;
 using Aml.Core.PublicTextReading.NewsModels.Corrections;
-using Aml.Core.PublicTextReading.NewsModels.PairedEvidence;
 using Aml.Core.PublicTextReading.Sentences;
 using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Normalization;
@@ -35,14 +34,9 @@ public static class NewsModelReading
 
     public static NewsModelReadout Read(DocumentText document, IReadOnlyList<string> profileNames, INewsModel model)
     {
-        var log = new AnswerLog(model);
         var (roster, text) = Tagged(document, profileNames, model);
-        roster = Asked(roster, log);
-        var best = Listed(roster, log, pooled: model.EventEvidence is not null);
-        var evidence = model.EventEvidence is null ? null : Guarded(() => new PairedEvidenceReading(roster, log.Answers, model).Evidence(best));
-        if (model.EventEvidence is not null && evidence is null) best = Listed(roster, model, pooled: false);
-        var decided = (evidence?.Subjects ?? []).Select(s => (s.Actors, Steps: Guarded(() => new SubjectEvidence(s.Index, s.Actors, evidence!).Decided()))).ToList();
-        foreach (var (actors, steps) in decided.Where(d => d.Steps is not null)) PairedEvidenceReading.Settle(best, actors, steps!);
+        roster = Asked(roster, model);
+        var best = Listed(roster, model);
         return new NewsModelReadout(model.Version, [.. roster.Entities.Select((e, i) => Entity(text, e, best[i]) with { ProfileName = roster.Profile[i] })]);
     }
 
@@ -52,18 +46,6 @@ public static class NewsModelReading
         var name = text.FirstWriting(read.Name) ?? CjkText.MaskedForm(forms.First(f => SearchedText.NameKey(CjkText.MaskedForm(f)) == SearchedText.NameKey(read.Name)));
         return new(name, forms.FindAll(f => f != name), read.Organisation, read.Party, ProfileName: false, read.Mentions,
             listed.Ordered().ConvertAll(e => e with { Quote = text.FirstWriting(e.Quote) ?? "" }), read.Organisation ? [] : NewsIdentifiers.Read(text, read.Forms));
-    }
-
-    private static T? Guarded<T>(Func<T> read) where T : class
-    {
-        try
-        {
-            return read();
-        }
-        catch (InvalidDataException)
-        {
-            return null;
-        }
     }
 
     private static (EventRoster Roster, WrittenText Text) Tagged(DocumentText written, IReadOnlyList<string> searchedNames, INewsModel model)
@@ -79,17 +61,16 @@ public static class NewsModelReading
     private static EventRoster Tagged(DocumentText document, IReadOnlyList<string> profileNames, IReadOnlyList<TaggedSpan> spans)
     {
         var tagged = TaggedEntities.Entities(document.Text, spans).ToList();
-        List<string> names = [.. tagged.Select(e => e.Name)];
         TaggedEntities.TakeWrittenProfileName(document.Text, tagged, profileNames);
         var entities = tagged
             .Select(e => (e, Profile: e.Forms.Any(f => profileNames.Contains(f, StringComparer.OrdinalIgnoreCase))))
             .OrderByDescending(x => x.Profile).ThenByDescending(x => x.e.Mentions).Take(MaxEntities).ToList();
         var sentences = EventQuestions.Sentences(document.Text);
         return new(document, entities.Select(x => x.e).ToList(), sentences, [], [], EventQuestions.IsRelease(sentences),
-            entities.Select(x => x.Profile).ToList(), profileNames.Count > 0, names);
+            entities.Select(x => x.Profile).ToList());
     }
 
-    private static EventRoster Asked(EventRoster people, AnswerLog model)
+    private static EventRoster Asked(EventRoster people, INewsModel model)
     {
         var asked = EventQuestions.Asked(people.Sentences, people.Entities, people.Release).Take(EventQuestions.MaxClassifications).ToList();
         var pairs = asked.Select(q => (q.Form, q.Sentence)).Distinct().ToList();
@@ -97,11 +78,10 @@ public static class NewsModelReading
         return people with { Questions = asked, Answers = [.. asked.Select(q => answers[(q.Form, q.Sentence)])] };
     }
 
-    private static List<EventAnswers.ListedEvents> Listed(EventRoster roster, INewsModel model, bool pooled)
+    private static List<EventAnswers.ListedEvents> Listed(EventRoster roster, INewsModel model)
     {
         var defendants = CourtOrder.Defendants(roster.Sentences, roster.Entities, roster.Release);
-        var counted = pooled ? roster with { Answers = RepeatedSentences.Pool(roster.Questions, roster.Answers) } : roster;
-        var best = EventAnswers.Said(counted, defendants).Select(d => d.Listed()).ToList();
+        var best = EventAnswers.Said(roster, defendants).Select(d => d.Listed()).ToList();
         var remaining = EventQuestions.MaxClassifications - roster.Questions.Count;
         var table = EventQuestions.TableQuestions(roster.Document, roster.Entities).Distinct().Take(remaining).ToList();
         foreach (var (q, labels) in table.Zip(model.Events([.. table.Select(x => (x.Form, x.Quote))]))) best[q.Entity].KeepStronger(labels, q.Quote);

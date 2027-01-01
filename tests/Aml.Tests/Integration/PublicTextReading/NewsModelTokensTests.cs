@@ -30,6 +30,15 @@ public sealed class NewsModelTokensTests : IDisposable
     }
 
     [Fact]
+    public void An_event_question_is_the_form_then_the_sentence_with_every_mention_between_its_marks()
+    {
+        var (ids, types) = EventQuery.Input(tokenizer, "王大明", "王大明。王大明。");
+
+        Assert.Equal([2, 4, 5, 6, 3, 1, 4, 5, 6, 2, 11, 1, 4, 5, 6, 2, 11, 3], ids);
+        Assert.Equal([.. Enumerable.Repeat(0L, 5), .. Enumerable.Repeat(1L, 13)], types);
+    }
+
+    [Fact]
     public void Each_ideograph_and_punctuation_mark_is_a_word_and_other_runs_are_word_pieces()
     {
         Assert.Equal([(4, 0, 1), (7, 1, 3), (10, 3, 4), (8, 4, 6), (9, 6, 7), (11, 7, 8)], Encode("王○○，abc。"));

@@ -1,7 +1,6 @@
 using Aml.Core.Cases;
 using Aml.Infra.Cases.Txt;
 using Aml.Services.Cases;
-using Aml.Services.Cases.CaseJobs;
 
 namespace Aml.Tests.Integration.Cases;
 

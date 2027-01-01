@@ -2,7 +2,7 @@ using System.Net;
 using System.Text;
 using Aml.Core.Search;
 using Aml.Infra.Search.Gemini;
-using Aml.Services.Cases.CaseJobs;
+using Aml.Services.Cases;
 
 namespace Aml.Tests.Integration.Cases;
 

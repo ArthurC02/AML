@@ -1,4 +1,3 @@
-using Aml.Core.PublicTextReading.NewsModels.Asking.EvidenceModels;
 using Microsoft.ML.OnnxRuntime;
 
 namespace Aml.Infra.PublicTextReading.Onnx.NewsModels.Tagging;

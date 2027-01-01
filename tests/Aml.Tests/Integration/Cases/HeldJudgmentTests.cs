@@ -2,7 +2,7 @@ using Aml.Core.Cases;
 using Aml.Core.PublicTextReading.Documents;
 using Aml.Core.PublicTextReading.Lookups;
 using Aml.Infra.Cases.Txt;
-using Aml.Services.Cases.CaseJobs;
+using Aml.Services.Cases;
 
 namespace Aml.Tests.Integration.Cases;
 

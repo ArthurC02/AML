@@ -3,7 +3,6 @@ using Aml.Core.Cases;
 using Aml.Core.Cases.State;
 using Aml.Core.PublicTextReading.Digest;
 using Aml.Services.Cases;
-using Aml.Services.Cases.CaseJobs;
 using Aml.Services.Jobs;
 using Aml.Services.Ports;
 

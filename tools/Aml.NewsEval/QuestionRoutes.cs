@@ -1,8 +1,8 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Aml.Core.PublicTextReading.NewsModels;
+using Aml.Core.PublicTextReading.NewsModels.Asking;
 using Aml.Core.PublicTextReading.NewsModels.Asking.Questions;
-using Aml.Core.PublicTextReading.NewsModels.Corrections;
 using Aml.Core.PublicTextReading.ProcedureEvents;
 using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.TextCleaning;
@@ -32,7 +32,7 @@ internal static partial class NewsGate
             questions.Add(new(i, "bb", "yy", true, false));
             answers.Add(new Dictionary<string, float>());
         }
-        EventRoster roster = new(new(""), people, [], questions, answers, ctx.Release, [], false, []);
+        EventRoster roster = new(new(""), people, [], questions, answers, ctx.Release, []);
         bool Admits(bool anchor) =>
             EventAnswers.Said(roster, anchor ? [0] : [])[0].Listed().States(type, "xx");
         if (!Admits(ctx.Listed)) return !ctx.Listed && Admits(true) ? Route.Conditional : Route.Filtered;

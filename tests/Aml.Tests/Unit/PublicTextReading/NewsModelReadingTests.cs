@@ -63,6 +63,14 @@ public class NewsModelReadingTests
     }
 
     [Fact]
+    public void A_sentence_written_twice_counts_twice()
+    {
+        var r = Read("王大明遭逮捕。王大明 遭逮捕。", Suspects("王大明"), ("王大明", "逮捕", "Arrest", 0.3f));
+
+        Assert.Equal([(NewsEventType.Arrest, 0.51)], Assert.Single(r.Entities).Events.Select(v => (v.Type, v.Probability)));
+    }
+
+    [Fact]
     public void A_judgments_closing_formula_is_not_classified()
     {
         var model = new FakeNewsModel(Suspects("王大明"),

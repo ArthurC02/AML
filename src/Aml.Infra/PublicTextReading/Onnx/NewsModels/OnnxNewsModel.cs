@@ -1,5 +1,4 @@
 using Aml.Core.PublicTextReading.NewsModels.Asking;
-using Aml.Core.PublicTextReading.NewsModels.Asking.EvidenceModels;
 using Aml.Core.SharedKernel.TextCleaning;
 using Aml.Infra.PublicTextReading.Onnx.NewsModels.Tagging;
 using Microsoft.ML.OnnxRuntime;
@@ -12,9 +11,8 @@ public sealed class OnnxNewsModel : INewsModel, IDisposable
     private readonly BertWordPiece tokenizer;
     private readonly NerReader reader;
     private readonly InferenceSession? documentRoles;
-    private readonly OnnxEventEvidence? evidence;
 
-    public OnnxNewsModel(string directory, string? evidenceDirectory = null)
+    public OnnxNewsModel(string directory)
     {
         var eventLabels = NewsModelDirectory.EventLabels(directory);
         tokenizer = new BertWordPiece(NewsModelDirectory.NerFile(directory, "vocab.txt"));
@@ -24,8 +22,7 @@ public sealed class OnnxNewsModel : INewsModel, IDisposable
         {
             reader = new NerReader(pair.Ner, tokenizer, pair.Tags.Length);
             documentRoles = NewsModelDirectory.DocumentRoles(pair, options);
-            evidence = evidenceDirectory is null ? null : new OnnxEventEvidence(evidenceDirectory, pair.Hashes, tokenizer);
-            Version = NewsModelDirectory.ModelVersion(pair) + (evidence is null ? "" : $" evidence:{evidence.Version}");
+            Version = NewsModelDirectory.ModelVersion(pair);
         }
         catch
         {
@@ -35,7 +32,6 @@ public sealed class OnnxNewsModel : INewsModel, IDisposable
     }
 
     public string Version { get; }
-    public IEventEvidenceModels? EventEvidence => evidence;
 
     public bool EventInputFits(string form, string sentence) => EventQuery.Fits(tokenizer, form, sentence);
 
@@ -63,7 +59,6 @@ public sealed class OnnxNewsModel : INewsModel, IDisposable
         pair.Ner.Dispose();
         pair.Ev.Dispose();
         documentRoles?.Dispose();
-        evidence?.Dispose();
     }
 
     internal List<TextToken> Tokens(string text) => tokenizer.Encode(Folded(text));

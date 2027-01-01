@@ -6,7 +6,6 @@ internal static partial class NewsGate
         {
             if (args is ["wi07", "selftest"]) SelfTest();
             else if (args is ["wi07", "order", var file]) EvidenceOrderReport.Read(file);
-            else if (args is ["wi07", "paired"]) EvidenceParity();
             else if (args is ["wi07", "diversity", ..]) Diversity(args);
             else Run(Option(args[1..], Mode.Standard));
         }

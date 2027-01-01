@@ -11,7 +11,6 @@ internal readonly record struct ListedEvent(double P, string Quote);
 internal static class EventAnswers
 {
     public const double EventThreshold = 0.4;
-    internal const float EventThresholdAsFloat = .4f;
 
     internal static bool Strong(double p) => p >= EventThreshold;
 
@@ -63,18 +62,12 @@ internal static class EventAnswers
 
     internal sealed class ListedEvents(Dictionary<EventStep, ListedEvent> events)
     {
-        internal IReadOnlyCollection<EventStep> Steps => events.Keys;
-
         internal bool Contains(NewsEventType type) => events.Keys.Any(s => s.Type == type);
-
-        internal bool Contains(EventStep step) => events.ContainsKey(step);
 
         internal bool States(NewsEventType type, string sentence) =>
             events.TryGetValue(new(type, NewsCertainty.Stated), out var stated) && stated.Quote == sentence;
 
         internal void Remove(EventStep step) => events.Remove(step);
-
-        internal void Add(EventStep step, ListedEvent listed) => events.Add(step, listed);
 
         internal void AddStated(NewsEventType type, float probability, string quote) => events.Add(new(type, NewsCertainty.Stated), new(probability, quote));
 

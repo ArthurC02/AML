@@ -5,7 +5,7 @@ using Aml.Infra.Jobs;
 using Aml.Infra.Persistence;
 using Aml.Infra.PublicTextReading.Persistence;
 using Aml.Infra.Search.Persistence;
-using Aml.Services.Cases.CaseJobs;
+using Aml.Services.Cases;
 using Aml.Services.Ports;
 using Dapper;
 

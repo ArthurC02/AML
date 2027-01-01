@@ -1,7 +1,7 @@
 using System.Collections.Concurrent;
 using System.Text.Json;
 using Aml.Core.Search;
-using Aml.Services.Cases.CaseJobs;
+using Aml.Services.Cases;
 using Aml.Services.Host;
 using Aml.Services.Jobs;
 using Aml.Services.Ports;

@@ -14,7 +14,7 @@ public sealed record ReviewPassage(
     [property: Description("此段在報導全文中的終點（不含）；沒有起點時省略")] int? End,
     [property: Description("此段所含的原句與各自的事件；同在一段不表示對象或狀態相同")] IReadOnlyList<PassageQuote> Quotes)
 {
-    private const int MaxGap = 60, MaxSpan = 420, Margin = 30;
+    private const int MaxSpan = 420, Margin = 30, MaxGap = 3 * Margin;
 
     internal static IReadOnlyList<ReviewPassage> Of(IReadOnlyList<UnresolvedQuote> quotes, IReadOnlyList<NewsEvent> events, string text)
     {

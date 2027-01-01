@@ -46,11 +46,11 @@ internal static class NewsRoles
     internal static readonly string[] Roles =
     [
         "主任檢察官", "共同被告", "立法委員", "副董事長", "嫌疑人", "檢察官", "書記官", "審判長", "辯護人", "董事長", "總經理", "負責人", "執行長",
-        "監察人", "被害人", "告訴人", "業務員", "被告", "嫌犯", "犯嫌", "法官", "律師", "董事", "會計", "立委", "議員", "市長", "縣長",
+        "監察人", "被害人", "告訴人", "業務員", "被告人", "被告", "嫌犯", "犯嫌", "法官", "律師", "董事", "會計", "立委", "議員", "市長", "縣長",
         "鄉長", "里長", "部長", "局長", "處長", "署長", "院長", "主任", "警員", "員警", "警官", "證人", "理專", "經理", "主管",
     ];
 
-    private static readonly HashSet<string> SuspectRoles = new(["被告", "共同被告", "嫌犯", "犯嫌", "嫌疑人"], StringComparer.Ordinal);
+    private static readonly HashSet<string> SuspectRoles = new(["被告", "被告人", "共同被告", "嫌犯", "犯嫌", "嫌疑人"], StringComparer.Ordinal);
     private static readonly HashSet<string> VictimRoles = new(["被害人", "告訴人"], StringComparer.Ordinal);
     private static readonly HashSet<string> OfficialRoles = new(["主任檢察官", "檢察官", "書記官", "審判長", "法官", "律師", "辯護人", "警員", "員警", "警官"], StringComparer.Ordinal);
 

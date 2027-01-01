@@ -116,7 +116,7 @@ What becomes of a page the grounding search found:
 - A written form with a masking character (○ ◯) is not compared; a person with only masked forms is screened `PROFILE_MISSING` with `REDACTED_NAME` and is no candidate.
 - A page naming several people gives one source Profile per person. Only those whose names match the subject become alerts; the others stay on the document.
 - A person is never assigned the matched person's events: an event belongs to the persons the sentence makes its actor or object.
-- Two mentions merge into one person only when an anonymised form links to exactly one full name; otherwise they stay apart.
+- Two mentions merge into one person only when an anonymised form links to exactly one full name and the forms of that surname do not tell different people apart (王男 and 王女); otherwise they stay apart.
 - Reports of the same party, event time and charge are [one event](case-and-explanation.md#the-news-digest), whether they come from two pages, a page and a judgment, or a page and a list Profile's attached news. The event keeps every source; identity facts and the condition stated about it count once, at the most reliable source.
 - Alerts on different namespaces for the same person stay separate alerts, linked by the shared event, so the Case's alert count stays a count of Profiles.
 

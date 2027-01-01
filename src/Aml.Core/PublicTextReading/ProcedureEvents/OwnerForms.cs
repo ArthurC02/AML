@@ -12,8 +12,9 @@ internal static partial class OwnerForms
     private const string Joined = "(?:以及|[、及與和])";
     private const string OfHisCase = "羈押|收押|聲押|延押|交保|具保|聲請|$";
     private const string SomethingElseOfHis = $"(?:\uE003|[的之名](?!{OfHisCase})|妻|夫|子女|父|母|兄|弟|姊|妹|{SentenceWords.RelationWords})";
-    private const string Whom = $"(?<who>{Person}(?:{Joined}(?:{Person}|\uE003+|\\p{{IsCJKUnifiedIdeographs}}{{2,4}}?))*)(?:等\uE003*)?(?!{SomethingElseOfHis})(?:的(?={OfHisCase}))?";
-    private const string Undergone = "(?:涉[嫌犯]|接受|[併並]科|(?<!公司|集團|銀行|帳戶|資產|財產|辦公室)[遭被獲經])";
+    private const string Listed = $"(?<who>{Person}(?:{Joined}(?:{Person}|\uE003+|[\\p{{IsCJKUnifiedIdeographs}}-[的之]]{{2,3}}?))*)(?:等\uE003*)?";
+    private const string Whom = $"{Listed}(?!{SomethingElseOfHis})(?:的(?={OfHisCase}))?";
+    private const string Undergone = "(?:涉[嫌犯]|接受|[各均皆]?[併並](?:科|處(?![理分置]))|(?<!公司|集團|銀行|帳戶|資產|財產|辦公室)[遭被獲經])";
     private const string Paid = @"以?(?:新?[臺台]幣)?[\d,.一兩二三四五六七八九十百千萬億]+元";
     private const string Authority = $"(?:{EventWords.CourtWords}|檢察官|檢方|檢警|檢調|警方|\\p{{IsCJKUnifiedIdeographs}}{{2}}地檢署)";
     private const string Acting = "(?:向法院|裁定|諭知|諭令|改判|判決|聲請|駁回|依法|准予|許可|不予|獲准|停止|撤銷|當庭|仍|改){0,3}";
@@ -44,6 +45,21 @@ internal static partial class OwnerForms
 
     [GeneratedRegex($"^[^\uE000\uE003，,遭被獲有]{{0,30}}{Whom}")]
     public static partial Regex Object();
+
+    private const string OfTheSentence = $"(?:[\\d二兩三四五六七八九十]+人|[各均皆都應處]|等人|（下稱[^（）]{{1,10}}）|分別|執行|合併|[因涉犯依以]{{1,2}}(?:(?!{SomethingElseOfHis})[^，,]){{0,20}}罪[名嫌刑]?)*";
+    private const string Punishment = @"(?:[，,]|$|有期|無期|徒刑|拘役|死刑|重刑|緩刑|免刑|刑期|罰金|定讞|確定|入獄|[\d一二兩三四五六七八九十]+(?:年|個?月|日|天))";
+
+    [GeneratedRegex($"^[^\uE000\uE003，,遭被獲有]{{0,30}}{Listed}(?:\uE003+(?=[各均皆]))?{OfTheSentence}{Punishment}")]
+    public static partial Regex Sentenced();
+
+    [GeneratedRegex("(?:(?<anew>[改判])[^，,]{0,12}?)?(?<each>[各均皆])?[併並](?:科|(?<laid>處))$")]
+    public static partial Regex AddedPenalty();
+
+    [GeneratedRegex($"(?:求[刑處]|{NewsClause.ProposalWords}[^，,]{{0,30}}處(?![理分置]))[^，,]*[，,]\\s*$")]
+    public static partial Regex Demanded();
+
+    [GeneratedRegex($"{Person}{Joined}|{Joined}\uE000")]
+    public static partial Regex Several();
 
     [GeneratedRegex($"{Whom}{Rest}$")]
     public static partial Regex Subject();

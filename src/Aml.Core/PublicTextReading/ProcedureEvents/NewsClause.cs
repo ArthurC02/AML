@@ -47,6 +47,7 @@ internal sealed partial class NewsClause(NewsSentence sentence, int start, strin
         if (InQuestion(before)) return NewsCertainty.Hedged;
         if (SentenceText.EndsWithAny(SentenceText.WithoutPassive(before), EventWords.Denials) || SentenceText.Negated(blanked, trigger.At)) return NewsCertainty.Negated;
         if (ModalEnd <= trigger.At || UnderCondition) return NewsCertainty.Hedged;
+        if (trigger.Type == NewsEventType.Conviction && SentenceProposed().Match(before.ToString()) is { Success: true } proposed) return proposed.Groups["refused"].Success ? NewsCertainty.Negated : NewsCertainty.Requested;
         return requested && !after.ContainsAny(EventWords.Granted) ? NewsCertainty.Requested : NewsCertainty.Stated;
     }
 
@@ -58,6 +59,14 @@ internal sealed partial class NewsClause(NewsSentence sentence, int start, strin
 
     [GeneratedRegex($"(?<!{DeniedOrAsked}|(?:{EventWords.HopeWords})(?:{EventWords.CourtWords}))(?:{EventWords.RefusalWords})(?<!反駁回(?=應)|不准(?=確(?!認)))")]
     private static partial Regex Refusal();
+
+    private const string Prosecution = "(?:檢察官|檢方|公訴人)?";
+    private const string Manner = "(?:依法|從重|應)?";
+    private const string NotAdopted = $"(?:{SentenceWords.NegationWords}|不|非|拒絕?)(?:予|能|願|完全|全然|全)?";
+    internal const string ProposalWords = $"(?<!(?<!{NotAdopted})(?:依[據照]?|按照?|(?<![依按])照|[採采][納用]?|接受|參酌|參考|同意|符合){Prosecution}[的之]?)(?:建議|請求|要求|主張|訴請)";
+
+    [GeneratedRegex($"(?:(?<refused>(?<!{DeniedOrAsked}|(?:{EventWords.HopeWords}|{EventWords.Request}|要求|主張)(?:{EventWords.CourtWords})?)(?:駁回{Prosecution}(?:建議|請求|要求|主張)?|撤銷(?:原審?|[一二]審)?))|{ProposalWords})(?:{EventWords.CourtWords})?{Manner}(?:[對將][^，,]{{1,24}})?{Manner}$")]
+    private static partial Regex SentenceProposed();
 
     internal const string SomePeopleWords = "[0-9一兩二三四五六七八九十](?:人(?!民)|名)";
     internal const string AnotherPersonWords = "[甲乙丙丁戊](?!基)|被害人|某人|乘客|民眾|路人|(?<!姓|[該這]名?)[男女]子";

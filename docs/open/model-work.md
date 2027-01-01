@@ -14,9 +14,9 @@ What waits, on whom, and when it is done. The ids are used by `handoff/` and `to
 ## Engineering, waiting on something
 
 - **WI-07, wrong ownership in news events.** Training is paused; no measurement justifies a run. A proposal needs new independent case families ([limits](../models/news-models.md)), a failure form that makes at least 10 % of a split's misses, and an adoption rule written before the run.
-- **A bail given to another person of the same surname by an ownership rule:** seen once in 28 articles chosen for ambiguous names; the sentence form is to be found and the rule narrowed.
-- **The digest keeps 100 events** (`MaxEvents`): on the development sets eight labelled events of Profile persons fall behind it in long articles. Raising it lengthens the stored digest; not ruled on.
   - A design for sampling, not approved: a prevalence sample by date without a cue is the only one that gives a population figure; a challenge sample chosen by cue is never pooled with it. Count case families, not rows; freeze one validation set, split by case, before reading. Provisional stops: 30 adjudicated families a step type, or fewer than 5 in 200 screened documents; no expansion while blind agreement on scope is under 0.8.
+- **The digest keeps 100 events** (`MaxEvents`): on the development sets eight labelled events of Profile persons fall behind it in long articles. Raising it lengthens the stored digest; not ruled on.
+- **A firm named after the person takes the person's place.** 王大明公司被判罰金 and 王大明公司負責人被判處有期徒刑 give 王大明 the step, because the subject form (`OwnerForms.Subject`) does not read what follows the name. A conviction whose name stands after the verb is closed already (`OwnerForms.Sentenced`).
 - **WI-09, court material:** one record per defendant before reading, and the evaluator reads the court releases, PDFs included, as `WebPages.FetchAsync` does. Done when recall rises with neither development set falling.
 - **WI-11, the final held-back news measurement:** once, after every development gate passes and pair, thresholds and rules are frozen.
 - **WI-13, a model-read role in the advisory age hint** in place of `ImplausibleAgeWords`; it may conclude only on an error rate measured on real Cases.

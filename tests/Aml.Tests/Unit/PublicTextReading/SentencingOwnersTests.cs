@@ -1,0 +1,100 @@
+using Aml.Core.PublicTextReading.Digest;
+using static Aml.Tests.NewsDigestInputs;
+
+namespace Aml.Tests.Unit.PublicTextReading;
+
+[Unit(typeof(NewsDigest))]
+public class SentencingOwnersTests
+{
+    [Theory]
+    [InlineData("法院判處被告人王大明有期徒刑三年，並處罰金五萬元。", "Conviction Stated 王大明|Fine Stated 王大明")]
+    [InlineData("法院判处被告人王大明有期徒刑三年，并处罚金五万元。", "Conviction Stated 王大明|Fine Stated 王大明")]
+    [InlineData("法院判處王大明有期徒刑三年，併科罰金五萬元。", "Conviction Stated 王大明|Fine Stated 王大明")]
+    [InlineData("法院判处被告人王大明有期徒刑三年，另案并处罚金五万元。", "Conviction Stated 王大明|Fine Stated Unresolved")]
+    [InlineData("法院判處被告人王大明有期徒刑三年，李志強並處罰金五萬元。", "Conviction Stated 王大明|Fine Stated Unresolved")]
+    [InlineData("王大明與李志強涉詐欺，法院判處王大明有期徒刑一年，並處罰金十萬元。", "Conviction Stated 王大明|Fine Stated 王大明")]
+    [InlineData("法院判處被告人王大明之兄有期徒刑三年，並處罰金五萬元。", "Conviction Stated Unresolved|Fine Stated Unresolved")]
+    [InlineData("王大明到庭。法院判處被告人李志強有期徒刑三年，並處罰金五萬元。", "Conviction Stated 李志強|Fine Stated 李志強")]
+    public void A_sentence_and_the_fine_added_to_it_are_the_named_defendant_s(string text, string expected) => Assert.Equal(expected, Told(text));
+
+    [Theory]
+    [InlineData("被告王大明與被告李志強遭判刑三年，併科罰金五萬元。", "Conviction Stated 王大明|Conviction Stated 李志強|Fine Stated Unresolved")]
+    [InlineData("被告王大明與被告李志強遭判刑三年，各併科罰金五萬元。", "Conviction Stated 王大明|Conviction Stated 李志強|Fine Stated 王大明|Fine Stated 李志強")]
+    [InlineData("法院判處被告人王大明、李志強有期徒刑三年，並處罰金五萬元。", "Conviction Stated 王大明|Fine Stated Unresolved")]
+    [InlineData("王大明、李志強涉洗錢，法院判處有期徒刑三年，併科罰金五萬元。", "Conviction Stated 王大明|Fine Stated Unresolved")]
+    [InlineData("法院判處被告人王大明、被告人李志強有期徒刑三年，並處罰金五萬元。", "Conviction Stated 王大明|Conviction Stated 李志強|Fine Stated Unresolved")]
+    [InlineData("法院判处被告人王大明、被告人李志强有期徒刑三年，各并处罚金五万元。", "Conviction Stated 王大明|Conviction Stated 李志强|Fine Stated 王大明|Fine Stated 李志强")]
+    [InlineData("法院判處被告人王大明、李志強有期徒刑三年，各並處罰金五萬元。", "Conviction Stated 王大明|Fine Stated 王大明")]
+    [InlineData("法院判處被告人王大明、李志強有期徒刑三年，另案被告，各並處罰金五萬元。", "Conviction Stated 王大明|Fine Stated Unresolved")]
+    [InlineData("法院判处被告人王大明、李志强有期徒刑三年，另案被告，各并处罚金五万元。", "Conviction Stated 王大明|Fine Stated Unresolved")]
+    [InlineData("法院判處被告人王大明、李志強有期徒刑三年，在另案中，各並處罰金五萬元。", "Conviction Stated 王大明|Fine Stated Unresolved")]
+    [InlineData("法院判处被告人王大明、李志强有期徒刑三年，在另案中，各并处罚金五万元。", "Conviction Stated 王大明|Fine Stated Unresolved")]
+    [InlineData("法院判處被告人王大明、李志強有期徒刑三年，另兩名被告，各並處罰金五萬元。", "Conviction Stated 王大明|Fine Stated Unresolved")]
+    [InlineData("法院判处被告人王大明、被告人李志强有期徒刑三年，另两名被告，各并处罚金五万元。", "Conviction Stated 王大明|Conviction Stated 李志强|Fine Stated Unresolved")]
+    [InlineData("法院認定王大明與李志強違反銀行法，各併科罰金五萬元。", "Fine Stated 王大明")]
+    [InlineData("被告王大明與李志強遭判刑三年，在另案各併科罰金五萬元。", "Conviction Stated 王大明|Fine Stated Unresolved")]
+    [InlineData("被告王大明與被告李志強遭判刑三年，均併科罰金五萬元。", "Conviction Stated 王大明|Conviction Stated 李志強|Fine Stated 王大明|Fine Stated 李志強")]
+    public void A_fine_added_to_the_sentence_of_several_is_each_one_s_only_when_it_says_so(string text, string expected) => Assert.Equal(expected, Told(text));
+
+    [Theory]
+    [InlineData("檢方建議法院判處被告人王大明有期徒刑三年，並處罰金五萬元。", "Conviction Requested 王大明|Fine Requested 王大明")]
+    [InlineData("检方建议判处王大明有期徒刑三年。", "Conviction Requested 王大明")]
+    [InlineData("法院駁回檢方建議判處被告人王大明有期徒刑三年，並處罰金五萬元。", "Conviction Negated 王大明|Fine Negated 王大明")]
+    [InlineData("高等法院駁回上訴，判處王大明有期徒刑三年。", "Appeal Stated Unresolved|Conviction Stated 王大明")]
+    [InlineData("檢方建議對被告人王大明判處有期徒刑三年，並處罰金五萬元。", "Conviction Requested 王大明|Fine Requested 王大明")]
+    [InlineData("檢方求處被告人王大明有期徒刑三年，並處罰金五萬元。", "Fine Requested Unresolved")]
+    [InlineData("法院撤銷原判處被告人王大明有期徒刑三年，並處罰金五萬元的判決。", "Conviction Negated 王大明|Fine Negated 王大明")]
+    [InlineData("若法院判處被告人王大明有期徒刑三年，並處罰金五萬元，將創下紀錄。", "Conviction Hedged 王大明|Fine Hedged 王大明")]
+    [InlineData("檢方請求撤銷判處被告人王大明有期徒刑三年的判決。", "Conviction Hedged 王大明")]
+    [InlineData("法院並未駁回檢方請求判處王大明有期徒刑三年。", "Conviction Hedged 王大明")]
+    [InlineData("法院並未駁回檢方建議判處王大明有期徒刑三年。", "Conviction Requested 王大明")]
+    [InlineData("檢方要求判處王大明有期徒刑三年。", "Conviction Requested 王大明")]
+    [InlineData("盼法院駁回檢方請求判處王大明有期徒刑三年。", "Conviction Hedged 王大明")]
+    [InlineData("若法院駁回檢方請求判處王大明有期徒刑三年，將創下紀錄。", "Conviction Hedged 王大明")]
+    [InlineData("檢方建議對王大明、李志強判處有期徒刑三年。", "Conviction Requested 王大明")]
+    [InlineData("檢方建議法院從重對王大明判處有期徒刑三年。", "Conviction Requested 王大明")]
+    [InlineData("檢方建議處王大明有期徒刑三年，併科罰金五萬元。", "Fine Requested 王大明")]
+    [InlineData("法院依檢方建議判處王大明有期徒刑三年，併科罰金五萬元。", "Conviction Stated 王大明|Fine Stated 王大明")]
+    [InlineData("法院未判處被告人王大明有期徒刑，並處罰金五萬元。", "Conviction Negated 王大明|Fine Negated 王大明")]
+    [InlineData("法院采纳检方建议判处王大明有期徒刑三年，并处罚金五万元。", "Conviction Stated 王大明|Fine Stated 王大明")]
+    [InlineData("法院參酌檢方之建議判處王大明有期徒刑三年。", "Conviction Stated 王大明")]
+    [InlineData("法院撤銷原判處王大明有期徒刑三年，改併科罰金五萬元。", "Conviction Negated 王大明|Fine Stated Unresolved")]
+    [InlineData("法院未采纳检方建议判处被告人王大明有期徒刑三年，并处罚金五万元的量刑意见。", "Conviction Requested 王大明|Fine Requested 王大明")]
+    [InlineData("法院未採納檢方建議判處被告人王大明有期徒刑三年，並處罰金五萬元的量刑意見。", "Conviction Requested 王大明|Fine Requested 王大明")]
+    [InlineData("法院不接受檢方建議判處被告人王大明有期徒刑三年，並處罰金五萬元的量刑意見。", "Conviction Requested 王大明|Fine Requested 王大明")]
+    [InlineData("法院不接受检方建议判处被告人王大明有期徒刑三年，并处罚金五万元的量刑意见。", "Conviction Requested 王大明|Fine Requested 王大明")]
+    [InlineData("法院拒絕採納檢方建議判處被告人王大明有期徒刑三年，並處罰金五萬元的量刑意見。", "Conviction Requested 王大明|Fine Requested 王大明")]
+    [InlineData("法院拒绝采纳检方建议判处被告人王大明有期徒刑三年，并处罚金五万元的量刑意见。", "Conviction Requested 王大明|Fine Requested 王大明")]
+    [InlineData("法院並未完全依照檢方建議判處被告人王大明有期徒刑三年，並處罰金五萬元。", "Conviction Requested 王大明|Fine Requested 王大明")]
+    [InlineData("王大明遭起訴，依法並處罰金五萬元。", "Indictment Stated 王大明|Fine Stated Unresolved")]
+    [InlineData("王大明因詐欺罪被起訴，併科罰金五萬元。", "Indictment Stated 王大明|Fine Stated Unresolved")]
+    [InlineData("王大明违反证交法，依法并处罚金五万元。", "Fine Stated Unresolved")]
+    public void A_sentence_proposed_or_refused_is_no_sentence_passed(string text, string expected) => Assert.Equal(expected, Told(text));
+
+    [Theory]
+    [InlineData("法院判處被告人王大明、李志強共同委任的律師有期徒刑三年，並處罰金五萬元。", "Conviction Stated Unresolved|Fine Stated Unresolved")]
+    [InlineData("法院判處被告人王大明、李志強兩人的父親有期徒刑三年，並處罰金五萬元。", "Conviction Stated Unresolved|Fine Stated Unresolved")]
+    [InlineData("法院判處被告人王大明、李志強兩人父親有期徒刑三年，並處罰金五萬元。", "Conviction Stated Unresolved|Fine Stated Unresolved")]
+    [InlineData("法院判處被告人王大明委任的律師有期徒刑三年，並處罰金五萬元。", "Conviction Stated Unresolved|Fine Stated Unresolved")]
+    [InlineData("法院判處被告人王大明所屬公司負責人有期徒刑三年，並處罰金五萬元。", "Conviction Stated Unresolved|Fine Stated Unresolved")]
+    [InlineData("法院判处被告人王大明、李志强共同委任的律师有期徒刑三年，并处罚金五万元。", "Conviction Stated Unresolved|Fine Stated Unresolved")]
+    [InlineData("法院判處被告人王大明、李志強的律師洗錢罪三年，並處罰金五萬元。", "Conviction Stated Unresolved|Fine Stated Unresolved")]
+    [InlineData("法院判處被告人王大明、李志強共同委任律師犯洗錢罪三年，並處罰金五萬元。", "Conviction Stated Unresolved|Fine Stated Unresolved")]
+    [InlineData("法院判處被告人王大明、李強律師三年，並處罰金五萬元。", "Conviction Stated Unresolved|Fine Stated Unresolved")]
+    [InlineData("法院判處被告人王大明一家有期徒刑三年，並處罰金五萬元。", "Conviction Stated Unresolved|Fine Stated Unresolved")]
+    public void A_sentence_of_somebody_told_by_the_defendants_is_not_theirs(string text, string expected) => Assert.Equal(expected, Told(text));
+
+    [Theory]
+    [InlineData("法院判處王大明3年徒刑。")]
+    [InlineData("法院判處王大明應執行有期徒刑5年。")]
+    [InlineData("法院依洗錢罪判處王大明、李志強2人各有期徒刑三年。")]
+    [InlineData("法院判處被告王大明（45歲）無期徒刑。")]
+    [InlineData("法院判處王大明犯洗錢罪有期徒刑三年。")]
+    [InlineData("法院判處王大明緩刑兩年。")]
+    [InlineData("法院判處被告王大明等人各有期徒刑三年。")]
+    [InlineData("法院判处被告王大明、李志强等人有期徒刑三年。")]
+    [InlineData("法院判處王大明（下稱被告）有期徒刑三年。")]
+    public void A_name_followed_by_its_punishment_is_the_one_sentenced(string text) => Assert.Equal("Conviction Stated 王大明", Told(text));
+
+    private static string Told(string text) => string.Join('|', Digest(text, "王大明").Events.Select(e => $"{e.Type} {e.Certainty} {e.Actor ?? e.ActorBlank.ToString()}"));
+}

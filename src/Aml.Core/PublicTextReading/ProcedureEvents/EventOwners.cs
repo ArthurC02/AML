@@ -27,6 +27,7 @@ internal sealed class EventOwners(NewsText news, List<Mention> mentions)
     public Telling Tell(NewsClause clause, EventTrigger trigger, Telling? last)
     {
         var told = new Telling(clause, trigger, Owners(clause, trigger, last), clause.Certainty(trigger));
+        if (told.Certainty == NewsCertainty.Stated && FineAdded(clause, trigger) is { Success: true } added) told = told with { Certainty = OfTheSentence(clause, last, added.Groups["anew"].Success) };
         if (told.Owners.Count == 0 && !IsDoneToSomebody(trigger.Type)) return told with { LastPerson = last?.LastPerson, AfterAnothers = last is { AfterAnothers: true } };
         var refused = (trigger.Type, told.Certainty) == (NewsEventType.Detention, NewsCertainty.Negated);
         return told with
@@ -52,13 +53,32 @@ internal sealed class EventOwners(NewsText news, List<Mention> mentions)
         var (at, end) = (clause.Start + trigger.At, clause.Start + trigger.End);
         var nobodys = trigger.Type == NewsEventType.Bail && !IsNamedFor(clause, at, last) && (last is { AfterAnothers: true } || !StaysWithTheMatter(clause, at, last));
         if (_marked.AsSpan(clause.Start, trigger.At).Contains(OwnerForms.Named)) return nobodys ? [] : Whose(Before(trigger.Type), clause.Start, at);
-        var after = TakesPerson(trigger.Type) && _marked.AsSpan(end, clause.End - end).Contains(OwnerForms.Named) ? Whose(OwnerForms.Object(), end, clause.End) : [];
+        var after = After(trigger.Type) is { } form && _marked.AsSpan(end, clause.End - end).Contains(OwnerForms.Named) ? Whose(form, end, clause.End) : [];
         if (after.Count > 0) return after;
         if (last is { Owners.Count: 0 } && IsDoneToSomebody(last.Trigger.Type)) return [];
         var before = _marked[clause.Start..at];
         var paid = trigger.Type == NewsEventType.Bail && before.EndsWith('元') && OwnerForms.SameMatter().IsMatch(before);
         if (nobodys || !(paid || OwnerForms.Subjectless().IsMatch(before + OwnerForms.Procedure + _marked[end..clause.End]))) return [];
-        return OwnersBefore(clause, last);
+        var added = FineAdded(clause, trigger);
+        var (each, laid) = (added.Groups["each"].Success, added.Groups["laid"].Success);
+        var toNoSentence = last is null ? laid : last.Trigger.Type != NewsEventType.Conviction;
+        return added.Success && (toNoSentence || OwnerForms.OtherCase().IsMatch(before) || (!each && IsOfSeveral(clause, last))) ? [] : OwnersBefore(clause, last, each);
+    }
+
+    private bool IsOfSeveral(NewsClause clause, Telling? last)
+    {
+        if (last is { Owners.Count: > 1 }) return true;
+        var named = last is not null && Marked(last.Clause) is var sentenced && sentenced.Contains(OwnerForms.Named) ? sentenced : _marked[clause.Sentence.Start..clause.Start];
+        return OwnerForms.Several().IsMatch(named);
+    }
+
+    private static Match FineAdded(NewsClause clause, EventTrigger trigger) =>
+        trigger.Type == NewsEventType.Fine ? OwnerForms.AddedPenalty().Match(clause.Read[..trigger.At]) : Match.Empty;
+
+    private NewsCertainty OfTheSentence(NewsClause clause, Telling? last, bool anew)
+    {
+        if (last?.Trigger.Type == NewsEventType.Conviction) return anew && last.Certainty == NewsCertainty.Negated ? NewsCertainty.Stated : last.Certainty;
+        return OwnerForms.Demanded().IsMatch(news.Blanked.AsSpan(clause.Sentence.Start, clause.Start - clause.Sentence.Start)) ? NewsCertainty.Requested : NewsCertainty.Stated;
     }
 
     private bool IsNamedFor(NewsClause clause, int at, Telling? last)
@@ -82,7 +102,7 @@ internal sealed class EventOwners(NewsText news, List<Mention> mentions)
             && OwnerForms.SameMatter().IsMatch(_marked.AsSpan(rest, clause.Start - rest));
     }
 
-    private List<Mention> OwnersBefore(NewsClause clause, Telling? last)
+    private List<Mention> OwnersBefore(NewsClause clause, Telling? last, bool each)
     {
         var since = last is { Owners.Count: > 0 } ? last.Clause.Start + last.Trigger.End : clause.Sentence.Start;
         var from = Between(since, clause.Start).LastOrDefault() is { } latest ? latest.At + latest.Length : since;
@@ -91,6 +111,7 @@ internal sealed class EventOwners(NewsText news, List<Mention> mentions)
         return People(since, clause.Start) switch
         {
             [] => last?.Owners ?? [],
+            var all when each && last is { Owners.Count: > 0 } => all.TrueForAll(p => last.Owners.Exists(o => o.Key == p.Key)) ? last.Owners : [],
             [var only] when CanOwn(only) => [only],
             _ => [],
         };
@@ -108,7 +129,12 @@ internal sealed class EventOwners(NewsText news, List<Mention> mentions)
         _ => OwnerForms.Affected(),
     };
 
-    private static bool TakesPerson(NewsEventType type) => type is not (NewsEventType.Search or NewsEventType.AssetRestraint or NewsEventType.Appeal);
+    private static Regex? After(NewsEventType type) => type switch
+    {
+        NewsEventType.Search or NewsEventType.AssetRestraint or NewsEventType.Appeal => null,
+        NewsEventType.Conviction => OwnerForms.Sentenced(),
+        _ => OwnerForms.Object(),
+    };
 
     private List<Mention> Whose(Regex form, int start, int end) =>
         form.Match(_marked[start..end]).Groups["who"] is { Success: true } who ? People(start + who.Index, start + who.Index + who.Length).FindAll(CanOwn) : [];

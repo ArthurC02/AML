@@ -8,9 +8,9 @@ namespace Aml.Tests.Unit.PublicTextReading;
 public sealed class ReviewPassageTests
 {
     [Theory]
-    [InlineData(60, "0-72[0@0-1 1@61-72]")]
-    [InlineData(61, "0-31[0@0-1]|32-73[1@62-73]")]
-    public void Quotes_at_most_sixty_apart_share_a_passage(int gap, string expected) =>
+    [InlineData(90, "0-102[0@0-1 1@91-102]")]
+    [InlineData(91, "0-31[0@0-1]|62-103[1@92-103]")]
+    public void Quotes_whose_margins_are_at_most_one_margin_apart_share_a_passage(int gap, string expected) =>
         Assert.Equal(expected, Told("甲" + new string('。', gap) + "乙乙乙乙乙乙乙乙乙乙乙", "甲", "乙乙乙乙乙乙乙乙乙乙乙"));
 
     [Theory]
@@ -57,7 +57,7 @@ public sealed class ReviewPassageTests
     public void Every_event_past_the_eight_quotes_of_the_summary_is_in_one_passage()
     {
         string[] quotes = [.. "甲乙丙丁戊己庚辛壬癸".Select(c => c.ToString()), "不在原文"];
-        var passages = Cited(string.Join(Dots(61), quotes.Take(10)), quotes).UnresolvedPassages!;
+        var passages = Cited(string.Join(Dots(91), quotes.Take(10)), quotes).UnresolvedPassages!;
         Assert.Equal(11, passages.Count);
         Assert.Equal(Enumerable.Range(0, 11), passages.SelectMany(p => p.Quotes).SelectMany(q => q.Events));
     }

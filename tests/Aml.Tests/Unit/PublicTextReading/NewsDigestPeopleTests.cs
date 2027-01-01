@@ -131,4 +131,31 @@ public class NewsDigestPeopleTests
         Assert.Equal(["王大明", "王男", "王小華"], d.People.Select(p => p.Name));
         Assert.Equal(NewsMatch.ProfileSurname, d.People[1].Match);
     }
+
+    [Theory]
+    [InlineData("王大明", "王大明涉詐欺。王男與王女到案，王男遭羈押，王女獲准交保。", "王大明|王男|王女", "")]
+    [InlineData("王男", "王男與王女涉詐欺到案，王男遭羈押，王女獲准交保。", "王男|王女", "Detention")]
+    [InlineData("王女", "王男與王女涉詐欺到案，王女獲准交保，王男遭羈押。", "王女|王男", "Bail")]
+    [InlineData("王男", "王男与王女涉诈欺到案，王女获准交保，王男遭羁押。", "王男|王女", "Detention")]
+    [InlineData("王某甲", "王某甲與王某乙到案，王某乙遭起訴。", "王某甲|王某乙", "")]
+    [InlineData("王大明", "王某1與王某2到案，王某2遭起訴。", "王某1|王某2", "")]
+    public void Same_surname_forms_that_tell_people_apart_are_different_people_and_none_takes_the_other_s_event(string profile, string text, string people, string own)
+    {
+        var d = Digest(text, profile);
+
+        Assert.Equal(people.Split('|').Order(StringComparer.Ordinal), d.People.Select(p => p.Name).Order(StringComparer.Ordinal));
+        Assert.Equal(own, string.Join('|', d.Events.Where(e => e.ActorMatch == NewsMatch.ProfileName).Select(e => e.Type)));
+    }
+
+    [Theory]
+    [InlineData("王大明涉詐欺。王男到案，王姓男子昨遭羈押。")]
+    [InlineData("王大明涉詐欺。王嫌到案，王男昨遭羈押。")]
+    [InlineData("王大明涉詐欺。王姓男子5日遭羈押，王某2日後遭起訴。")]
+    public void Forms_that_agree_still_are_the_one_full_name(string text)
+    {
+        var d = Digest(text, "王大明");
+
+        Assert.Equal("王大明", Assert.Single(d.People).Name);
+        Assert.Contains(d.Events, e => e is { Type: NewsEventType.Detention, ActorMatch: NewsMatch.ProfileName });
+    }
 }

@@ -17,6 +17,7 @@ Beside it: the digest that carries the events is [news digest](news-digest.md); 
 - `NEGATED`: after a negation or denial (尚未被起訴, 無羈押必要), or a request the court refused (駁回, 未獲准, 無保請回), but not where the refusal is itself denied, asked about or hoped for (並未駁回, 盼法院駁回).
 - `HEDGED`: after a modal, plan, question or open possibility, or under a condition. A clause opening with 若, 如果 or the like hedges itself and those after it in its sentence, until one opens with a contrast (但, 不過, 惟 …).
 - `REQUESTED`: 聲請 near the keyword in its clause (for an arrest or detention, a request that [asks for that step](#the-state-of-custody)), unless one of the above applies or a grant follows the keyword (獲准, 准予), which gives `STATED`. 聲請簡易判決處刑 is an indictment and skips this check.
+- **A sentence proposed is not one passed.** A conviction right after 建議, 要求, 主張 or 訴請 (檢方建議法院判處…) is `REQUESTED` (請求 hedges it, as a modal), and right after 駁回 or 撤銷 (駁回檢方建議判處…, 撤銷原判處…) `NEGATED`, unless that is itself denied, hedged or only asked for. What the court adopts (依檢方建議判處…) is passed, what it does not (未採納檢方建議判處…) is not. A fine added to it (併科, 並處) is as certain as the sentence, unless it is imposed anew (改, 判) after one revoked, and `REQUESTED` after a clause that only asks for one (求刑, 求處, 建議處…).
 - `STATED` otherwise. 涉嫌 hedges nothing: it is how every report names a charge.
 - `source` is the nearest attribution cue before the keyword in its sentence, unless a contrast follows the cue. A defence cue counts only in its own clause.
 - Known limits:
@@ -31,14 +32,14 @@ Beside it: the digest that carries the events is [news digest](news-digest.md); 
 
 The forms (`OwnerForms`):
 
-1. The object after the verb, whatever title stands before the name: 起訴建商王大明等人.
-2. The subject of what a person undergoes: a name, anything but another person, then 遭, 被, 獲, 經, 接受, 涉嫌, 涉犯 or 併科; or a name right after 對, 將, 判處, 駁回 or a ruling's verb.
+1. The object after the verb, whatever title stands before the name: 起訴建商王大明等人. For a conviction the name, or the list, must be followed at once by the end of the clause or by its punishment or offence (`Sentenced`: 各, 應執行, 犯…罪, 有期徒刑, 3年 …), so that 判處王大明委任的律師有期徒刑 gives 王大明 nothing.
+2. The subject of what a person undergoes: a name, anything but another person, then 遭, 被, 獲, 經, 接受, 涉嫌, 涉犯, 併科 or 並處; or a name right after 對, 將, 判處, 駁回 or a ruling's verb.
 3. The subject of a step that is a state of the person (questioning, detention, bail, conviction, acquittal, fine, wanted notice, appeal): 王大明當庭以十萬元交保. For any other step the name may be who takes it, so form 2 is needed.
 4. A clause without a subject: the person of the step before it in the sentence, else the only person named before it. None when a word of another case stands between (另案, 他案 …), when two are named, when somebody without a name stands between, when the step before was done to somebody the reader does not know, or when words stand in the subject's or object's place.
 
 Then:
 
-- In a list joined by 、, 及, 與, 和 or 以及 every person who can be read gets the step, and a shared sum goes to none.
+- In a list joined by 、, 及, 與, 和 or 以及 every person who can be read gets the step, and a shared sum goes to none. A fine added to the sentence of several is each one's only where it says 各, 均 or 皆 (各併科罰金), else nobody's. Added to anything but a sentence (遭起訴，依法並處罰金) it is nobody's.
 - A person introduced as a prosecutor, judge, clerk, lawyer, police officer, witness or victim is never an event's person, nor is one who speaks in that place (表示, 指出 …). A former official can be.
 - Somebody without a name (友人, 嫌犯, 男子, 3人, a pronoun) is another person, and no form reaches over one: 王大明目睹友人遭逮捕 gives 王大明 nothing. Between two clauses a number of people counts only where it opens a clause; a pronoun always does.
 - What belongs to a person is not the person (王大明的帳戶, 王大明之妻, 王大明任職公司遭搜索). A search, a seizure and an appeal take no person from the object after the verb.

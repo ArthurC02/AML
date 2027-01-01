@@ -18,13 +18,14 @@ These mentions are read (`NewsNames`, `NameCandidates`, `AnonymisedForms`):
 - the Profile's own names of two or more characters;
 - a name right after a role word (被告王大明, 前立委林大同), or after one of the titles that court papers write with white space (`HeadingTitles`: 法　官　王大明);
 - a name of a common surname that opens a clause before 遭, 被, 獲, 涉嫌, 坦承 and the like, or stands where a decision names its person (裁定陳小華以十萬元交保);
-- a dotted name (約翰·史密斯), a name marked 化名, a lettered party (少年A, 證人甲) and an anonymised form (王姓男子, 王男, 王嫌, 王某).
+- a dotted name (約翰·史密斯), a name marked 化名, a lettered party (少年A, 證人甲) and an anonymised form (王姓男子, 王男, 王嫌, 王某, with an ordinal written after it: 王某甲, 王某1).
 
 Then:
 
 - A name that runs on into the next word (被告王明涉嫌) is cut a character earlier. A word that only starts like a name (許多, 林務), or an organisation's word inside or right after it (王品集團, 林口分局), is none; asset words opening a clause (金融帳戶) are kept out by a list.
 - Every other occurrence of a found name is a mention, except a two-character name running into a longer one (王明 in 王明華).
 - An anonymised form is the person named in full with that surname only when the news names exactly one; with two or more it stays a person of its own.
+- Forms of one surname that tell people apart (王男 and 王女, 王某甲 and 王某乙, 王某1 and 王某2) are different people. Then a form is the person named in full, or searched for, only when that name carries the same mark; the others stay apart, for the surname alone does not say which of them the name means. A mark is the gender (男 and 翁, 女 and 婦) or the ordinal after 某; 王嫌 and a plain 王某 carry none and tell nobody apart.
 - `match` is `PROFILE_NAME` for a Profile name and for an anonymised form linked to one, `PROFILE_SURNAME` for an unlinked anonymised form with the person's surname, which is left to the reviewer, else `OTHER_PERSON`.
 
 ## Role and party
@@ -92,6 +93,6 @@ They are kept on the side of reading less.
 ## Passages for the reviewer
 
 - `unresolvedPassages` (`ReviewPassage`) shows the unresolved events in context, stored with the revision, each from its own article alone. Empty means the article has none; absent, that it was not read.
-- Every unresolved event is in exactly one passage, also those past the quotes the summary shows. Quotes at most 60 characters apart share a passage of at most 420 (`ReviewPassage.MaxSpan`), with 30 more on either side; one without a single place in the text stands alone after them.
+- Every unresolved event is in exactly one passage, also those past the quotes the summary shows. A passage shows 30 characters on either side of its quotes, which span at most 420 (`ReviewPassage.MaxSpan`); quotes at most 90 apart share one, so that no two passages stand within 30 characters unless they would be too long; one without a single place in the text stands alone after them.
 - A passage links its quotes to `events` by place from 0, and to the article as written by UTF-16 units, end exclusive.
 - Sharing a passage says nothing of a shared person or state.

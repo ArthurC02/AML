@@ -2,14 +2,14 @@
 
 - [Alert](/vocabulary/alert) — One distinct Profile matched by the customer or a related party; aliases and repeated rows do not add alerts.
 - [Alert prerequisite](/vocabulary/alert-prerequisite) — NAME, NATIONALITY, GENDER; compared and shown, never counted as support.
-- [Code catalog](/vocabulary/code-catalog) — The meaning of every code the system emits (reason codes, evidence details, findings, problem types); it is the reference for codes, ahead of any list in the d….
+- [Code catalog](/vocabulary/code-catalog) — The meaning of every state and code the system emits: it joins the code table of each Context that emits codes, is served by GET /api/v1/codes, and is the refe….
 - [Delivered judgment](/vocabulary/delivered-judgment) — Any instance has ruled, final or not; indictment, procedural rulings and investigation do not count.
 - [Direct identifier](/vocabulary/direct-identifier) — A full DOB or comparable identification key, usable only when present on both sides; birth year or age alone does not count.
 - [DispositionRecommendation](/vocabulary/disposition-recommendation) — The Article 22 recommendation, ON_LIST or NOT_ON_LIST, separate from identity.
 - [EvidenceGroup](/vocabulary/evidence-group) — Correlated evidence for one identity dimension.
 - [HardConflict](/vocabulary/hard-conflict) — An approved, source-supported conflict that can exclude a pair.
 - [ImportedDecision](/vocabulary/imported-decision) — A decision imported from a legacy or external process.
-- [Lineage](/vocabulary/lineage) — What an analysis revision was computed from: input file hashes, Profile list versions and rule-set versions.
+- [Lineage](/vocabulary/lineage) — What an analysis revision was computed from, so that the analysis can be reproduced: each input file and Profile with its hash and version, each received page….
 - [PEP](/vocabulary/pep) — A politically exposed person.
 - [Predicate offence](/vocabulary/predicate-offence) — A crime producing proceeds that can be laundered; counts as AML-related.
 - [PROBABLE_MATCH](/vocabulary/probable-match) — The internal high-priority REVIEW classification.

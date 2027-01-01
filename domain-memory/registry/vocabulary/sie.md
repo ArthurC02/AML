@@ -4,8 +4,8 @@ title: SIE
 status: draft
 owner: ArthurC
 sources:
-  - resource: "docs/domain/glossary.md#L25-25"
-    excerpt_sha256: "sha256:9ea944247eb9f177d5a18f022406b33d36d577ac4a55d140308c95078cfe2837"
+  - resource: "docs/domain/glossary.md#L24-24"
+    excerpt_sha256: "sha256:c1c45415609589c34e796e55d1701b2c03d66a8d26dfcb815e43bb9cc05c16cd"
 ---
 A state-owned or state-invested enterprise.
 

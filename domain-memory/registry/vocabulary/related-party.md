@@ -4,8 +4,8 @@ title: Related party
 status: draft
 owner: ArthurC
 sources:
-  - resource: "docs/domain/glossary.md#L16-16"
-    excerpt_sha256: "sha256:c28e1284df96251b8e4711228dc8850392c982bf6bc74c05db1110d280d24662"
+  - resource: "docs/domain/glossary.md#L9-9"
+    excerpt_sha256: "sha256:f3d1ac69e9b753fb04f9b311b8c196c46b13b577572481bb7f784f4558da00ce"
 ---
 A person screened together with the customer in a Case. Not the list type RCA.
 

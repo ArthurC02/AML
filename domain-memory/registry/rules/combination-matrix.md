@@ -3,8 +3,8 @@ type: Business Rule
 status: draft
 owner: ArthurC
 sources:
-  - resource: "docs/domain/screening-and-sources.md#L308-318"
-    excerpt_sha256: "sha256:9e6e2c27c322476a5138dd4703f1c451cec75157761b18c92658b916771b09ea"
+  - resource: "docs/domain/pair-result.md#L9-22"
+    excerpt_sha256: "sha256:65542a020f1670a689ff5e10654a068a0d5ae0cab45ba967d6e28287fd5d4255"
   - resource: "src/Aml.Core/Cases/Assessment/Assessment.cs#L22-27"
     excerpt_sha256: "sha256:4ce1f12af11dd1e0a839787d56d0ca4b071890d33635e654b0d7dc2d94001594"
 ---

@@ -3,8 +3,8 @@ type: Business Rule
 status: draft
 owner: ArthurC
 sources:
-  - resource: "docs/domain/case-and-explanation.md#L154-154"
-    excerpt_sha256: "sha256:d00ce179c93203cc82001803a7b6dd6fbd6546a5309bac3f70e6f0225f84cf1a"
+  - resource: "docs/domain/case-and-explanation.md#L125-125"
+    excerpt_sha256: "sha256:5662bda2fc4251b942361946969d730bb69d418adaed8606dd11b0e92c7473f8"
 ---
 Identity and the source condition are concluded by the explicit rules only.
 

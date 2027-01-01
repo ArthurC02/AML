@@ -4,7 +4,7 @@ title: Identity adjudication
 status: draft
 subdomain: core
 sources:
-  - resource: "docs/domain/contexts-and-boundaries.md#L21-21"
+  - resource: "docs/domain/contexts-and-boundaries.md#L20-20"
     excerpt_sha256: "sha256:01609a6d7dce17d7dc2d3fba3987a769238e651566d3d0c2f6438827ddbdfb87"
   - resource: "src/Aml.Core/IdentityAdjudication/IdentityResult.cs#L6-6"
     excerpt_sha256: "sha256:50fc4862b638838093551c008ad188873a51da64440b0d38cdf7cbba7e10ee34"

@@ -4,8 +4,8 @@ title: Alert prerequisite
 status: draft
 owner: ArthurC
 sources:
-  - resource: "docs/domain/glossary.md#L18-18"
-    excerpt_sha256: "sha256:282344077e90dc8644ccda65540906de4e644b5dfe83f2fce279b1d2a3697d8c"
+  - resource: "docs/domain/glossary.md#L11-11"
+    excerpt_sha256: "sha256:1e113a4d0bec9eee8d0f9461c3282a7903d0c250e1cee6169247515891561cf8"
 ---
 NAME, NATIONALITY, GENDER; compared and shown, never counted as support.
 

@@ -4,8 +4,8 @@ title: ImportedDecision
 status: draft
 owner: ArthurC
 sources:
-  - resource: "docs/domain/glossary.md#L13-13"
-    excerpt_sha256: "sha256:ed0b1a974b6ca1adff9dac73b9a99a9dec468b034a35023126603242f681e6f2"
+  - resource: "docs/domain/glossary.md#L20-20"
+    excerpt_sha256: "sha256:83f962cda71a058a6e0ea9f5426b7de7c8084352b8987807af55f8f25bb5800f"
 ---
 A decision imported from a legacy or external process.
 

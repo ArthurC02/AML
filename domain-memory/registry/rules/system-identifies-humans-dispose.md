@@ -3,10 +3,10 @@ type: Business Rule
 status: draft
 owner: ArthurC
 sources:
-  - resource: "docs/domain/case-and-explanation.md#L77-77"
-    excerpt_sha256: "sha256:70c4ccdd1d3e40dc10431b6fc0436c2f6c57e94a2feb8d94882d52409c01197b"
+  - resource: "docs/domain/case-and-explanation.md#L67-67"
+    excerpt_sha256: "sha256:a3f9aa79d36735de511c0aeab561b7bf14772cd580934d2302888067c0f65bde"
   - resource: "docs/domain/identity-rules.md#L16-16"
-    excerpt_sha256: "sha256:92c53fc4da356102fcb29a539ad420fbd8155dd7c5b2cc9e89d3c7c9d6989775"
+    excerpt_sha256: "sha256:98568421fcb159492adfb06779238750926757a510153292463bb21ef331e569"
 ---
 The system identifies; humans dispose: an automatic MATCH is an identification, not a disposition.
 

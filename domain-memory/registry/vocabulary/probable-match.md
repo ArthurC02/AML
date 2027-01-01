@@ -4,8 +4,8 @@ title: PROBABLE_MATCH
 status: draft
 owner: ArthurC
 sources:
-  - resource: "docs/domain/glossary.md#L11-11"
-    excerpt_sha256: "sha256:8e49d401b73eb30a820fdd181422e2228c7ae2bac879d9a9cbfc65937847f558"
+  - resource: "docs/domain/glossary.md#L16-16"
+    excerpt_sha256: "sha256:6610800abc01f515b72a17e0b66a4f70e7a2364ee1c88e26b812c82d5760bea4"
 ---
 The internal high-priority REVIEW classification.
 

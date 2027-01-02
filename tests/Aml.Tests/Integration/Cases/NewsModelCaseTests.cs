@@ -15,53 +15,11 @@ namespace Aml.Tests.Integration.Cases;
 [Integration(typeof(CaseService))]
 public class NewsModelCaseTests : ServiceTestBase
 {
-    private const string News = "新聞資訊_90000021.txt";
-
-    private static Dictionary<string, string> IndictedCase()
-    {
-        var files = GoldenCaseFiles.Read("GC-02");
-        Assert.Contains("檢方已分案偵辦。", files[News], StringComparison.Ordinal);
-        files[News] = files[News].Replace("檢方已分案偵辦。", "檢方已起訴林美玲。", StringComparison.Ordinal);
-        return files;
-    }
-
     private async Task<AnalysisRecord> Analyse(Dictionary<string, string> files, INewsModel? model, string key)
     {
         var ct = TestContext.Current.CancellationToken;
         var created = await TestCases.Service(_cases, TimeProvider.System, TestCases.Reading(TimeProvider.System, model)).CreateAsync("s-" + key, new TriggerEventId("e-" + key), TxtCaseReader.ReadFiles(files), ct, files);
         return (await _cases.GetAnalysisAsync(created.CaseId, 1, ct))!;
-    }
-
-    private const string Judgment = """
-        臺灣臺北地方法院刑事判決
-        被　　告　林美玲
-        被　　告　王大明
-        上列被告因詐欺案件，經檢察官提起公訴，本院判決如下：
-        主　文
-        林美玲犯詐欺取財罪，處有期徒刑一年。
-        王大明無罪。
-        理　由
-        被告林美玲向被害人佯稱投資獲利，致被害人陷於錯誤而匯款。被告王大明被訴部分，不能證明其犯罪。
-        """;
-
-    internal static readonly Dictionary<string, string> Texts = new()
-    {
-        ["judgment"] = Judgment,
-        ["victim"] = "王大明涉嫌以假投資詐騙，檢方已起訴王大明。被害人林美玲表示遭騙新臺幣一百萬元。",
-        ["group"] = "警方昨日逮捕林美玲等3人，全案依詐欺罪嫌移送臺北地檢署偵辦。",
-        ["dismissed"] = "林美玲涉嫌詐欺一案，檢察官偵查後認罪嫌不足，對林美玲為不起訴處分。",
-        ["sentence"] = "林美玲因詐欺遭檢方起訴，臺北地院判林美玲有期徒刑二年。",
-        ["acquitted"] = "林美玲被訴詐欺一案，臺北地院審理後判林美玲無罪。",
-        ["reversed"] = "林美玲一審遭判處有期徒刑二年，二審改判無罪。",
-        ["wanted"] = "林美玲涉嫌詐欺，棄保潛逃，臺北地檢署已對林美玲發布通緝。",
-        ["relative"] = "林美玲的丈夫王大明涉嫌詐欺，王大明遭檢方起訴。",
-    };
-
-    internal static (Dictionary<string, string> Files, Core.Cases.CaseInput Input) CaseWith(string key)
-    {
-        var files = IndictedCase();
-        var read = TxtCaseReader.ReadFiles(files);
-        return (files, read with { NewsByProfileId = read.NewsByProfileId.ToDictionary(n => n.Key, n => (IReadOnlyList<Core.PartiesAndLists.Profiles.NewsItem>)[.. n.Value.Select(v => v with { Text = Texts[key].ReplaceLineEndings("\n") })]) });
     }
 
     [Theory]
@@ -71,7 +29,7 @@ public class NewsModelCaseTests : ServiceTestBase
     public async Task The_rules_read_the_stage_of_each_text(string key, LegalStage stage)
     {
         var ct = TestContext.Current.CancellationToken;
-        var (files, input) = CaseWith(key);
+        var (files, input) = NewsCaseTexts.CaseWith(key);
         var created = await TestCases.Service(_cases, TimeProvider.System).CreateAsync($"s-{key}-rules", new TriggerEventId($"e-{key}-rules"), input, ct, files);
         var alert = Assert.Single((await _cases.GetAnalysisAsync(created.CaseId, 1, ct))!.Result.Alerts);
         Assert.Equal(stage, Assert.Single(alert.Conditions).LegalStage);
@@ -93,7 +51,7 @@ public class NewsModelCaseTests : ServiceTestBase
         var directory = Environment.GetEnvironmentVariable("AML_NEWS_MODELS");
         Assert.SkipWhen(string.IsNullOrEmpty(directory), "AML_NEWS_MODELS is not set: the trained models are outside the repository");
         var ct = TestContext.Current.CancellationToken;
-        var (files, input) = CaseWith(key);
+        var (files, input) = NewsCaseTexts.CaseWith(key);
         using var model = new OnnxNewsModel(directory!);
         async Task<AnalysisRecord> Run(INewsModel? m, string k) =>
             (await _cases.GetAnalysisAsync((await TestCases.Service(_cases, TimeProvider.System, TestCases.Reading(TimeProvider.System, m)).CreateAsync($"s-{key}-{k}", new TriggerEventId($"e-{key}-{k}"), input, ct, files)).CaseId, 1, ct))!;
@@ -134,7 +92,7 @@ public class NewsModelCaseTests : ServiceTestBase
     [Fact]
     public async Task The_models_add_their_readout_and_change_nothing_else()
     {
-        var files = IndictedCase();
+        var files = GoldenCaseFiles.IndictedGc02();
         var model = new FakeNewsModel(new Dictionary<string, string> { ["林美玲"] = "PER-Suspect" }, ("林美玲", "起訴", "Conviction", 0.99f));
 
         var rulesOnly = await Analyse(files, null, "rules");
@@ -153,7 +111,7 @@ public class NewsModelCaseTests : ServiceTestBase
     {
         var directory = Environment.GetEnvironmentVariable("AML_NEWS_MODELS");
         Assert.SkipWhen(string.IsNullOrEmpty(directory), "AML_NEWS_MODELS is not set: the trained models are outside the repository");
-        var files = IndictedCase();
+        var files = GoldenCaseFiles.IndictedGc02();
         using var model = new OnnxNewsModel(directory!);
 
         var rulesOnly = await Analyse(files, null, "rules");

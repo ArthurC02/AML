@@ -1,7 +1,6 @@
 using Aml.Core.IdentityAdjudication.PairEvidence;
 using Aml.Core.IdentityAdjudication.PairEvidence.Notes;
 using Aml.Core.PartiesAndLists.Profiles;
-using Aml.Infra.SharedKernel.Html;
 using static Aml.Tests.NotesAgeInputs;
 
 namespace Aml.Tests.Performance.IdentityAdjudication;
@@ -14,10 +13,7 @@ public class NotesAgeWallClockTests
     public void Notes_with_many_dates_are_silent_and_read_in_linear_time()
     {
         var text = string.Concat(Enumerable.Repeat("Chang Wen-hua was charged in 2005. ", 500));
-        var started = ThreadTime.Now;
-        Assert.Null(TemporalConsistency.ImplausibleAgeInNotes(Customer(), Profile(text)));
-        var took = ThreadTime.Now - started;
-        Assert.True(took < TimeSpan.FromSeconds(1), $"took {took} of processor time");
+        ThreadWork.Within(TimeSpan.FromSeconds(1), () => Assert.Null(TemporalConsistency.ImplausibleAgeInNotes(Customer(), Profile(text))));
     }
 
     private static ProfileNotes BirthLines(string line, int lines)

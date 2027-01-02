@@ -1,7 +1,6 @@
 using System.Globalization;
 using Aml.Core.PublicTextReading;
 using Aml.Core.PublicTextReading.Ages;
-using Aml.Infra.SharedKernel.Html;
 
 namespace Aml.Tests.Performance.PublicTextReading;
 
@@ -14,10 +13,7 @@ public class StatedAgesWallClockTests
     {
         var aliases = Enumerable.Range(0, 10_000).Select(i => $"Alias{i}").ToList();
         var article = string.Concat(Enumerable.Repeat("(x。", 10_000));
-        var started = ThreadTime.Now;
-        Assert.Null(StatedAges.FindStatedAge(article, aliases));
-        var took = ThreadTime.Now - started;
-        Assert.True(took < TimeSpan.FromSeconds(5), $"stated age took {took} of processor time");
+        ThreadWork.Within(TimeSpan.FromSeconds(5), () => Assert.Null(StatedAges.FindStatedAge(article, aliases)));
         Assert.Equal(45, StatedAges.FindStatedAge("Alias7, aged 45", aliases));
     }
 
@@ -38,10 +34,7 @@ public class StatedAgesWallClockTests
     public void A_long_numeral_run_next_to_a_name_costs_linear_time(string form, char numeral)
     {
         var text = string.Format(CultureInfo.InvariantCulture, form, new string(numeral, 100_000));
-        var started = ThreadTime.Now;
-        NewsStated.Read(text, ["張文華", "Chang Wen-hua"]);
-        var took = ThreadTime.Now - started;
-        Assert.True(took < TimeSpan.FromSeconds(5), $"the stated reading took {took} of processor time");
+        ThreadWork.Within(TimeSpan.FromSeconds(5), () => NewsStated.Read(text, ["張文華", "Chang Wen-hua"]));
     }
 
     [Theory]
@@ -60,10 +53,7 @@ public class StatedAgesWallClockTests
     public void Repeated_mentions_and_ages_cost_linear_time(string unit)
     {
         var text = string.Concat(Enumerable.Repeat(unit, 25_000));
-        var started = ThreadTime.Now;
-        NewsStated.Read(text, ["張文華", "Chang Wen-hua"]);
-        var took = ThreadTime.Now - started;
-        Assert.True(took < TimeSpan.FromSeconds(5), $"the stated reading took {took} of processor time");
+        ThreadWork.Within(TimeSpan.FromSeconds(5), () => NewsStated.Read(text, ["張文華", "Chang Wen-hua"]));
     }
 
     [Fact]
@@ -71,9 +61,6 @@ public class StatedAgesWallClockTests
     {
         var text = string.Concat(Enumerable.Repeat("甲，乙丙十歲", 100_000));
         var names = Enumerable.Range(0, 100).Select(i => $"乙丙{i:D2}").Prepend("甲").ToList();
-        var started = ThreadTime.Now;
-        NewsStated.Read(text, names);
-        var took = ThreadTime.Now - started;
-        Assert.True(took < TimeSpan.FromSeconds(5), $"the stated reading took {took} of processor time");
+        ThreadWork.Within(TimeSpan.FromSeconds(5), () => NewsStated.Read(text, names));
     }
 }

@@ -1,4 +1,3 @@
-using System.Text;
 using Aml.Core.Search;
 using Aml.Services.Search;
 using Microsoft.Extensions.DependencyInjection;
@@ -35,7 +34,7 @@ public sealed class PlatformSearchApiCancellationTests
         using var client = host.CreateClient();
         using var caller = CancellationTokenSource.CreateLinkedTokenSource(ct);
 
-        var call = client.PostAsync("/v1/searches", new StringContent("""{"query":"q","count":10}""", Encoding.UTF8, "application/json"), caller.Token);
+        var call = client.PostAsync("/v1/searches", CloudRoles.Json("""{"query":"q","count":10}"""), caller.Token);
         await asked.Task.WaitAsync(Wait.Hang, ct);
         await caller.CancelAsync();
 

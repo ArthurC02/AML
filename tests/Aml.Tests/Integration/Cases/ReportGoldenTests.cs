@@ -9,7 +9,7 @@ public class ReportGoldenTests
 {
     private static byte[] Bytes(string gc)
     {
-        var (c, rev) = CaseViewGoldenTests.Stored(gc);
+        var (c, rev) = GoldenCaseFiles.Stored(gc);
         using var output = new MemoryStream();
         new XlsxReportSink().Emit(CaseReport.Of(c, rev), output);
         return output.ToArray();
@@ -19,10 +19,10 @@ public class ReportGoldenTests
         rows.Where(row => row.ElementAtOrDefault(0) is ['P', >= '0' and <= '9', >= '0' and <= '9']).ToLookup(row => row[0]!, row => row[2]);
 
     [Theory]
-    [MemberData(nameof(SchemaTests.Cases), MemberType = typeof(SchemaTests))]
+    [MemberData(nameof(GoldenCaseFiles.Cases), MemberType = typeof(GoldenCaseFiles))]
     public void The_workbook_has_a_page_an_alert_answers_every_question_and_restates_the_results(string gc)
     {
-        var (_, rev) = CaseViewGoldenTests.Stored(gc);
+        var (_, rev) = GoldenCaseFiles.Stored(gc);
         var sheets = XlsxSheets.Read(Bytes(gc));
         var pages = sheets.Skip(1).Select(sheet => Answers(sheet.Rows)).ToList();
 

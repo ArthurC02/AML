@@ -36,7 +36,7 @@ public class RelatedPartyBlockTests
             .Select(p => $"<tr><th>{p[0].TrimEnd(' ', '：')}</th><td>{p[1]}</td></tr>")) + "</table>";
         var input = TxtCaseReader.ReadFiles(new Dictionary<string, string>
         {
-            ["案件資訊.txt"] = CaseTable("林美玲", RefB, PersonPid),
+            ["案件資訊.txt"] = Table("林美玲", RefB, PersonPid),
             ["客戶-關聯人背景資料.html"] = Html(PersonA() + PersonB()),
             [$"名單資料_{PersonPid}.txt"] = PersonProfileA,
         });

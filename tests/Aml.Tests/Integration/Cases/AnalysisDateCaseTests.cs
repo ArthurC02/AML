@@ -1,9 +1,6 @@
 using Aml.Core.Cases;
 using Aml.Core.IdentityAdjudication;
-using Aml.Core.PartiesAndLists;
-using Aml.Core.PartiesAndLists.Parties;
 using Aml.Core.PartiesAndLists.Profiles;
-using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Dates;
 using Aml.Services.Cases;
 
@@ -12,13 +9,10 @@ namespace Aml.Tests.Integration.Cases;
 [Integration(typeof(CaseService))]
 public sealed class AnalysisDateCaseTests : ServiceTestBase
 {
-    private static readonly PartyIdentification Passport = new("PASSPORT", "P00123456", "TW");
-
     private static CaseInput Input(PartialDate born, PartialDate? opened, PartialDate? death)
     {
-        var s = new ScreenedSubject(SubjectRole.Customer, null, ["張文華"], Gender.Male, born, ["TW"], Passport, null, null, null, [], []) { AccountOpenedOn = opened };
-        var p = new SourceProfile(ProfileKey.Of("DJ:1"), Gender.Male, ["張文華"], [], ["TW"], [], [new SourceCategory("Special Interest Person (SIP)", "Fraud")], [], [], [], null, [], [],
-            Identifications: [Passport], DateOfDeath: death);
+        var s = PairInputs.Customer() with { DateOfBirth = born, Identification = PairInputs.Passport, AccountOpenedOn = opened };
+        var p = PairInputs.Listed() with { Identifications = [PairInputs.Passport], DateOfDeath = death };
         return new CaseInput(s, [new CandidateRow("張文華", new("1"), null)], new Dictionary<ProfileId, SourceProfile> { [new("1")] = p },
             new Dictionary<ProfileId, IReadOnlyList<NewsItem>>(), []);
     }

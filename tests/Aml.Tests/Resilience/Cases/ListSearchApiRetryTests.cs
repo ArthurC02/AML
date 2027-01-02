@@ -18,7 +18,7 @@ public sealed class ListSearchApiRetryTests(ApiHost api) : IClassFixture<ApiHost
     public async Task A_list_that_changes_on_every_read_answers_503_on_a_search_and_a_Case_that_searches_it_waits_without_a_spent_attempt_or_a_logged_failure()
     {
         var ct = TestContext.Current.CancellationToken;
-        var logs = new ErrorLogs();
+        using var logs = new EveryLog();
         await using var changing = WithAChangingList(logs);
         using var http = changing.CreateClient();
         using (var r = await http.PostAsJsonAsync("/api/v1/profiles/search", new { name = "林志豪" }, ct)) await Unavailable(r, ct);
@@ -28,10 +28,10 @@ public sealed class ListSearchApiRetryTests(ApiHost api) : IClassFixture<ApiHost
         var waiting = await Wait.UntilAsync(() => db.AnalysisJobAsync(new(created.At("caseId")!), ct), job => job.ErrorCode is not null, "the analysis to be deferred", ct);
 
         Assert.Equal((JobStatus.Pending, "LIST_CHANGING", 0), (waiting.Status, waiting.ErrorCode, waiting.AttemptCount));
-        Assert.Empty(logs.Errors);
+        Assert.DoesNotContain(logs.Entries, l => l.StartsWith("Error |", StringComparison.Ordinal) || l.StartsWith("Critical |", StringComparison.Ordinal));
     }
 
-    private WebApplicationFactory<Program> WithAChangingList(ErrorLogs logs) => api.WithWebHostBuilder(b => b
+    private WebApplicationFactory<Program> WithAChangingList(EveryLog logs) => api.WithWebHostBuilder(b => b
         .ConfigureTestServices(s => s.AddSingleton<ILoggerProvider>(logs).AddSingleton<Services.Ports.IListStore>(sp =>
             new AlwaysChangingStore(ActivatorUtilities.CreateInstance<Infra.PartiesAndLists.Persistence.ListStore>(sp)))
             .Configure<TestServerOptions>(o => o.PreserveExecutionContext = true)));
@@ -58,23 +58,5 @@ public sealed class ListSearchApiRetryTests(ApiHost api) : IClassFixture<ApiHost
             inner.ContentVersionsAsync(profileIds, ct);
 
         public Task<long> VersionAsync(CancellationToken ct) => Task.FromResult(Interlocked.Increment(ref _version));
-    }
-
-    private sealed class ErrorLogs : ILoggerProvider, ILogger
-    {
-        public System.Collections.Concurrent.ConcurrentQueue<string> Errors { get; } = new();
-
-        public ILogger CreateLogger(string categoryName) => this;
-
-        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
-
-        public bool IsEnabled(LogLevel logLevel) => logLevel >= LogLevel.Error;
-
-        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
-        {
-            if (IsEnabled(logLevel)) Errors.Enqueue(formatter(state, exception));
-        }
-
-        public void Dispose() { }
     }
 }

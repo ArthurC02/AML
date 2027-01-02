@@ -13,4 +13,6 @@ internal static class EditedCaseAnalysis
         CodeCatalogAssert.AssertKnown(input, analysis);
         return (input, analysis);
     }
+
+    public static Alert Alert(EditedCase edited) => Assert.Single(Analyse(edited).Analysis.Alerts);
 }

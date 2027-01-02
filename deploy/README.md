@@ -30,7 +30,7 @@ tofu -chdir=deploy/cloud test   # plans with example values against a mocked pro
 bash deploy/cloud/tests/access.sh   # no public member, and no resource giving a right that is not on its list
 sh deploy/cloud/tests/scripts.sh   # the three scripts against canned gcloud, tofu and curl; one alone: preflight, deploy or smoke
 kubectl kustomize deploy/onprem
-powershell -File harness/verify-split.ps1 -Compose   # both hosts in containers, needs docker; removes what it made
+powershell -File harness/verify-split.ps1   # both hosts in containers, needs docker; removes what it made
 ```
 
 - `tofu test` runs only plan, never apply: the mocked keys, which nothing may destroy, would be left in a state file.

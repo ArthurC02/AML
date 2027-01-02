@@ -56,12 +56,13 @@ public sealed partial class SyntheticCaseGenerator
         List<string> tags = ["adv:" + kind.Code, .. VariationTag(kind.Code, i) is { } tag ? new[] { tag } : []];
         var fields = new ExpectedProfile(list.Names, list.Gender, list.Dobs, list.Citizenship ? ["TW"] : [], [.. list.Identifications.Select(d => d.Number)], "Active", null);
         var truth = new CandidateTruth(profileId, RecordKind.Sanction, kind.SamePerson, ListType.Sanction, true, null, tags, fields, list.Names.Count > 1 ? 2 : 1);
-        var (subjectFile, subject) = AdversarialSubject(c, IdentificationShown(kind.Code, c));
+        var (shown, number, issuing) = IdentificationShown(kind.Code, c);
+        var subject = new ExpectedSubject([c.Hant, c.BankEnglish], c.Gender, c.Dob, "TW", number);
         var files = new Dictionary<string, string>
         {
-            ["客戶-背景資料.txt"] = subjectFile,
+            ["客戶-背景資料.txt"] = CustomerFile(subject, (shown, issuing), html: false),
             ["客戶-聯絡資料.txt"] = $"永久地址(國家)\n地址\n{c.Address}\n國家\nTaiwan\n",
-            ["案件資訊.txt"] = CaseTable(subject.Names[0], false, [truth]),
+            ["案件資訊.txt"] = CaseTable.Of(CaseTable.Customer(c.Hant), CandidateRows(truth)),
             [$"名單資料_{profileId}.txt"] = AdversarialProfile(profileId, list),
         };
         return new SyntheticCase(id, false, files, subject, [truth]);
@@ -85,17 +86,6 @@ public sealed partial class SyntheticCaseGenerator
         "NUMBER_NO_COUNTRY" or "C_NUMBER_NO_COUNTRY" => ("護照", c.Passport, "-"),
         _ => ("身分證統一編號", c.NationalId, "-"),
     };
-
-    private (string File, ExpectedSubject Subject) AdversarialSubject(Person c, (string Kind, string Number, string Issuing) doc)
-    {
-        var labels = new (string, string)[]
-        {
-            ("客戶號碼", $"C{r.Next(1_000_000, 9_999_999)}"), ("性別", GenderWord(c.Gender)), ("客戶名稱", c.BankEnglish),
-            ("出生日期", DayOf(c.Dob)), ("證件種類", doc.Kind), ("國籍 1", "Taiwan"), ("發照地", doc.Issuing),
-            ("本地名稱", c.Hant), ("證件號碼", doc.Number), ("國籍 2", "-"), ("客戶類型", "個人"), ("職業", "服務業(7)"),
-        };
-        return ("基本資料\n" + Lines(labels[..10]) + "詳細資料\n" + Lines(labels[10..]), new([c.Hant, c.BankEnglish], c.Gender, c.Dob, "TW", doc.Number));
-    }
 
     private static string AdversarialProfile(string id, ListSide l)
     {

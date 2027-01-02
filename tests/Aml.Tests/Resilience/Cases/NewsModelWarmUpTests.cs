@@ -15,8 +15,7 @@ public sealed class NewsModelWarmUpTests : ServiceTestBase
     private static CaseInput Input()
     {
         var files = GoldenCaseFiles.Read("GC-02");
-        const string News = "新聞資訊_90000021.txt";
-        files[News] += "\n被告張文華涉嫌詐欺，遭臺北地檢署提起公訴。";
+        files[EditedCase.News("90000021")] += "\n被告張文華涉嫌詐欺，遭臺北地檢署提起公訴。";
         return TxtCaseReader.ReadFiles(files);
     }
 

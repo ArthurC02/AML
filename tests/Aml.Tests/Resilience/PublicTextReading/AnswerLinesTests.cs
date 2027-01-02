@@ -12,7 +12,7 @@ public class AnswerLinesTests
     private static readonly DateTimeOffset T0 = new(2026, 12, 5, 0, 0, 0, TimeSpan.Zero);
     private static readonly string A = new('a', 64), B = new('b', 64);
 
-    private sealed class Sink : Stream
+    private sealed class Sink(Exception? failure = null) : Stream
     {
         private readonly ConcurrentQueue<string> _text = new();
 
@@ -25,11 +25,13 @@ public class AnswerLinesTests
             }
         }
 
-        public override void Write(byte[] buffer, int offset, int count) => _text.Enqueue(Encoding.UTF8.GetString(buffer, offset, count));
+        public override void Write(ReadOnlySpan<byte> buffer) => _text.Enqueue(failure is null ? Encoding.UTF8.GetString(buffer) : throw failure);
+
+        public override void Write(byte[] buffer, int offset, int count) => Write(buffer.AsSpan(offset, count));
 
         public override ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
         {
-            _text.Enqueue(Encoding.UTF8.GetString(buffer.Span));
+            Write(buffer.Span);
             return ValueTask.CompletedTask;
         }
 
@@ -103,22 +105,6 @@ public class AnswerLinesTests
         Assert.Equal([Document(A), $$"""{"end":true,"complete":false,"pending":["{{B}}"]}"""], sink.Lines);
     }
 
-    private sealed class Broken : Stream
-    {
-        public override void Write(byte[] buffer, int offset, int count) => throw new IOException("the connection broke");
-        public override ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default) => throw new IOException("the connection broke");
-        public override Task WriteAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) => throw new IOException("the connection broke");
-        public override void Flush() { }
-        public override bool CanRead => false;
-        public override bool CanSeek => false;
-        public override bool CanWrite => true;
-        public override long Length => throw new NotSupportedException();
-        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
-        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
-        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
-        public override void SetLength(long value) => throw new NotSupportedException();
-    }
-
     private static async IAsyncEnumerable<DocumentLine> Waiting(TimeProvider clock, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
     {
         await Task.Delay(TimeSpan.FromSeconds(300), clock, ct);
@@ -131,7 +117,7 @@ public class AnswerLinesTests
         var ct = TestContext.Current.CancellationToken;
         var clock = new ManualTimeProvider(T0);
 
-        var writing = WriteAsync(new Broken(), [A], clock, Waiting(clock, ct), ct);
+        var writing = WriteAsync(new Sink(new IOException("the connection broke")), [A], clock, Waiting(clock, ct), ct);
         await Wait.UntilAsync(() => Task.FromResult(clock.TimersPending), n => n >= 2, "the wait's and the heartbeat's timers", ct);
         clock.Advance(GetDocumentsRequest.HeartbeatInterval);
 

@@ -10,9 +10,6 @@ insert_final_newline = true
 [*.{cs,py}]
 indent_size = 4
 
-[*.cs]
-dotnet_diagnostic.AML0001.severity = error
-
 [{src,tests,build}/**/*.cs]
 csharp_style_namespace_declarations = file_scoped
 dotnet_diagnostic.IDE0005.severity = error

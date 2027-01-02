@@ -51,12 +51,14 @@ internal sealed class EventOwners(NewsText news, List<Mention> mentions)
     private List<Mention> Owners(NewsClause clause, EventTrigger trigger, Telling? last)
     {
         var (at, end) = (clause.Start + trigger.At, clause.Start + trigger.End);
+        if (trigger.Type == NewsEventType.Conviction && OwnerForms.Jointly.IsMatch(_marked[clause.Sentence.Start..at])) return People(clause.Sentence.Start, at).FindAll(CanOwn);
         var nobodys = trigger.Type == NewsEventType.Bail && !IsNamedFor(clause, at, last) && (last is { AfterAnothers: true } || !StaysWithTheMatter(clause, at, last));
         if (_marked.AsSpan(clause.Start, trigger.At).Contains(OwnerForms.Named)) return nobodys ? [] : Whose(Before(trigger.Type), clause.Start, at);
         var after = After(trigger.Type) is { } form && _marked.AsSpan(end, clause.End - end).Contains(OwnerForms.Named) ? Whose(form, end, clause.End) : [];
         if (after.Count > 0) return after;
         if (last is { Owners.Count: 0 } && IsDoneToSomebody(last.Trigger.Type)) return [];
         var before = _marked[clause.Start..at];
+        if (IsFinedToo(clause, trigger, last)) return last!.Owners;
         var paid = trigger.Type == NewsEventType.Bail && before.EndsWith('元') && OwnerForms.SameMatter().IsMatch(before);
         if (nobodys || !(paid || OwnerForms.Subjectless().IsMatch(before + OwnerForms.Procedure + _marked[end..clause.End]))) return [];
         var added = FineAdded(clause, trigger);
@@ -64,6 +66,10 @@ internal sealed class EventOwners(NewsText news, List<Mention> mentions)
         var toNoSentence = last is null ? laid : last.Trigger.Type != NewsEventType.Conviction;
         return added.Success && (toNoSentence || OwnerForms.OtherCase().IsMatch(before) || (!each && IsOfSeveral(clause, last))) ? [] : OwnersBefore(clause, last, each);
     }
+
+    private bool IsFinedToo(NewsClause clause, EventTrigger trigger, Telling? last) =>
+        trigger.Type == NewsEventType.Fine && last is { Trigger.Type: NewsEventType.Conviction, Certainty: NewsCertainty.Stated, Owners.Count: 1 } && !IsOfSeveral(clause, last)
+        && OwnerForms.BareFine().IsMatch(_marked[last.End..(clause.Start + trigger.At)] + OwnerForms.Procedure + _marked[(clause.Start + trigger.End)..clause.End]);
 
     private bool IsOfSeveral(NewsClause clause, Telling? last)
     {
@@ -104,7 +110,7 @@ internal sealed class EventOwners(NewsText news, List<Mention> mentions)
 
     private List<Mention> OwnersBefore(NewsClause clause, Telling? last, bool each)
     {
-        var since = last is { Owners.Count: > 0 } ? last.Clause.Start + last.Trigger.End : clause.Sentence.Start;
+        var since = last is { Owners.Count: > 0 } ? last.End : clause.Sentence.Start;
         var from = Between(since, clause.Start).LastOrDefault() is { } latest ? latest.At + latest.Length : since;
         if (OwnerForms.SomebodyElse().IsMatch(WrittenBefore(clause, from))) return [];
         if (last?.LastPerson is { } step && OwnerForms.OtherCase().IsMatch(WrittenBefore(clause, Math.Max(from, step.End)))) return [];

@@ -21,6 +21,8 @@ public sealed class FakeWebSearch(Func<string, IReadOnlyList<WebSearchResult>> a
 
     public string Provider => "fake";
 
+    public string? Suggestions { get; init; }
+
     public static FakeWebSearch Finding(params string[] urls) => new(_ => Results(urls));
 
     public static IReadOnlyList<WebSearchResult> Results(params string[] urls) => [.. urls.Select((u, i) => new WebSearchResult(i + 1, u, "標題"))];
@@ -28,7 +30,7 @@ public sealed class FakeWebSearch(Func<string, IReadOnlyList<WebSearchResult>> a
     public Task<WebSearchAnswer> SearchAsync(string query, int count, CancellationToken ct)
     {
         Queries.Enqueue(query);
-        return Task.FromResult(new WebSearchAnswer(answer(query)));
+        return Task.FromResult(new WebSearchAnswer(answer(query), Suggestions));
     }
 }
 
@@ -81,6 +83,17 @@ public abstract class SearchJobTestBase : ServiceTestBase
 
     protected static CancellationToken Ct => TestContext.Current.CancellationToken;
 
+    protected static Exception Fault(string failure) => failure switch
+    {
+        "PROVIDER_NOT_ANSWERING" => new WebSearchUnavailableException("Gemini answered 503."),
+        "quota spent for half an hour" => new WebSearchQuotaSpentException("Gemini answered 429.", TimeSpan.FromMinutes(30)),
+        "quota spent for a day" => new WebSearchQuotaSpentException("Gemini answered 429.", TimeSpan.FromDays(1)),
+        "PLATFORM_NOT_ANSWERING" => new PlatformUnavailableException("The platform answered 503."),
+        "PROVIDER_FAULT" => new WebSearchProviderFaultException("Gemini refused this host's request with 403."),
+        "PROVIDER_REFUSED" => new WebSearchRejectedException("Gemini refused the query with 400."),
+        _ => new PlatformRequestRejectedException("The platform refused the request with 400."),
+    };
+
     protected static string FoundFile(string url) => DocumentSnapshots.FoundFileName(DocumentId.Of(url));
 
     protected static (string Outcome, string? Use) Outcome(SearchResult r) => (EnumCodes.Code(r.Outcome), r.Use is { } u ? EnumCodes.Code(u) : null);
@@ -111,11 +124,7 @@ public abstract class SearchJobTestBase : ServiceTestBase
         return (await _caseService.CreateAsync(subject, new TriggerEventId("e-search"), TxtCaseReader.ReadFiles(files), Ct, files)).CaseId;
     }
 
-    protected async Task ReadAsync(string url)
-    {
-        await _documents.SubmittedDocumentAsync(url, transient: false, Ct);
-        await FetchQueuedAsync(url);
-    }
+    protected Task ReadAsync(string url) => _documents.ReadNowAsync(url, transient: false, Ct);
 
     protected async Task FetchQueuedAsync(string url)
     {

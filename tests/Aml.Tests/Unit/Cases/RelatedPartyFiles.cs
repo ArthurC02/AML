@@ -30,17 +30,13 @@ internal static class RelatedPartyFiles
         $"參考號碼 ：\n{reference}\n姓名/名稱 ：\n{name}\n性別 ：\n{gender}\n出生日期 ：\n{dob}\n國籍 ：\n{nationality}\n"
         + $"證件種類 ：\n{docType}\n證件號碼 ：\n{doc}\n發照地 ：\n{issuing}\n類型 ：\n{type}\n永久地址 1 ：\n{address}\n";
 
-    public static string CaseTable(string subjectName, string? reference, string pid) =>
-        "編號\t被偵測到的名字\t資料類別\t關聯方參考號碼\t資料來源\t是否符合名單？\n"
-        + $"1\t{subjectName}\t配偶\t{reference ?? "-"}\t姓名/名稱\t-\n\n疑似符合的名單資料\n"
-        + "編號\t姓名/名稱\t相似度分數\tSDN禁制類別\t名單資料編號\t是否符合名單？\t理由\tIs RCA?\tName Property\n"
-        + "全不符合\t全符合\tPEP\t黑名單\t負面新聞\n"
-        + $"1\t{subjectName}\t100\tDJ PRIMARY\t{pid}\t-\t-\t-\t是\t\t\t\n";
+    public static string Table(string subjectName, string? reference, string pid) =>
+        CaseTable.Of(CaseTable.RelatedParty(subjectName, reference ?? "-"), $"{subjectName}\t100\tDJ PRIMARY\t{pid}\t-\t-\t-\t是\t\t\t");
 
     public static CaseInput Read(string relatedFile, string? reference = RefB, string subjectName = "林美玲", string pid = PersonPid, string? profile = null) =>
         TxtCaseReader.ReadFiles(new Dictionary<string, string>
         {
-            ["案件資訊.txt"] = CaseTable(subjectName, reference, pid),
+            ["案件資訊.txt"] = Table(subjectName, reference, pid),
             ["客戶-關聯人背景資料.txt"] = relatedFile,
             [$"名單資料_{pid}.txt"] = profile ?? (pid == PersonPid ? PersonProfileA : ListSearchFiles.EntityProfile(FirmPid, "鼎盛資產管理股份有限公司", "53917462")),
         });

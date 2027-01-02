@@ -1,6 +1,7 @@
 using System.Text.RegularExpressions;
 using Aml.Core.PublicTextReading.NewsModels.Asking.Questions;
 using Aml.Core.PublicTextReading.ProcedureEvents;
+using Aml.Core.PublicTextReading.Stages.Wording;
 using static Aml.Core.PublicTextReading.NewsModels.Asking.Questions.EventAnswers;
 using static Aml.Core.PublicTextReading.NewsModels.Asking.Questions.EventQuestions;
 using static Aml.Core.PublicTextReading.NewsModels.Corrections.CorrectionText;
@@ -27,7 +28,7 @@ internal static class AttributionChecks
         sentence.Length <= MaxQuote && (CustodyHistory.IsMatch(sentence) || ReleaseMotion.IsMatch(sentence)) &&
         !SeparateRecord.IsMatch(FutureTerm.Replace(sentence, " ")) && !entities.Any(e => !e.Organisation && e.WrittenIn(sentence));
 
-    private static readonly Regex SuspectedOffence = new("被告.*第[0-9０-９零一二三四五六七八九十百千之]+條.*罪嫌", RegexOptions.NonBacktracking);
+    private static readonly Regex SuspectedOffence = new("被告.*第[0-9零一二三四五六七八九十百千之]+條.*罪嫌", RegexOptions.NonBacktracking);
     private static readonly Regex Prosecution = new("[訴檢控]|提告|聲請|簡易判決|求刑|移送");
 
     internal static void CheckAttribution(EventRoster roster, List<ListedEvents> listed, Func<string, string, bool> fits)
@@ -56,7 +57,7 @@ internal static class AttributionChecks
         int at = parts.FindIndex(s => SeparateInquiry.IsMatch(s));
         if (at < 0 || Regex.IsMatch(parts[at], CorrectionText.SameCaseWords)) return false;
         var subject = at == 0 ? parts[at] : parts[at - 1] + "，" + parts[at];
-        if (WholeGroup.IsMatch(subject) || NamesGroup(subject)) return false;
+        if (WholeGroup.IsMatch(subject) || StagePatterns.Group().IsMatch(subject)) return false;
         return entities.Any(e => e.IsSuspect && e.NamedIn(subject));
     }
 }

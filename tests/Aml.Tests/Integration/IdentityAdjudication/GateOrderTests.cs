@@ -1,8 +1,6 @@
 using Aml.Core.IdentityAdjudication;
 using Aml.Core.IdentityAdjudication.DecisionOrder;
 using Aml.Core.IdentityAdjudication.HardConflicts;
-using Aml.Core.PartiesAndLists;
-using Aml.Core.PartiesAndLists.Parties;
 using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Dates;
@@ -12,9 +10,6 @@ namespace Aml.Tests.Integration.IdentityAdjudication;
 [Integration(typeof(HardConflictGate), Rule = "identity-rules.md#hard-conflict-gate")]
 public class GateOrderTests
 {
-    private static readonly DateOnly AsOf = new(2026, 12, 3);
-    private const string Org = "宏遠投資股份有限公司";
-
     private const string Death = "death";
     private const string Age = "age";
     private const string Dob = "dob";
@@ -65,19 +60,19 @@ public class GateOrderTests
     private static IdentityResult Decide(string[] rules, bool customerDob)
     {
         bool On(string rule) => rules.Contains(rule);
-        var s = new ScreenedSubject(SubjectRole.Customer, null, ["張文華"], Gender.Male, customerDob ? new PartialDate(2004, 6, 1) : null, ["TW"],
-            On(Id) ? new PartyIdentification("TW_NATIONAL_ID", "A123456789") : null, null, null, null, [], []);
+        var s = PairInputs.Customer() with { DateOfBirth = customerDob ? new(2004, 6, 1) : null, Identification = On(Id) ? PairInputs.NationalId : null };
         List<ProfileRole> roles = [];
-        if (On(Age)) roles.Add(new ProfileRole("經理", Org, new PartialDate(2015, 1, 1)));
-        if (On(Role)) roles.Add(new ProfileRole("董事", Org, new PartialDate(2022, 12, 31)));
-        var female = On(Sex);
-        var listedId = female ? "A223456772" : "A124556788";
-        IReadOnlyList<PartyIdentification>? identifications = On(Id) ? [new PartyIdentification("TW_NATIONAL_ID", listedId)] : null;
-        var p = new SourceProfile(ProfileKey.Of("DJ:1"), female ? Gender.Female : Gender.Male, ["張文華"],
-            On(Dob) ? [new PartialDate(1950, 1, 1)] : [], ["TW"], [], [new SourceCategory("Special Interest Person (SIP)", "Fraud")], [], roles, [], null, [], [],
-            Identifications: identifications,
-            DateOfDeath: On(Death) ? new PartialDate(2001, 1, 1) : null);
-        IReadOnlyList<NewsItem> news = On(Stated) ? [new NewsItem("DOC1", "標題", "某報", new PartialDate(2020, 1, 1), "張文華（60歲）涉嫌詐欺。")] : [];
-        return IdentityDecisionPolicy.Decide(s, p, news, AsOf);
+        if (On(Age)) roles.Add(new ProfileRole("經理", PairInputs.Org, new PartialDate(2015, 1, 1)));
+        if (On(Role)) roles.Add(new ProfileRole("董事", PairInputs.Org, new PartialDate(2022, 12, 31)));
+        var (gender, listedId) = On(Sex) ? (Gender.Female, "A223456772") : (Gender.Male, "A124556788");
+        var p = PairInputs.Listed() with
+        {
+            Gender = gender,
+            DatesOfBirth = On(Dob) ? [new(1950, 1, 1)] : [],
+            Roles = roles,
+            Identifications = On(Id) ? [new("TW_NATIONAL_ID", listedId)] : null,
+            DateOfDeath = On(Death) ? new(2001, 1, 1) : null,
+        };
+        return IdentityDecisionPolicy.Decide(s, p, On(Stated) ? PairInputs.News("張文華（60歲）涉嫌詐欺。", new(2020, 1, 1)) : null);
     }
 }

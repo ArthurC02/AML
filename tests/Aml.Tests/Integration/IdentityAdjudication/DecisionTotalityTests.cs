@@ -1,11 +1,9 @@
 using Aml.Core.Cases.Codes;
 using Aml.Core.IdentityAdjudication;
 using Aml.Core.IdentityAdjudication.DecisionOrder;
-using Aml.Core.PartiesAndLists;
 using Aml.Core.PartiesAndLists.Parties;
 using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.SharedKernel;
-using Aml.Core.SharedKernel.Dates;
 
 namespace Aml.Tests.Integration.IdentityAdjudication;
 
@@ -31,11 +29,6 @@ public class DecisionTotalityTests
     }
 
     private static readonly string[] ProfileNames = ["張文華", "張文樺", "李大明"];
-
-    private const string ValidId = "A123456789";
-    private const string OtherValidId = "A124556788";
-    private const string ValidNumber = "53917462";
-    private const string OtherValidNumber = "24536817";
 
     [Fact]
     public void The_identity_decision_is_total_one_defined_decision_with_catalogued_reasons()
@@ -79,41 +72,47 @@ public class DecisionTotalityTests
         return r.StrongWithoutConcludingRule && r.Decision != IdentityDecision.ProbableMatch ? $"{r.Decision} strong without a concluding rule, expected only a PROBABLE_MATCH" : null;
     }
 
-    private static IdentityResult Decide(Cell c) => IdentityDecisionPolicy.Decide(Subject(c), Profile(c), Articles(c), new DateOnly(2026, 12, 3));
+    private static IdentityResult Decide(Cell c) => IdentityDecisionPolicy.Decide(Subject(c), Profile(c), Articles(c));
 
     private static ScreenedSubject Subject(Cell c)
     {
         var legal = c.Kind is Kind.LegalPersonAndEntityRecord or Kind.LegalPersonAndPersonRecord;
-        PartialDate? customerDob = c.CustomerDob switch { CustomerDob.Full => new(1980, 5, 20), CustomerDob.YearOnly => new(1980), _ => null };
-        return new ScreenedSubject(SubjectRole.Customer, null, ["張文華"], Gender.Male, customerDob, ["TW"],
-            c.WithIdentifications ? new PartyIdentification("TW_NATIONAL_ID", ValidId) : null, null,
-            legal && c.WithIdentifications ? ValidNumber : null, null, [], [], PartyType: legal ? "法人" : null);
+        return PairInputs.Customer() with
+        {
+            DateOfBirth = c.CustomerDob switch { CustomerDob.Full => PairInputs.Born, CustomerDob.YearOnly => new(1980), _ => null },
+            Identification = c.WithIdentifications ? PairInputs.NationalId : null,
+            TaxId = legal && c.WithIdentifications ? EntityInputs.Number : null,
+            PartyType = legal ? "法人" : null,
+        };
     }
 
     private static SourceProfile Profile(Cell c)
     {
-        var entityRecord = c.Kind is Kind.LegalPersonAndEntityRecord or Kind.PersonAndEntityRecord;
-        var differs = c.Document == Level.Differs;
-        IReadOnlyList<PartialDate> profileDobs = c.ProfileDob switch
+        return PairInputs.Listed(c.ProfileName) with
         {
-            ProfileDob.Same => [new(1980, 5, 20)],
-            ProfileDob.WithinTwoYears => [new(1979, 5, 20)],
-            ProfileDob.MoreThanTwoYearsOff => [new(1950, 1, 1)],
-            _ => [],
+            Gender = c.Gender switch { Level.Agrees => Gender.Male, Level.Differs => Gender.Female, _ => null },
+            DatesOfBirth = c.ProfileDob switch
+            {
+                ProfileDob.Same => [PairInputs.Born],
+                ProfileDob.WithinTwoYears => [new(1979, 5, 20)],
+                ProfileDob.MoreThanTwoYearsOff => [new(1950, 1, 1)],
+                _ => [],
+            },
+            Citizenship = c.Nationality switch { Level.Agrees => ["TW"], Level.Differs => ["JP"], _ => [] },
+            Identifications = c.Document switch
+            {
+                Level.Agrees => [PairInputs.NationalId, EntityInputs.Registration(EntityInputs.Number)],
+                Level.Differs => [new("TW_NATIONAL_ID", "A124556788"), EntityInputs.Registration(EntityInputs.OtherNumber)],
+                _ => null,
+            },
+            RecordType = c.Kind is Kind.LegalPersonAndEntityRecord or Kind.PersonAndEntityRecord ? "Entity" : "Person",
         };
-        var (id, number) = differs ? (OtherValidId, OtherValidNumber) : (ValidId, ValidNumber);
-        IReadOnlyList<PartyIdentification>? identifications = c.WithIdentifications
-            ? [new PartyIdentification("TW_NATIONAL_ID", id), new PartyIdentification("REGISTRATION_NUMBER", number, "TW") { TypeAsWritten = "統一編號" }]
-            : null;
-        return new SourceProfile(ProfileKey.Of("DJ:1"), c.Gender switch { Level.Agrees => Gender.Male, Level.Differs => Gender.Female, _ => null }, [c.ProfileName],
-            profileDobs, c.Nationality switch { Level.Agrees => ["TW"], Level.Differs => ["JP"], _ => [] }, [],
-            [new SourceCategory("Special Interest Person (SIP)", "Fraud")], [], [], [], null, [], [], identifications, RecordType: entityRecord ? "Entity" : "Person");
     }
 
     private static IReadOnlyList<NewsItem> Articles(Cell c)
     {
         if (c.News == News.None) return [];
         var age = c.News == News.StatedAgeAgrees ? 39 : 60;
-        return [new NewsItem("DOC1", "標題", "某報", new PartialDate(2020, 1, 1), $"{c.ProfileName}（{age}歲）涉嫌詐欺。")];
+        return [PairInputs.News($"{c.ProfileName}（{age}歲）涉嫌詐欺。", new(2020, 1, 1))];
     }
 }

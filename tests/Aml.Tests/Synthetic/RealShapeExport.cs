@@ -24,11 +24,7 @@ public sealed partial class SyntheticCaseGenerator
         + (b.Opened is { } o ? $"開戶日期\n{DayOf(o)}\n" : "");
 
     private static string CaseTableExport(RealShapeListed l, bool same, string reason) =>
-        "編號\t被偵測到的名字\t資料類別\t關聯方參考號碼\t資料來源\t是否符合名單？\n"
-        + $"1\t{l.Customer.Hant}\t客戶\t-\t客戶名稱\t-\n\n疑似符合的名單資料\n"
-        + "編號\t姓名/名稱\t相似度分數\tSDN禁制類別\t名單資料編號\t是否符合名單？\t理由\tIs RCA?\tName Property\n"
-        + "全不符合\t全符合\tPEP\t黑名單\t負面新聞\n"
-        + $"1\t{l.Person.Hant}\t100\tDJ PRIMARY\t{l.Id}\t{(same ? "-" : "未符合")}\t{(same ? "符合" : "-")}\t{reason}\t不是\t\t\t\n";
+        CaseTable.Of(CaseTable.Customer(l.Customer.Hant), $"{l.Person.Hant}\t100\tDJ PRIMARY\t{l.Id}\t{(same ? "-" : "未符合")}\t{(same ? "符合" : "-")}\t{reason}\t不是\t\t\t");
 
     private static string ProfileExport(RealShapeListed l, PartialDate? death, string notes) => string.Join('\n',
         $"Profile_ID:\t{l.Id}", "記錄類型:\tPerson", $"性別:\t{(l.Person.Gender == Gender.Male ? "Male" : "Female")}", $"已故?:\t{(l.Variant.Death is null ? "False" : "True")}", "狀態:\tActive",

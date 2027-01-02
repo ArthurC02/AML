@@ -1,4 +1,3 @@
-using Aml.Core.Cases;
 using Aml.Core.Cases.Conditions;
 using Aml.Core.IdentityAdjudication;
 using Aml.Core.SharedKernel;
@@ -8,12 +7,6 @@ namespace Aml.Tests.Integration.Cases;
 
 internal static class GoldenCaseRun
 {
-    public static (CaseInput Input, CaseAnalysis Analysis) Run(string gc)
-    {
-        var input = GoldenCaseFiles.Input(gc);
-        return (input, CaseAnalyzer.Analyze(input, TestDates.AsOf));
-    }
-
     public static void AssertEvidence(IdentityResult r, EvidenceGroup g, ComparisonStatus expected) =>
         Assert.Equal(expected, r.Evidence[g].Status);
 

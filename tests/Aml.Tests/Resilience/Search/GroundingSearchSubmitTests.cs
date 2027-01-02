@@ -11,17 +11,7 @@ public class GroundingSearchSubmitTests
     private const string Url = "https://news.example.test/s/1";
     private readonly ManualTimeProvider _clock = new(new DateTimeOffset(2026, 12, 25, 0, 0, 0, TimeSpan.Zero));
 
-    private sealed class Provider : IWebSearch
-    {
-        public int Asked { get; private set; }
-        string IWebSearch.Provider => "fake";
-
-        public Task<WebSearchAnswer> SearchAsync(string query, int count, CancellationToken ct)
-        {
-            Asked++;
-            return Task.FromResult(new WebSearchAnswer([new(1, Url, "標題", null), new(2, "https://blog.example.org/x", null, null)], "<div></div>"));
-        }
-    }
+    private readonly FakeWebSearch _provider = new(_ => [new(1, Url, "標題"), new(2, "https://blog.example.org/x", null)]) { Suggestions = "<div></div>" };
 
     private sealed class Store(bool hangs) : IDocumentStore
     {
@@ -44,22 +34,21 @@ public class GroundingSearchSubmitTests
     [InlineData(true, 10)]
     public async Task A_submission_that_fails_is_told_and_never_costs_the_answer(bool hangs, int seconds)
     {
-        var provider = new Provider();
         var failed = new List<Exception>();
         var started = _clock.GetUtcNow();
-        var search = new GroundingSearch(provider, new Store(hangs), ["news.example.test"], _clock, failed.Add);
+        var search = new GroundingSearch(_provider, new Store(hangs), ["news.example.test"], _clock, failed.Add);
 
         var answer = await _clock.PassUntilAsync(search.SearchAsync("q", 10, TestContext.Current.CancellationToken), 10);
 
         Assert.Equal([new(1, Url, "標題", null, SearchResultOutcome.NotSubmitted), new FoundResult(2, "https://blog.example.org/x", null, null, SearchResultOutcome.NotAllowed)], answer.Results);
-        Assert.Equal(("<div></div>", 1, 1, TimeSpan.FromSeconds(seconds)), (answer.SearchSuggestions, provider.Asked, failed.Count, _clock.GetUtcNow() - started));
+        Assert.Equal(("<div></div>", 1, 1, TimeSpan.FromSeconds(seconds)), (answer.SearchSuggestions, _provider.Queries.Count, failed.Count, _clock.GetUtcNow() - started));
     }
 
     [Fact]
     public async Task A_caller_that_is_gone_ends_the_submission()
     {
         using var gone = new CancellationTokenSource();
-        var search = new GroundingSearch(new Provider(), new Store(hangs: true), ["news.example.test"], _clock).SearchAsync("q", 10, gone.Token);
+        var search = new GroundingSearch(_provider, new Store(hangs: true), ["news.example.test"], _clock).SearchAsync("q", 10, gone.Token);
 
         await gone.CancelAsync();
 

@@ -41,7 +41,7 @@ variable "vertex_location" {
 }
 
 variable "search_allowed_hosts" {
-  description = "The hosts whose pages a grounding search keeps: an exact host, or .example.com for every host under it (docs/feature/search/grounding-search.md). Which ones is open (docs/plan/open-questions.md#external-sources); there is no default, since search does not start without one."
+  description = "The hosts whose pages a grounding search keeps: an exact host, or .example.com for every host under it (docs/feature/search/grounding-search.md). Which ones is open (docs/open/questions.md#external-sources); there is no default, since search does not start without one."
   type        = list(string)
 
   validation {

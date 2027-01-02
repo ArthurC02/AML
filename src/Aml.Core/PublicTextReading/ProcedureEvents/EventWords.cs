@@ -39,6 +39,7 @@ internal static class EventWords
     public const string PlaceWords = @"(?:[臺台]灣|最高|\p{IsCJKUnifiedIdeographs}{2,3}[省市縣區]|[臺台][北中南東]|新北|士林|桃園|新竹|苗栗|南投|彰化|雲林|嘉義|高雄|橋頭|屏東|花蓮|宜蘭|基隆|澎湖|金門|連江)";
     public const string SameDayWords = "[當翌隔次同][日天晚夜]";
     public const string DeliveredWords = $"(?:解送|押送|送往|送交|送)(?:至|到|進|入|往)?{PlaceWords}{{0,2}}看守所(?:執行)?";
+    public const string OtherCaseWords = "(?:另案|他案|(?<!特)別案|另件|另宗|(?<![目日])前案(?![發情經由])|另[外有]?一[案起件宗])";
     public const string HopeWords = "盼|盼望|希望|請求";
     public static readonly SearchValues<string> BailMoney = SearchValues.Create(["繳納", "保證金", "保金", "籌"], StringComparison.Ordinal);
 

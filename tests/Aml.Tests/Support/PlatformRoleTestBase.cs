@@ -2,7 +2,7 @@ using System.Text.Json.Nodes;
 using Aml.Core.Search;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace Aml.Tests.Integration.Host;
+namespace Aml.Tests;
 
 public abstract class PlatformRoleTestBase : IDisposable
 {
@@ -23,7 +23,7 @@ public abstract class PlatformRoleTestBase : IDisposable
 
     protected static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    protected PlatformHost Search() => CloudRoles.Host("search", _cloud, _clock, services: s => s.AddSingleton<IWebSearch>(new RoleWebSearch(Url)));
+    protected PlatformHost Search() => CloudRoles.Host("search", _cloud, _clock, services: s => s.AddSingleton<IWebSearch>(FakeWebSearch.Finding(Url)));
 
     protected static async Task<JsonNode> BodyAsync(HttpResponseMessage answer) => JsonNode.Parse(await answer.Content.ReadAsStringAsync(Ct))!;
 

@@ -1,15 +1,7 @@
-﻿param(
-  [string]$BankUrl = 'http://127.0.0.1:8080',
-  [string]$PlatformUrl = '',
-  [switch]$Compose,
-  [switch]$SkipDegradation,
-  [switch]$ExpectUnreadOnly,
-  [int]$TimeoutSeconds = 90
-)
-$ErrorActionPreference = 'Stop'
+﻿$ErrorActionPreference = 'Stop'
 
-$BankUrl = $BankUrl.TrimEnd('/')
-$PlatformUrl = $PlatformUrl.TrimEnd('/')
+$BankUrl = 'http://127.0.0.1:8080'
+$TimeoutSeconds = 90
 $repo = Split-Path -Parent $PSScriptRoot
 $composeFile = Join-Path $repo 'deploy/compose.yaml'
 $projectName = 'aml-split-' + [guid]::NewGuid().ToString('N').Substring(0, 8)
@@ -49,15 +41,6 @@ function Invoke-ComposePlatform([string]$BashScript) {
 }
 
 function Test-PlatformHealth {
-  if ($PlatformUrl) {
-    if (Wait-HttpOk "$PlatformUrl/health" 15) { Write-Pass "platform /health 200 ($PlatformUrl)" }
-    else { Write-Fail "platform /health not 200 ($PlatformUrl)" }
-    return
-  }
-  if (-not $Compose) {
-    Write-Host 'SKIP platform /health (neither -PlatformUrl nor -Compose specified)'
-    return
-  }
   $cmd = "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /health HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n' >&3 && head -n 1 <&3"
   $r = Invoke-ComposePlatform $cmd
   if ($r.Code -eq 0 -and $r.Text -match ' 200 ') { Write-Pass "platform /health 200 (compose project $projectName)" }
@@ -66,25 +49,6 @@ function Test-PlatformHealth {
 
 function Test-PlatformStream {
   $body = '{"urls":["http://127.0.0.1/blocked"],"waitSeconds":0}'
-  if ($PlatformUrl) {
-    try {
-      $bytes = [Text.Encoding]::UTF8.GetBytes($body)
-      $resp = Invoke-WebRequest -Uri "$PlatformUrl/v1/documents" -Method Post -Body $bytes -ContentType 'application/json; charset=utf-8' -UseBasicParsing -TimeoutSec 30
-      $ct = [string]$resp.Headers['Content-Type']
-      if ([int]$resp.StatusCode -eq 200 -and $ct -match 'application/x-ndjson' -and $resp.Content -match '"end":true') {
-        Write-Pass 'platform POST /v1/documents NDJSON stream ended cleanly'
-      } else {
-        Write-Fail "platform NDJSON stream unexpected status=$($resp.StatusCode) contentType=$ct"
-      }
-    } catch {
-      Write-Fail "platform POST /v1/documents failed: $($_.Exception.Message)"
-    }
-    return
-  }
-  if (-not $Compose) {
-    Write-Host 'SKIP platform NDJSON stream (neither -PlatformUrl nor -Compose specified)'
-    return
-  }
   $len = [Text.Encoding]::UTF8.GetByteCount($body)
   $b64 = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($body))
   $cmd = "BODY=`$(printf '%s' '$b64' | base64 -d); exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'POST /v1/documents HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\nContent-Length: $len\r\nConnection: close\r\n\r\n%s' `"`$BODY`" >&3 && cat <&3"
@@ -173,50 +137,40 @@ function Test-CaseSubmission([string]$Tag, [int]$WaitSeconds, [switch]$ExpectUnr
     Start-Sleep -Seconds 2
   }
   Write-Fail "bank Case $caseId ($Tag) did not write revision 1 within ${WaitSeconds}s; last=$lastBody"
-  if ($Compose) {
-    Write-Host '--- bank container logs (tail 30) ---'
-    & docker compose -p $projectName -f $composeFile logs --tail 30 bank
-  }
+  Write-Host '--- bank container logs (tail 30) ---'
+  & docker compose -p $projectName -f $composeFile logs --tail 30 bank
 }
 
 $startedCompose = $false
 try {
   Report-Port8080
-  if ($Compose) {
-    & docker info *> $null
-    if ($LASTEXITCODE -ne 0) {
-      Write-Fail 'Docker daemon is not running or docker is unavailable'
-      exit 1
-    }
-    Write-Host "Starting compose project $projectName from $composeFile ..."
-    $startedCompose = $true
-    & docker compose -p $projectName -f $composeFile up -d --build
-    if ($LASTEXITCODE -ne 0) {
-      Write-Fail 'docker compose up -d --build failed'
-      exit 1
-    }
+  & docker info *> $null
+  if ($LASTEXITCODE -ne 0) {
+    Write-Fail 'Docker daemon is not running or docker is unavailable'
+    exit 1
+  }
+  Write-Host "Starting compose project $projectName from $composeFile ..."
+  $startedCompose = $true
+  & docker compose -p $projectName -f $composeFile up -d --build
+  if ($LASTEXITCODE -ne 0) {
+    Write-Fail 'docker compose up -d --build failed'
+    exit 1
   }
 
   if (Wait-HttpOk "$BankUrl/health" $TimeoutSeconds) { Write-Pass "bank /health 200 ($BankUrl)" }
   else { Write-Fail "bank /health not 200 within ${TimeoutSeconds}s ($BankUrl)"; exit 1 }
 
-  if ($ExpectUnreadOnly) {
-    Test-CaseSubmission 'expect-unread' $TimeoutSeconds -ExpectUnread
-  } else {
-    Test-PlatformHealth
-    Test-PlatformStream
-    Test-CaseSubmission 'normal' $TimeoutSeconds
+  Test-PlatformHealth
+  Test-PlatformStream
+  Test-CaseSubmission 'normal' $TimeoutSeconds
 
-    if ($Compose -and -not $SkipDegradation) {
-      Write-Host "Stopping platform container in project $projectName to test graceful degradation ..."
-      & docker compose -p $projectName -f $composeFile stop platform
-      if ($LASTEXITCODE -ne 0) { Write-Fail 'docker compose stop platform failed' }
-      else {
-        if (Wait-HttpOk "$BankUrl/health" 15) { Write-Pass 'bank /health stays 200 with platform stopped' }
-        else { Write-Fail 'bank /health failed when platform stopped' }
-        Test-CaseSubmission 'degraded' 60 -ExpectUnread
-      }
-    }
+  Write-Host "Stopping platform container in project $projectName to test graceful degradation ..."
+  & docker compose -p $projectName -f $composeFile stop platform
+  if ($LASTEXITCODE -ne 0) { Write-Fail 'docker compose stop platform failed' }
+  else {
+    if (Wait-HttpOk "$BankUrl/health" 15) { Write-Pass 'bank /health stays 200 with platform stopped' }
+    else { Write-Fail 'bank /health failed when platform stopped' }
+    Test-CaseSubmission 'degraded' 60 -ExpectUnread
   }
 } finally {
   if ($startedCompose) {

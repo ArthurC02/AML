@@ -1,7 +1,6 @@
 extern alias platform;
 
 using System.Net;
-using System.Text.Json.Nodes;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
@@ -10,19 +9,8 @@ using platform::Aml.Platform.Roles;
 namespace Aml.Tests.Resilience.Host;
 
 [Resilience(typeof(PlatformRole), typeof(SearchClients))]
-public sealed class PlatformRoleLimitsTests : IDisposable
+public sealed class PlatformRoleLimitsTests : PlatformRoleTestBase
 {
-    private const string Url = "https://news.example.test/case/1", Query = "{\"query\":\"q\",\"count\":10}";
-
-    private readonly ManualTimeProvider _clock = new(new DateTimeOffset(2026, 12, 24, 0, 0, 0, TimeSpan.Zero));
-    private readonly CloudStandIn _cloud;
-
-    public PlatformRoleLimitsTests() => _cloud = new(_clock);
-
-    public void Dispose() => _cloud.Dispose();
-
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
     [Fact]
     public async Task A_search_that_does_not_answer_within_the_timeout_is_the_platform_unavailable()
     {
@@ -39,8 +27,7 @@ public sealed class PlatformRoleLimitsTests : IDisposable
 
         using var answer = await bank.PostAsync("/v1/searches", CloudRoles.Json(Query), Ct);
 
-        Assert.Equal((HttpStatusCode.ServiceUnavailable, "/api/v1/codes/PLATFORM_UNAVAILABLE"),
-            (answer.StatusCode, (string?)JsonNode.Parse(await answer.Content.ReadAsStringAsync(Ct))!["type"]));
+        Assert.Equal((HttpStatusCode.ServiceUnavailable, "/api/v1/codes/PLATFORM_UNAVAILABLE"), (answer.StatusCode, (string?)(await BodyAsync(answer))["type"]));
     }
 
     [Fact]
@@ -69,7 +56,7 @@ public sealed class PlatformRoleLimitsTests : IDisposable
 
         using var answer = await bank.PostAsync("/v1/documents", CloudRoles.Json(System.Text.Json.JsonSerializer.Serialize(new { urls })), Ct);
 
-        var head = JsonNode.Parse((await answer.Content.ReadAsStringAsync(Ct)).Split('\n')[0])!;
+        var head = await HeadAsync(answer);
         Assert.Equal((HttpStatusCode.OK, 500), (answer.StatusCode, head["documents"]!.AsArray().Count(p => (string?)p!["receipt"]!["status"] == "PENDING")));
     }
 
@@ -96,8 +83,7 @@ public sealed class PlatformRoleLimitsTests : IDisposable
 
         using var answer = await bank.PostAsync("/v1/searches", CloudRoles.Json(Query), Ct);
 
-        Assert.Equal((HttpStatusCode.ServiceUnavailable, "/api/v1/codes/PLATFORM_UNAVAILABLE"),
-            (answer.StatusCode, (string?)JsonNode.Parse(await answer.Content.ReadAsStringAsync(Ct))!["type"]));
+        Assert.Equal((HttpStatusCode.ServiceUnavailable, "/api/v1/codes/PLATFORM_UNAVAILABLE"), (answer.StatusCode, (string?)(await BodyAsync(answer))["type"]));
         Assert.Single(log.Entries, e => e.StartsWith("Warning | Platform searchWeb: search gave no answer of its own (The platform could not be reached (ResponseEnded).)", StringComparison.Ordinal));
     }
 
@@ -157,8 +143,7 @@ public sealed class PlatformRoleLimitsTests : IDisposable
         draining.Answered.SetResult();
 
         Assert.Equal(HttpStatusCode.ServiceUnavailable, answer.StatusCode);
-        var document = DocumentId.Of(Url);
-        Assert.Equal(Core.PublicTextReading.Documents.DocumentStatus.Pending, (await _cloud.Store().GetAsync(document, Ct))!.Record.Status);
-        Assert.Contains($"pending/{document}", _cloud.Names);
+        Assert.Equal(Core.PublicTextReading.Documents.DocumentStatus.Pending, (await _cloud.Store().GetAsync(Id, Ct))!.Record.Status);
+        Assert.Contains($"pending/{Id}", _cloud.Names);
     }
 }

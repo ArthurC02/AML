@@ -42,7 +42,7 @@ public sealed class RequestLoggingTests
             "Trace", environment);
         using var client = host.CreateClient();
 
-        using var answer = await client.PostAsync("/v1/readings", new StringContent(Items, Encoding.UTF8, "application/json"), ct);
+        using var answer = await client.PostAsync("/v1/readings", CloudRoles.Json(Items), ct);
 
         Assert.Equal(HttpStatusCode.OK, answer.StatusCode);
         await answer.Content.ReadAsStringAsync(ct);
@@ -61,7 +61,7 @@ public sealed class RequestLoggingTests
 
     private static async Task RefusedWithoutAQuoteAsync(HttpClient client, string body, CancellationToken ct)
     {
-        using var refused = await client.PostAsync("/v1/readings", new StringContent(body, Encoding.UTF8, "application/json"), ct);
+        using var refused = await client.PostAsync("/v1/readings", CloudRoles.Json(body), ct);
         var problem = await refused.Content.ReadAsStringAsync(ct);
 
         Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);

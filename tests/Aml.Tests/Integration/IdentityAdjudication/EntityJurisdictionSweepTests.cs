@@ -1,20 +1,14 @@
 using Aml.Core.IdentityAdjudication;
 using Aml.Core.IdentityAdjudication.DecisionOrder;
-using Aml.Core.PartiesAndLists;
 using Aml.Core.PartiesAndLists.Parties;
-using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.SharedKernel;
+using static Aml.Tests.EntityInputs;
 
 namespace Aml.Tests.Integration.IdentityAdjudication;
 
 [Integration(typeof(IdentityDecisionPolicy), Rule = "legal-persons.md#direct-entity-identifier-match")]
 public class EntityJurisdictionSweepTests
 {
-    private const string Firm = "鼎盛資產管理股份有限公司";
-    private const string OtherFirm = "宏遠投資股份有限公司";
-    private const string ValidNumber = "53917462";
-    private const string OtherValidNumber = "24536817";
-
     private static readonly (string Name, string[] Nationalities, string[] Findings, string? Jurisdiction)[] Nationalities =
     [
         ("none given", [], [], "TW"),
@@ -59,12 +53,13 @@ public class EntityJurisdictionSweepTests
     private static IdentityResult Decide((string Name, string[] Nationalities, string[] Findings, string? Jurisdiction) n, string? country, Numbers numbers, bool sameName,
         string? address)
     {
-        var s = new ScreenedSubject(SubjectRole.Customer, null, [Firm], null, null, n.Nationalities, null, null,
-            numbers == Numbers.SubjectMissing ? null : ValidNumber, null,
-            address is null ? [] : [new Address("永久地址", "地址", null, address)], Found.Of(n.Findings), PartyType: "法人");
-        var identification = new PartyIdentification("REGISTRATION_NUMBER", numbers == Numbers.Different ? OtherValidNumber : ValidNumber, country) { TypeAsWritten = "統一編號" };
-        var p = new SourceProfile(ProfileKey.Of("DJ:9"), null, [sameName ? Firm : OtherFirm], [], ["TW"], [],
-            [new SourceCategory("Special Interest Person (SIP)", "Fraud")], [], [], [], null, [], [], [identification], RecordType: "Entity");
+        var s = Company(numbers == Numbers.SubjectMissing ? null : Number) with
+        {
+            Nationalities = n.Nationalities,
+            Addresses = address is null ? [] : [new Address("永久地址", "地址", null, address)],
+            Findings = Found.Of(n.Findings),
+        };
+        var p = Entity(Registration(numbers == Numbers.Different ? OtherNumber : Number, country)) with { Names = [sameName ? Firm : OtherFirm] };
         return IdentityDecisionPolicy.Decide(s, p, []);
     }
 

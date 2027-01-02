@@ -13,7 +13,7 @@ public sealed class TestPyramidAnalyzer() : RepositoryAnalyzer("AML0017", "Test 
         if (ratios.Count == 0) throw rules.Error(rules.Start, "no \"<layer> >= <n> x <layer>\" row");
         rules.Refuse(r => r.Fields[0] != "project" && (r.Fields.Length != 5 || r.Fields[1] != ">=" || r.Fields[3] != "x"), "expected \"<layer> >= <n> x <layer above>\"");
         if (repo.IsTestSubset) return [];
-        var tests = TestClasses.AllTypes(repo.Compilation.Assembly.GlobalNamespace).SelectMany(t => TestClasses.FactMethods(t).Select(_ => Layer(t))).ToLookup(l => l);
+        var tests = Symbols.AllTypes(repo.Compilation).SelectMany(t => TestClasses.FactMethods(t).Select(_ => Layer(t))).ToLookup(l => l);
         return from row in ratios
                let below = tests[row.Fields[0]].Count()
                let above = tests[row.Fields[4]].Count()

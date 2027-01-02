@@ -5,51 +5,25 @@ namespace Aml.Tests.Synthetic;
 
 public sealed partial class SyntheticCaseGenerator
 {
-    public static IReadOnlyList<ExternalFixture> External(IReadOnlyList<SyntheticCase> cases)
+    public static IReadOnlyList<ReceivedDocument> ReceivedPages(IReadOnlyList<SyntheticCase> cases)
     {
         var g = new SyntheticCaseGenerator(SyntheticAssumptions.Default with { Seed = 20261126 });
-        var result = new List<ExternalFixture>();
-        foreach (var c in cases.Take(20))
-        {
-            var stranger = g.NewPerson().Hant;
-            var stage = g.Pick([LegalStage.Alleged, LegalStage.Indicted, LegalStage.Convicted]);
-            result.Add(g.ReceivedPage(c, stranger));
-            result.Add(g.MaskedJudgment(c, stage));
-            result.AddRange(SearchResults(c));
-        }
-        return result;
+        return [.. cases.Take(20).Select(g.ReceivedPage)];
     }
 
-    private ExternalFixture ReceivedPage(SyntheticCase c, string stranger)
+    private ReceivedDocument ReceivedPage(SyntheticCase c)
     {
-        var name = c.Subject.Names[0];
+        var (name, stranger) = (c.Subject.Names[0], NewPerson().Hant);
+        SkipDraws(1);
+        var url = $"https://news.example.test/articles/{r.Next(100000, 999999)}";
+        SkipDraws(2);
         var document = $"<html><head><title>詐欺案進度</title></head><body><article><h1>投資詐欺案移送偵辦</h1><p>〔本報記者／臺北報導〕{name}涉嫌以投資名義詐取款項，警方約談到案後依詐欺罪嫌移送地檢署偵辦。</p><p>同案的{stranger}亦遭約談。</p></article></body></html>";
-        return new("RECEIVED_URL", c.Id, $"https://news.example.test/articles/{r.Next(100000, 999999)}", document,
-            [(name, true, LegalStage.Alleged), (stranger, false, LegalStage.Alleged)]);
+        return new(c.Id, url, document, [new(name, true, true, LegalStage.Alleged), new(stranger, false, true, LegalStage.Alleged)]);
     }
 
-    private ExternalFixture MaskedJudgment(SyntheticCase c, LegalStage stage)
+    private void SkipDraws(int count)
     {
-        var name = c.Subject.Names[0];
-        var masked = name[0] + "○" + name[2..];
-        var verdict = stage == LegalStage.Convicted ? $"{masked}犯詐欺取財罪，處有期徒刑一年。" : $"{masked}無罪。";
-        var judgment = $"臺灣臺北地方法院刑事判決\n114年度易字第{r.Next(100, 999)}號\n公訴人 臺灣臺北地方檢察署檢察官\n被告 {masked} 男 民國70年1月1日生\n住臺北市○○區○○路○號\n上列被告因詐欺案件，經檢察官提起公訴，本院判決如下：\n主 文\n{verdict}\n";
-        return new("PERIODIC_JUDGMENT", c.Id, $"https://judgment.example.test/JY/{r.Next(100000, 999999)}", judgment,
-            [(masked, false, stage == LegalStage.Convicted ? LegalStage.Convicted : LegalStage.Acquitted)]);
-    }
-
-    private static ExternalFixture[] SearchResults(SyntheticCase c)
-    {
-        var name = c.Subject.Names[0];
-        return
-        [
-            new("GROUNDING_SEARCH", c.Id, $"https://news.example.test/search/{c.Id}/1",
-                $"{name}涉詐欺遭起訴 | 範例日報", [(name, true, LegalStage.Indicted)]),
-            new("GROUNDING_SEARCH", c.Id, $"https://news.example.test/search/{c.Id}/2",
-                $"同名不同人：{name}（另一位）獲頒服務獎 | 示範新聞網", [(name, false, LegalStage.Unknown)]),
-            new("GROUNDING_SEARCH", c.Id, $"https://news.example.test/search/{c.Id}/3",
-                "地方新聞：社區活動報導 | 示範新聞網", []),
-        ];
+        for (var i = 0; i < count; i++) r.Next();
     }
 
     public static IReadOnlyList<ReceivedDocument> ReceivedDocuments(IReadOnlyList<SyntheticCase> cases)
@@ -59,8 +33,7 @@ public sealed partial class SyntheticCaseGenerator
         var customers = FullyDescribed(cases).Take(4 * variants.Length).ToList();
         return
         [
-            .. External(cases).Where(f => f.Scenario == "RECEIVED_URL")
-                .Select(f => new ReceivedDocument(f.CustomerCase, f.Url, f.Content, [.. f.Persons.Select(p => new DocumentPersonTruth(p.WrittenName, p.IsCustomer, true, p.Stage))])),
+            .. ReceivedPages(cases),
             .. customers.Select((c, i) => g.VariantDocument(c, variants[i % variants.Length])),
             .. AgeDocuments(customers.Count, cases),
         ];

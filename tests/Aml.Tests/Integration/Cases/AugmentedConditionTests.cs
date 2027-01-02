@@ -4,6 +4,7 @@ using Aml.Core.Cases.Conditions;
 using Aml.Core.IdentityAdjudication;
 using Aml.Core.PublicTextReading.Stages;
 using static Aml.Tests.EditedCase;
+using static Aml.Tests.Integration.Cases.EditedCaseAnalysis;
 
 namespace Aml.Tests.Integration.Cases;
 
@@ -13,8 +14,6 @@ public class AugmentedConditionTests
     private const string Listed = "1\tNguyễn Thị Hồng Nhung\t100\tDJ PRIMARY\t90000031\t未符合\t符合\t確認後符合\t不是", Alias = "2\tNguyen Thi Hong Nhung\t100\tDJ ALT\t90000031\t未符合\t符合\t確認後符合\t不是";
 
     private static readonly string Profile21 = Profile("90000021"), News21 = News("90000021"), Profile31 = Profile("90000031");
-
-    private static Alert Alert(EditedCase edited) => Assert.Single(EditedCaseAnalysis.Analyse(edited).Analysis.Alerts);
 
     private static Alert Categorised(string category) => Alert(new EditedCase("GC-03").Edit(Profile31, "1\tOther Official List\t", $"1\t{category}\t"));
 

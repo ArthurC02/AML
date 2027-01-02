@@ -43,11 +43,9 @@ internal static class GeminiStandIn
     internal static string Row(WebSearchResult r) => $"{r.Rank}|{r.Url}|{r.Title}|{r.Unresolved}";
 }
 
-internal sealed record SentToGemini(string Method, string Url, IReadOnlyList<string> Headers, string Body);
-
 internal sealed class Gemini(Func<HttpResponseMessage> api, Func<Uri, CancellationToken, Task<HttpResponseMessage>>? web = null) : HttpMessageHandler
 {
-    public System.Collections.Concurrent.ConcurrentQueue<SentToGemini> Requests { get; } = new();
+    public System.Collections.Concurrent.ConcurrentQueue<SentRequest> Requests { get; } = new();
 
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {

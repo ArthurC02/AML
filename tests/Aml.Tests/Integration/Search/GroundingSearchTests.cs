@@ -19,15 +19,8 @@ public sealed class GroundingSearchTests : IDisposable
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private sealed class Provider(IReadOnlyList<WebSearchResult> results) : IWebSearch
-    {
-        string IWebSearch.Provider => "fake";
-
-        public Task<WebSearchAnswer> SearchAsync(string query, int count, CancellationToken ct) => Task.FromResult(new WebSearchAnswer(results, "<div></div>"));
-    }
-
     private static GroundingSearch Search(DocumentStore store, params WebSearchResult[] results) =>
-        new(new Provider(results), store, ["news.example.test"], new ManualTimeProvider(T0));
+        new(new FakeWebSearch(_ => results) { Suggestions = "<div></div>" }, store, ["news.example.test"], new ManualTimeProvider(T0));
 
     [Fact]
     public async Task The_kept_results_documents_alone_are_submitted_transient_and_nothing_of_the_query_is_stored()

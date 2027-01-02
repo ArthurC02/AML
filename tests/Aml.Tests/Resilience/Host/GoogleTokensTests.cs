@@ -131,32 +131,13 @@ public class GoogleTokensTests
         Assert.Equal(3, asked);
     }
 
-    private sealed class Stalled : Stream
-    {
-        public override bool CanRead => true;
-        public override bool CanSeek => false;
-        public override bool CanWrite => false;
-        public override long Length => throw new NotSupportedException();
-        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
-        public override void Flush() { }
-        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
-        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
-        public override void SetLength(long value) => throw new NotSupportedException();
-        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
-        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
-        {
-            await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
-            return 0;
-        }
-    }
-
     [Fact]
     public async Task An_answer_that_never_ends_is_given_up_after_thirty_seconds()
     {
         var ct = TestContext.Current.CancellationToken;
         var clock = new ManualTimeProvider(T0);
         var asked = 0;
-        using var server = new PlatformStub(_ => ++asked == 1 ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(new Stalled()) } : Access(2));
+        using var server = new PlatformStub(_ => ++asked == 1 ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(new StalledStream()) } : Access(2));
         using var tokens = new MetadataTokens(new HttpClient(server), clock);
 
         var token = tokens.AccessAsync(ct);

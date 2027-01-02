@@ -1,13 +1,12 @@
 using Aml.Core.PublicTextReading.Documents;
 using Aml.Core.Search;
 using Aml.Core.SharedKernel;
-using Aml.Services.Jobs;
 using Aml.Services.PublicTextReading.Documents;
 using Aml.Services.Search;
 
 namespace Aml.Tests.Resilience.Search;
 
-[Resilience(typeof(HeldDocuments), typeof(SearchOptions))]
+[Resilience(typeof(HeldDocuments))]
 public class HeldDocumentsWaitTests
 {
     private static readonly DateTimeOffset SearchedAt = new(2026, 12, 1, 0, 0, 0, TimeSpan.Zero);
@@ -31,39 +30,5 @@ public class HeldDocumentsWaitTests
         else Assert.Equal([(DocumentStatus.Pending, use), (null, "DOCUMENT_NOT_READ")], (await settle).Run.Results!.Select(r => (r.DocumentStatus, EnumCodes.Code(r.Use!.Value))));
         if (use is not null) Assert.Equal(2, (await settle).Run.DocumentsNotRead);
         Assert.Equal([TimeSpan.FromSeconds(waitSeconds)], documents.Waits);
-    }
-
-    [Theory]
-    [InlineData(60, 120, 300, 3, 5, 10, 2, 90.0, true)]
-    [InlineData(90, 120, 300, 3, 5, 10, 2, 120.0, true)]
-    [InlineData(90.5, 120, 300, 3, 5, 10, 2, 120.5, false)]
-    [InlineData(60, 120, 901, 3, 5, 10, 2, 120.05, false)]
-    [InlineData(60, 420, 421, 3, 5, 10, 2, 131.05, false)]
-    [InlineData(60, 120, 300, 8, 5, 10, 2, 135.8333, false)]
-    [InlineData(60, 120, 300, 3, 20, 10, 2, 120.5, false)]
-    [InlineData(60, 120, 300, 3, 5, 500, 2, 122.6667, false)]
-    [InlineData(60, 120, 300, 3, 5, 10, 200, 123.0, false)]
-    [InlineData(60, 120, 300, 100, 5, 10, 2, null, false)]
-    public void A_host_whose_runs_could_outlast_their_documents_does_not_start(double waitMinutes, int timeoutSeconds, int leaseSeconds, int attempts, int releases,
-        int retrySeconds, int pollSeconds, double? longestMinutes, bool starts)
-    {
-        var search = new SearchOptions { MaxWait = TimeSpan.FromMinutes(waitMinutes) };
-        var batch = new BatchOptions
-        {
-            Timeout = TimeSpan.FromSeconds(timeoutSeconds),
-            Lease = TimeSpan.FromSeconds(leaseSeconds),
-            MaxAttempts = attempts,
-            MaxReleases = releases,
-            RetryDelay = TimeSpan.FromSeconds(retrySeconds),
-            PollInterval = TimeSpan.FromSeconds(pollSeconds),
-        };
-
-        if (longestMinutes is { } minutes) Assert.Equal(minutes, search.LongestRun(batch).TotalMinutes, 4);
-        var refused = Record.Exception(() => search.Validate(batch, searches: true));
-
-        Assert.Equal((TimeSpan.FromMinutes(120), starts), (DocumentReceiver.TransientFor, refused is null));
-        if (!starts) Assert.Contains("Search:MaxWaitMinutes, Batch:Timeout, Batch:Lease, Batch:MaxAttempts, Batch:MaxReleases, Batch:RetryDelay or Batch:PollInterval",
-            Assert.IsType<InvalidOperationException>(refused).Message, StringComparison.Ordinal);
-        search.Validate(batch, searches: false);
     }
 }

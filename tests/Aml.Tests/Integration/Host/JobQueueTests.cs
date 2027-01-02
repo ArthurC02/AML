@@ -1,5 +1,4 @@
 using Aml.Infra.Jobs;
-using Aml.Infra.Persistence;
 using Aml.Services.Jobs;
 using Aml.Services.Ports;
 using Dapper;
@@ -7,22 +6,9 @@ using Dapper;
 namespace Aml.Tests.Integration.Host;
 
 [Integration(typeof(JobStore))]
-public sealed class JobQueueTests : IDisposable
+public sealed class JobQueueTests : ServiceTestBase
 {
     private const long Full = 2, Normal = 1;
-
-    private readonly TestDatabase _test = new();
-    private readonly SqliteDatabase _db;
-    private readonly JobStore _jobs;
-    private static readonly DateTimeOffset T0 = new(2026, 11, 3, 0, 0, 0, TimeSpan.Zero);
-
-    public JobQueueTests()
-    {
-        _db = _test.Db;
-        _jobs = JobStoreExtensions.Jobs(_db);
-    }
-
-    public void Dispose() => _test.Dispose();
 
     [Fact]
     public async Task Claim_is_exclusive_and_idempotency_key_is_unique()

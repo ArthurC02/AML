@@ -23,17 +23,7 @@ output "vpn_addresses" {
   value       = google_compute_ha_vpn_gateway.bank.vpn_interfaces[*].ip_address
 }
 
-output "egress_address" {
-  description = "The one address the platform's page fetches leave from."
-  value       = google_compute_address.egress.address
-}
-
 output "models_bucket" {
   description = "Where the operator uploads the model files, a folder a version."
   value       = google_storage_bucket.models.url
-}
-
-output "repository_path" {
-  description = "Where the platform image is pushed."
-  value       = "${local.region}-docker.pkg.dev/${var.project_id}/${google_artifact_registry_repository.aml.repository_id}"
 }

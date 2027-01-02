@@ -37,7 +37,7 @@ public sealed class DocumentJobTests : FetchedPagesTestBase
     {
         var ct = TestContext.Current.CancellationToken;
         var documents = Documents();
-        await ReadNowAsync(documents, Url, transient: true, ct);
+        await documents.ReadNowAsync(Url, transient: true, ct);
         _clock.Advance(TimeSpan.FromHours(1));
         var read = new DocumentReceipt(DocumentId.Of(Url), Url, DocumentStatus.Read, T0, FetchedAt: T0);
 
@@ -55,7 +55,7 @@ public sealed class DocumentJobTests : FetchedPagesTestBase
         Serve(Second, HttpStatusCode.OK, Article);
         Serve(Third, HttpStatusCode.OK, Article);
         var documents = Documents();
-        await ReadNowAsync(documents, Url, transient: false, ct);
+        await documents.ReadNowAsync(Url, transient: false, ct);
         string?[] urls = [Second, Url, "ftp://news.example.test/x", Third, Second + "#top", null];
 
         var first = await documents.ReceiveAsync(urls, ct);
@@ -82,19 +82,12 @@ public sealed class DocumentJobTests : FetchedPagesTestBase
         Assert.Equal((JobStatus.DeadLetter, "INVALID_PAYLOAD"), (item.Status, item.ErrorCode));
     }
 
-    private static async Task<DocumentId> ReadNowAsync(LocalDocuments documents, string url, bool transient, CancellationToken ct)
-    {
-        var queued = await documents.SubmittedDocumentAsync(url, transient, ct);
-        await documents.FetchAsync(new PageJob(queued.DocumentId, url), (await documents.StoredAsync(queued.DocumentId, ct)).JobId!, lastAttempt: true, () => Task.CompletedTask, ct);
-        return queued.DocumentId;
-    }
-
     [Fact]
     public async Task The_job_worker_s_round_removes_a_document_past_its_bound_with_its_jobs_of_every_day_and_no_other_document_s_job()
     {
         var ct = TestContext.Current.CancellationToken;
         var documents = Documents();
-        var documentId = await ReadNowAsync(documents, Url, transient: true, ct);
+        var documentId = await documents.ReadNowAsync(Url, transient: true, ct);
         var otherId = DocumentId.Of("https://news.example.test/a/2");
         await _jobs.EnqueueAsync("j-earlier", JobTypes.FetchPage, $"{JobTypes.FetchPage}:{documentId}:2026-11-03", "{}", T0, ct);
         await _jobs.EnqueueAsync("j-other", JobTypes.FetchPage, $"{JobTypes.FetchPage}:{otherId}:2026-11-04", "{}", T0, ct);

@@ -13,10 +13,7 @@ public class StageModelCaseTests : ServiceTestBase
 {
     private static CaseInput Input(string shape)
     {
-        var files = GoldenCaseFiles.Read("GC-02");
-        const string News = "新聞資訊_90000021.txt";
-        files[News] = files[News].Replace("檢方已分案偵辦。", "檢方已起訴林美玲。", StringComparison.Ordinal);
-        var one = TxtCaseReader.ReadFiles(files);
+        var one = TxtCaseReader.ReadFiles(GoldenCaseFiles.IndictedGc02());
         var (id, news) = Assert.Single(one.NewsByProfileId);
         if (shape == "items")
             return one with { NewsByProfileId = new Dictionary<ProfileId, IReadOnlyList<NewsItem>> { [id] = [.. news, news[0] with { Text = news[0].Text + "\n另案亦遭起訴。" }] } };

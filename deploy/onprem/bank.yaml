@@ -10,7 +10,6 @@ data:
   GoogleCloud__Federation__ServiceAccount: aml-bank-host@your-project-id.iam.gserviceaccount.com
   Platform__TimeoutSeconds: "100"
   SSL_CERT_DIR: /etc/ssl/certs:/etc/aml/platform-ca
-  Database__ConnectionString: Data Source=/data/aml.db
   OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector.observability.svc:4317
 ---
 apiVersion: v1

@@ -16,10 +16,7 @@ public class StageReaderCaseBudgetTests : ServiceTestBase
 {
     private static Core.Cases.CaseInput ThreeAlerts()
     {
-        var files = GoldenCaseFiles.Read("GC-02");
-        const string News = "新聞資訊_90000021.txt";
-        files[News] = files[News].Replace("檢方已分案偵辦。", "檢方已起訴林美玲。", StringComparison.Ordinal);
-        var one = TxtCaseReader.ReadFiles(files);
+        var one = TxtCaseReader.ReadFiles(GoldenCaseFiles.IndictedGc02());
         var (id, news) = Assert.Single(one.NewsByProfileId);
         ProfileId[] ids = [id, new(id + "1"), new(id + "2")];
         return one with

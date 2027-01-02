@@ -27,17 +27,6 @@ public sealed class CaseAlwaysEndsTests : SearchJobTestBase
         _searching = new(_cases, new JudgmentLookupStore(_db), _searches, Searching);
     }
 
-    private static Exception Fault(string failure) => failure switch
-    {
-        "PROVIDER_NOT_ANSWERING" => new WebSearchUnavailableException("Gemini answered 503."),
-        "quota spent for half an hour" => new WebSearchQuotaSpentException("Gemini answered 429.", TimeSpan.FromMinutes(30)),
-        "quota spent for a day" => new WebSearchQuotaSpentException("Gemini answered 429.", TimeSpan.FromDays(1)),
-        "PLATFORM_NOT_ANSWERING" => new PlatformUnavailableException("The platform answered 503."),
-        "PROVIDER_FAULT" => new WebSearchProviderFaultException("Gemini refused this host's request with 403."),
-        "PROVIDER_REFUSED" => new WebSearchRejectedException("Gemini refused the query with 400."),
-        _ => new PlatformRequestRejectedException("The platform refused the request with 400."),
-    };
-
     private FakeWebSearch Provider(string failure)
     {
         _failure = Fault(failure);

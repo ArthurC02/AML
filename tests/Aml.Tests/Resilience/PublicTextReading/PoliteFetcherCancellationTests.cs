@@ -53,7 +53,7 @@ public class PoliteFetcherCancellationTests
     public async Task A_body_that_drips_past_the_request_limit_ends_as_timed_out(string drippingPath, string problem)
     {
         var clock = new SiteClock();
-        var body = new DrippingBody();
+        var body = new StalledStream();
         using var fetcher = new PoliteFetcher("test-agent", TimeSpan.Zero, WebStub.Dns(), new DripWeb(drippingPath, body), clock);
         var got = fetcher.GetAsync(new Uri("https://a.example.test/page"), Ct);
         await body.Reading.Task.WaitAsync(Hang, Ct);
@@ -66,30 +66,7 @@ public class PoliteFetcherCancellationTests
         Assert.Equal(((Fetched?)null, (string?)problem, true), (result.Page, result.Problem, result.Retryable));
     }
 
-    private sealed class DrippingBody : Stream
-    {
-        public TaskCompletionSource Reading { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-
-        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
-        {
-            Reading.TrySetResult();
-            await Task.Delay(Timeout.Infinite, cancellationToken);
-            return 0;
-        }
-
-        public override bool CanRead => true;
-        public override bool CanSeek => false;
-        public override bool CanWrite => false;
-        public override long Length => throw new NotSupportedException();
-        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
-        public override void Flush() { }
-        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
-        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
-        public override void SetLength(long value) => throw new NotSupportedException();
-        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
-    }
-
-    private sealed class DripWeb(string drippingPath, DrippingBody body) : HttpMessageHandler
+    private sealed class DripWeb(string drippingPath, Stream body) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {

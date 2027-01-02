@@ -66,8 +66,6 @@ internal static class ApiCalls
         return present ? Written(value) : null;
     }
 
-    public static IReadOnlyList<string> Texts(this JsonNode? node, string path) => [.. Assert.IsType<JsonArray>(node.NodeAt(path)).Select(Written)];
-
     private static string Written(JsonNode? value) => value?.GetValueKind() switch
     {
         null => "null",

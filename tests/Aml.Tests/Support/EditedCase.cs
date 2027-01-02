@@ -8,6 +8,8 @@ internal sealed class EditedCase(string gc)
 {
     public const string Table = "案件資訊.txt", Customer = "客戶-背景資料.txt", Contact = "客戶-聯絡資料.txt", Related = "客戶-關聯人背景資料.txt";
 
+    public static readonly Encoding Big5 = CodePagesEncodingProvider.Instance.GetEncoding(950, EncoderFallback.ExceptionFallback, DecoderFallback.ExceptionFallback)!;
+
     public Dictionary<string, byte[]> Files { get; } = GoldenCaseFiles.Read(gc).ToDictionary(f => f.Key, f => Encoding.UTF8.GetBytes(f.Value.ReplaceLineEndings("\n")));
 
     public static string Profile(string id) => $"名單資料_{id}.txt";

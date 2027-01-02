@@ -17,9 +17,7 @@ public class StageReaderCaseTests : ServiceTestBase
     private async Task<AnalysisRecord> Analyse(string key, params IStageReader[] readers)
     {
         var ct = TestContext.Current.CancellationToken;
-        var files = GoldenCaseFiles.Read("GC-02");
-        const string News = "新聞資訊_90000021.txt";
-        files[News] = files[News].Replace("檢方已分案偵辦。", "檢方已起訴林美玲。", StringComparison.Ordinal);
+        var files = GoldenCaseFiles.IndictedGc02();
         var created = await TestCases.Service(_cases, TimeProvider.System, readers).CreateAsync("s-" + key, new TriggerEventId("e-" + key), TxtCaseReader.ReadFiles(files), ct, files);
         return (await _cases.GetAnalysisAsync(created.CaseId, 1, ct))!;
     }
@@ -83,7 +81,7 @@ public class StageReaderCaseTests : ServiceTestBase
         Assert.SkipWhen(string.IsNullOrEmpty(directory), "AML_STAGE_MODEL is not set: the trained model is outside the repository");
         var ct = TestContext.Current.CancellationToken;
         using var classifier = new OnnxStageClassifier(directory!);
-        var (files, input) = NewsModelCaseTests.CaseWith(key);
+        var (files, input) = NewsCaseTexts.CaseWith(key);
         var echo = new FakeStageReader("llm", c => classifier.ReadAsync(c.Text, c.Names, c.Timeout, c.Token));
         var created = await TestCases.Service(_cases, TimeProvider.System, classifier, echo).CreateAsync("s-guard-" + key, new TriggerEventId("e-guard-" + key), input, ct, files);
         var c = Assert.Single(Assert.Single((await _cases.GetAnalysisAsync(created.CaseId, 1, ct))!.Result.Alerts).Conditions);

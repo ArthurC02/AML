@@ -18,24 +18,11 @@ public class KeptReadingsTests
 
     private readonly ManualTimeProvider _clock = new(new(2026, 12, 28, 0, 0, 0, TimeSpan.Zero));
 
-    private readonly Platform _platform = new();
+    private readonly FakeNewsStageReadings _platform = new(_ => Whole);
 
     private readonly KeptReadings _kept;
 
     public KeptReadingsTests() => _kept = new(_platform, _clock);
-
-    private sealed class Platform : INewsStageReadings
-    {
-        public List<string> Asked { get; } = [];
-
-        public Func<NewsStageRequest, NewsReading> Answer { get; set; } = _ => Whole;
-
-        public IAsyncEnumerable<(string ReadingKey, NewsReading Reading)> ReadAsync(IReadOnlyList<NewsStageRequest> requests, DateOnly asOf, CancellationToken ct)
-        {
-            Asked.AddRange(requests.Select(r => r.ReadingKey));
-            return requests.Each(Answer);
-        }
-    }
 
     private static readonly NewsDigestReading WithFacts = new([], [], ArticleFacts: new("v", [], []));
 
@@ -57,7 +44,7 @@ public class KeptReadingsTests
 
         await ReadAsync(Indicted, Convicted, broken);
 
-        Assert.Equal(["P-1", "P-2", "P-3", "P-2", "P-3"], _platform.Asked);
+        Assert.Equal(["P-1", "P-2", "P-3", "P-2", "P-3"], _platform.AskedKeys);
     }
 
     [Fact]
@@ -67,7 +54,7 @@ public class KeptReadingsTests
 
         var second = await ReadAsync(Indicted, Convicted);
 
-        Assert.Equal(["P-1", "P-2"], _platform.Asked);
+        Assert.Equal(["P-1", "P-2"], _platform.AskedKeys);
         Assert.Equal(["P-1", "P-2"], second.Keys.Order());
     }
 
@@ -77,7 +64,7 @@ public class KeptReadingsTests
         await ReadAsync(Indicted);
 
         Assert.Same(Whole, (await ReadAsync(Indicted with { ReadingKey = "P-9" }))["P-9"]);
-        Assert.Equal(["P-1"], _platform.Asked);
+        Assert.Equal(["P-1"], _platform.AskedKeys);
     }
 
     public static TheoryData<NewsStageRequest> Others =>
@@ -96,7 +83,7 @@ public class KeptReadingsTests
         await ReadAsync(Indicted);
         await ReadAsync(other);
 
-        Assert.Equal(["P-1", "P-1"], _platform.Asked);
+        Assert.Equal(["P-1", "P-1"], _platform.AskedKeys);
     }
 
     [Fact]
@@ -106,7 +93,7 @@ public class KeptReadingsTests
         await _kept.ReadAsync([Convicted], Day.AddDays(1), TestContext.Current.CancellationToken).AllAsync();
         await _kept.ReadAsync([Convicted], Day.AddYears(1), TestContext.Current.CancellationToken).AllAsync();
 
-        Assert.Equal(["P-2", "P-2"], _platform.Asked);
+        Assert.Equal(["P-2", "P-2"], _platform.AskedKeys);
     }
 
     [Fact]
@@ -115,7 +102,7 @@ public class KeptReadingsTests
         await ReadAsync(Indicted);
         await _kept.ReadAsync([Indicted], Day.AddYears(1), TestContext.Current.CancellationToken).AllAsync();
 
-        Assert.Equal(["P-1"], _platform.Asked);
+        Assert.Equal(["P-1"], _platform.AskedKeys);
     }
 
     [Fact]
@@ -125,7 +112,7 @@ public class KeptReadingsTests
         await ReadAsync(Indicted, Convicted);
         await ReadAsync(Indicted, Convicted);
 
-        Assert.Equal(["P-1", "P-2", "P-2"], _platform.Asked);
+        Assert.Equal(["P-1", "P-2", "P-2"], _platform.AskedKeys);
     }
 
     [Fact]
@@ -135,7 +122,7 @@ public class KeptReadingsTests
         await ReadAsync(Indicted, Convicted);
         await ReadAsync(Indicted, Convicted);
 
-        Assert.Equal(["P-1", "P-2", "P-1", "P-2"], _platform.Asked);
+        Assert.Equal(["P-1", "P-2", "P-1", "P-2"], _platform.AskedKeys);
     }
 
     [Theory]

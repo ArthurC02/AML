@@ -47,5 +47,5 @@ public sealed class AnalysisMethod
         (type is IArrayTypeSymbol array ? array.ElementType : type).ContainingNamespace?.ToDisplayString().StartsWith("Aml.Core", StringComparison.Ordinal) == true;
 
     private static IEnumerable<IPropertySymbol> PublicProperties(ITypeSymbol type) =>
-        TestClasses.Chain(type, t => t.BaseType).SelectMany(t => t.GetMembers()).OfType<IPropertySymbol>().Where(p => p.DeclaredAccessibility == Accessibility.Public);
+        Symbols.Members(type).OfType<IPropertySymbol>().Where(p => p.DeclaredAccessibility == Accessibility.Public);
 }

@@ -23,7 +23,7 @@ internal static class SeparateBail
         @"(?:新臺幣|新台幣)?(?:（下同）|\(下同\))?(?:" + Amount + "元?至)?" + Amount +
         @"元(?:不等)?(?:之?金額)?(?:交保|具保|保釋)[。．.!！；;]*$", RegexOptions.NonBacktracking);
     private static readonly Regex BailWord = new(EventTriggers.BailWords + "|保釋|請回|釋回|保證金");
-    private static readonly Regex Change = new(CorrectionText.OtherCaseWords + "|改裁|改判|撤銷|撤回|抗告|重新裁定|原審|解除羈押|無保");
+    private static readonly Regex Change = new(EventWords.OtherCaseWords + "|改裁|改判|撤銷|撤回|抗告|重新裁定|原審|解除羈押|無保");
     private static readonly Regex Uncertain = new(EventWords.DoubtWords + "|後|改|撤|停|前|曾|尚|駁回|除外|重新|聲押|如|但|再次");
 
     internal static void Check(EventRoster roster, List<EventAnswers.ListedEvents> listed, Func<string, string, bool> fits)

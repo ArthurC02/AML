@@ -25,10 +25,7 @@ internal static class MarkedCustomer
             + $"國籍 1\nTaiwan\n發照地\n-\n本地名稱\n{Name}\n證件號碼\n{NationalId}\n國籍 2\n-\n詳細資料\n客戶類型\n個人\n職業\n服務業(7)\n",
         ["客戶-聯絡資料.txt"] = $"永久地址(國家)\n地址\n{Address}\n國家\nTaiwan\n",
         ["客戶-關聯人背景資料.txt"] = $"參考號碼 ：\n{RelativeRef}\n姓名/名稱 ：\n{RelativeName}\n性別 ：\n女\n出生日期 ：\n1965/7/9\n國籍 ：\nTaiwan\n證件種類 ：\n身分證統一編號\n證件號碼 ：\n{RelativeId}\n類型 ：\n個人\n",
-        ["案件資訊.txt"] = "編號\t被偵測到的名字\t資料類別\t關聯方參考號碼\t資料來源\t是否符合名單？\n"
-            + (relatedParty ? $"1\t{RelativeName}\t配偶\t{RelativeRef}\t姓名/名稱\t-\n" : $"1\t{Name}\t客戶\t-\t客戶名稱\t-\n")
-            + "\n疑似符合的名單資料\n編號\t姓名/名稱\t相似度分數\tSDN禁制類別\t名單資料編號\t是否符合名單？\t理由\tIs RCA?\tName Property\n全不符合\t全符合\tPEP\t黑名單\t負面新聞\n"
-            + $"1\t{ListName}\t100\tDJ PRIMARY\t{ProfileId}\t-\t-\t-\t不是\t\t\t\n",
+        ["案件資訊.txt"] = CaseTable.Of(relatedParty ? CaseTable.RelatedParty(RelativeName, RelativeRef) : CaseTable.Customer(Name), CaseTable.Candidate(ListName, ProfileId)),
         [ListSearchFiles.FileName(ProfileId)] = ListSearchFiles.Profile(ProfileId, [ListName], ["Wen-hua|Chang"]),
         [$"新聞資訊_{ProfileId}.txt"] = $"檢方今日起訴{ListName}，指其涉嫌詐欺。",
     };
@@ -60,9 +57,22 @@ internal sealed record SentRequest(string Method, string Url, IReadOnlyList<stri
 
 internal sealed class SentRequests
 {
+    public static readonly string[] JsonHeaders = ["Accept: application/json", "Content-Type: application/json; charset=utf-8"];
+
     private readonly ConcurrentQueue<SentRequest> _sent = new();
 
     public IReadOnlyList<SentRequest> All => [.. _sent];
+
+    public void AssertNamesOnlyIn(string caseId, EveryLog log, Func<string, IEnumerable<SentRequest>> bodies)
+    {
+        Assert.NotEmpty(log.Entries);
+        Assert.All(MarkedCustomer.Markers(caseId), marker =>
+        {
+            Assert.DoesNotContain(All, s => s.HeadNames(marker));
+            Assert.DoesNotContain(All.Except(bodies(marker)), s => s.BodyNames(marker));
+            Assert.DoesNotContain(log.Entries, l => l.Contains(marker, StringComparison.OrdinalIgnoreCase));
+        });
+    }
 
     public DelegatingHandler Handler() => new Recording(_sent);
 

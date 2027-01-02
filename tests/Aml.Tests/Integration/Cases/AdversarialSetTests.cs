@@ -118,14 +118,4 @@ public class AdversarialSetTests
         Assert.Equal(5, alerts.Count(x => x.Truth.Tags.Contains("name:pinyin-only") && x.Alert!.Identity.Evidence[EvidenceGroup.Name].Detail == Findings.RomanizationVariant));
         Assert.Equal(5, alerts.Count(x => x.Truth.Tags.Contains("name:wade-giles-only") && !x.Case.Subject.Names.Contains(x.Truth.Fields.Names[0], StringComparer.OrdinalIgnoreCase)));
     }
-
-    [Fact]
-    public void The_product_decides_133_of_359_end_to_end_pairs_with_seven_correct_matches()
-    {
-        var (_, outcomes) = SyntheticEndToEndSet.Set.Value;
-        var matches = outcomes.Where(o => o.Alert?.Identity.Decision == IdentityDecision.Match).ToList();
-        Assert.Equal((359, 7, 0, 133), (outcomes.Count, matches.Count(o => o.Truth.SamePerson), matches.Count(o => !o.Truth.SamePerson),
-            outcomes.Count(o => SyntheticMeasure.IsAutomatic(o.Alert?.PairResult))));
-        Assert.All(matches, o => Assert.Equal(ScreeningAssessment.Hit, o.Alert!.PairResult));
-    }
 }

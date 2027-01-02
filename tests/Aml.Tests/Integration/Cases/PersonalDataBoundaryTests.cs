@@ -26,8 +26,6 @@ public sealed class PersonalDataBoundaryTests : IDisposable
         "items[].texts", "items[].texts[]", "items[].texts[].text", "items[].texts[].documentId", "items[].texts[].textHash",
     ];
 
-    private static readonly string[] Headers = ["Accept: application/json", "Content-Type: application/json; charset=utf-8"];
-
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     private readonly SentRequests _sent = new();
@@ -36,15 +34,7 @@ public sealed class PersonalDataBoundaryTests : IDisposable
     private WebApplicationFactory<Program> Split(ApiHost bank, PlatformHost platform) => bank.OnPlatform(platform.Server.CreateHandler(), ("Logging:LogLevel:Default", "Trace"), ("Batch:RetryDelay", "00:00:00.050"))
         .With(s => s.AddSingleton<ILoggerProvider>(_log).ConfigureHttpClientDefaults(c => c.AddHttpMessageHandler(_sent.Handler)));
 
-    private void AssertNamesNobody(string caseId)
-    {
-        Assert.NotEmpty(_log.Entries);
-        Assert.All(MarkedCustomer.Markers(caseId), marker =>
-        {
-            Assert.DoesNotContain(_sent.All, s => s.HeadNames(marker) || s.BodyNames(marker));
-            Assert.DoesNotContain(_log.Entries, l => l.Contains(marker, StringComparison.OrdinalIgnoreCase));
-        });
-    }
+    private void AssertNamesNobody(string caseId) => _sent.AssertNamesOnlyIn(caseId, _log, _ => []);
 
     [Theory]
     [InlineData(false)]
@@ -91,7 +81,7 @@ public sealed class PersonalDataBoundaryTests : IDisposable
     {
         Assert.Equal(["POST http://platform.test/v1/documents", "POST http://platform.test/v1/documents/lookup", "POST http://platform.test/v1/readings"],
             sent.Select(s => s.Operation).Distinct().Order(StringComparer.Ordinal));
-        Assert.All(sent.SelectMany(s => s.Headers), h => Assert.Contains(h, Headers));
+        Assert.All(sent.SelectMany(s => s.Headers), h => Assert.Contains(h, SentRequests.JsonHeaders));
         Assert.Equal(BodyPaths.Order(StringComparer.Ordinal), sent.SelectMany(s => s.Paths).Distinct().Where(path => path != "waitSeconds").Order(StringComparer.Ordinal));
     }
 
@@ -111,7 +101,7 @@ public sealed class PersonalDataBoundaryTests : IDisposable
 
         var sent = _sent.All;
         Assert.All(sent, s => Assert.StartsWith("http://platform.test/v1/", s.Url, StringComparison.Ordinal));
-        Assert.All(sent.SelectMany(s => s.Headers), h => Assert.Contains(h, Headers));
+        Assert.All(sent.SelectMany(s => s.Headers), h => Assert.Contains(h, SentRequests.JsonHeaders));
         Assert.Equal($$"""{"urls":["{{url}}"]}""", Assert.Single(sent, s => s.Operation == "POST http://platform.test/v1/documents").Body);
         var ids = $$"""{"documentIds":["{{DocumentId.Of(url)}}"],""";
         Assert.Equal([ids + "\"includeText\":true}", ids + "\"waitSeconds\":30,\"includeText\":true}"], sent.Where(s => s.Url.EndsWith("/documents/lookup", StringComparison.Ordinal)).Select(s => s.Body).Distinct());
@@ -155,7 +145,7 @@ public sealed class PersonalDataBoundaryTests : IDisposable
     {
         var id = Assert.Single(s.Headers, h => h.StartsWith("X-Request-I", StringComparison.OrdinalIgnoreCase));
         Assert.True(PlatformRequestIds.IsWellFormed(id.Split(": ")[1]), id);
-        Assert.Empty(s.Headers.Except([.. Headers, id, $"Authorization: Bearer {jwt}"]));
+        Assert.Empty(s.Headers.Except([.. SentRequests.JsonHeaders, id, $"Authorization: Bearer {jwt}"]));
         Assert.Contains($"Authorization: Bearer {jwt}", s.Headers);
     }
 }

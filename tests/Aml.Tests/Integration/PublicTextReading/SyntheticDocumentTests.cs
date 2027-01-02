@@ -1,7 +1,6 @@
 using Aml.Core.PublicTextReading.NamedPersons;
 using Aml.Core.PublicTextReading.NewsModels.Asking;
 using Aml.Core.PublicTextReading.Documents;
-using Aml.Core.PublicTextReading.Stages;
 using Aml.Infra.PublicTextReading.Onnx.NewsModels;
 using Aml.Infra.PublicTextReading.Web;
 using Aml.Infra.PublicTextReading.Web.Fetch;
@@ -17,7 +16,7 @@ public class SyntheticDocumentTests
 
     private static async Task<Measure> Run(INewsModel? model)
     {
-        var fixtures = SyntheticCaseGenerator.External(SyntheticCaseGenerator.Generate()).Where(f => f.Scenario == "RECEIVED_URL").ToList();
+        var fixtures = SyntheticCaseGenerator.ReceivedPages(SyntheticCaseGenerator.Generate());
         using var fetcher = new PoliteFetcher("test-agent", TimeSpan.Zero, WebStub.Dns(), WebStub.Site(fixtures.ToDictionary(f => f.Url, f => f.Content, StringComparer.Ordinal)));
 
         var m = new Measure(0, fixtures.Count, 0, 0, 0, 0, 0, 0, 0, []);
@@ -39,7 +38,7 @@ public class SyntheticDocumentTests
         return m;
     }
 
-    private static Measure Measured(Measure m, ExternalFixture f, DocumentReading reading)
+    private static Measure Measured(Measure m, ReceivedDocument f, DocumentReading reading)
     {
         m = m with
         {
@@ -50,7 +49,7 @@ public class SyntheticDocumentTests
         return f.Persons.Aggregate(m, (sum, t) => Measured(sum with { Persons = sum.Persons + 1 }, t, reading.Persons.FirstOrDefault(p => p.Forms.Contains(t.WrittenName))));
     }
 
-    private static Measure Measured(Measure m, (string WrittenName, bool IsCustomer, LegalStage Stage) expected, DocumentPerson? read)
+    private static Measure Measured(Measure m, DocumentPersonTruth expected, DocumentPerson? read)
     {
         var who = expected.IsCustomer ? "customer" : "co-named person";
         if (read is null) return Missed(m, $"{who} not found");

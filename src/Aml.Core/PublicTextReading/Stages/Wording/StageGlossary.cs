@@ -42,7 +42,7 @@ internal static class StageGlossary
 
     internal const string SuspicionWords = "涉|嫌|偵辦|調查|逮捕|拘提|約談|羈押|收押|移送|函送|交保|搜索|查獲|到案|被告|共犯|首腦|主謀|成員|車手|起訴|通緝";
 
-    internal const string GroupCounters = "人|名|嫌|被告";
+    internal const string GroupCounters = "人|名|位|嫌|被告";
 
     internal const string NotTheirProceedsWords = "參與人|第三人|無罪|不予沒收|不另為沒收|已發還|駁回|聲請";
 

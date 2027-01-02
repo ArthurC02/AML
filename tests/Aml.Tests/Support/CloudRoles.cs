@@ -76,15 +76,3 @@ public static class CloudRoles
 
     public static StringContent Json(string body) => new(body, Encoding.UTF8, "application/json");
 }
-
-public sealed class Arrivals(HttpMessageHandler host) : DelegatingHandler(host)
-{
-    public List<string> Seen { get; } = [];
-
-    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
-    {
-        var headers = request.Headers.Concat(request.Content?.Headers ?? Enumerable.Empty<KeyValuePair<string, IEnumerable<string>>>());
-        Seen.Add($"{request.Method} {request.RequestUri} {string.Join("; ", headers.Where(h => h.Key != "Content-Length").Select(h => $"{h.Key}={string.Join(',', h.Value)}"))}");
-        return base.SendAsync(request, cancellationToken);
-    }
-}

@@ -1,4 +1,3 @@
-using Aml.Core.Cases;
 using Aml.Core.Cases.Explanation;
 using Aml.Core.IdentityAdjudication;
 using Aml.Core.SharedKernel;
@@ -11,20 +10,17 @@ public class ExplanationGoldenTests
 {
     private static AlertExplanation Alert(string gc, int index = 0)
     {
-        var input = GoldenCaseFiles.Input(gc);
-        return ExplanationBuilder.Build(input, CaseAnalyzer.Analyze(input, TestDates.AsOf)).Alerts[index];
+        var (input, analysis) = GoldenCaseFiles.Analysed(gc);
+        return ExplanationBuilder.Build(input, analysis).Alerts[index];
     }
 
     private static readonly string[] FixedOrder = ["中文姓名", "英文姓名", "國籍／所在地國家", "年齡（出生日期）", "性別", "證件號碼／統編", "地址", "職業／任職機構", "其他可識別身分資訊"];
 
     private static ComparisonRow Row(AlertExplanation h, string field) => h.Comparison.Single(r => r.Field == field);
 
-    [Fact]
-    public void Comparison_table_has_the_fixed_order_in_every_case()
-    {
-        foreach (var gc in new[] { "GC-01", "GC-02", "GC-03", "GC-11", "GC-12" })
-            Assert.Equal(FixedOrder, Alert(gc).Comparison.Select(r => r.Field));
-    }
+    [Theory]
+    [MemberData(nameof(GoldenCaseFiles.Cases), MemberType = typeof(GoldenCaseFiles))]
+    public void Comparison_table_has_the_fixed_order_in_every_case(string gc) => Assert.Equal(FixedOrder, Alert(gc).Comparison.Select(r => r.Field));
 
     [Fact]
     public void GC11_shows_year_only_agreement_variant_names_and_the_gap()

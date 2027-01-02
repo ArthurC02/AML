@@ -10,7 +10,7 @@ public sealed class CoreNamespaceOrderAnalyzer() : RepositoryAnalyzer("AML0003",
 
     protected override NameUseRule? Uses(Repository repo) =>
         repo.IsProduct
-            ? new NameUseRule(TestClasses.AllTypes(repo.Compilation.Assembly.GlobalNamespace).SelectMany(t => t.ContainingNamespace.ToDisplayString().Split('.').Prepend(t.Name)),
+            ? new NameUseRule(Symbols.AllTypes(repo.Compilation).SelectMany(t => t.ContainingNamespace.ToDisplayString().Split('.').Prepend(t.Name)),
                 new NamespaceOrder(repo).Problem)
             : null;
 }
@@ -35,7 +35,7 @@ internal sealed class NamespaceOrder
 
     public IEnumerable<Finding> Listed(Repository repo)
     {
-        var declared = TestClasses.TopLevelTypes(repo.Compilation.Assembly.GlobalNamespace).ToLookup(t => t.ContainingNamespace.ToDisplayString());
+        var declared = Symbols.TopLevelTypes(repo.Compilation).ToLookup(t => t.ContainingNamespace.ToDisplayString());
         var outOfRoot = declared[_project].Select(t => (t.Locations[0], $"{t.Name} is a type of {_project} itself: place it in a namespace of {_rules.Name}"));
         var unlisted = declared.Where(d => IsOwn(d.Key) && !_names.Contains(d.Key))
             .Select(d => (d.First().Locations[0], $"{d.Key} is not in {_rules.Name}: place it in the order"));

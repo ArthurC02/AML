@@ -19,7 +19,7 @@ public class SyntheticSetTests
         Assert.Equal(SyntheticCaseGenerator.Digest(cases), SyntheticCaseGenerator.Digest(again));
         var candidates = cases.SelectMany(c => c.Candidates).ToList();
         Assert.Equal((300, 58, 359, 147), (cases.Count, cases.Count(c => c.Html), candidates.Count, candidates.Count(t => t.SamePerson)));
-        Assert.Equal(100, SyntheticCaseGenerator.External(cases).Count);
+        Assert.Equal(20, SyntheticCaseGenerator.ReceivedPages(cases).Count);
         Assert.NotEqual(SyntheticCaseGenerator.Digest(cases), SyntheticCaseGenerator.Digest(SyntheticCaseGenerator.Generate(SyntheticAssumptions.Default with { Seed = 1 })));
     }
 
@@ -48,6 +48,14 @@ public class SyntheticSetTests
         Assert.Equal((50, 50), (ageAfterGender.Count(x => x.Alert!.Identity.Evidence.ContainsKey(EvidenceGroup.StatedAge)), ageAfterGender.Count));
         Assert.Equal((38, 0), (alerts.Count(x => x.Alert!.Identity.Evidence.GetValueOrDefault(EvidenceGroup.StatedAge)?.Status == ComparisonStatus.Conflict),
             alerts.Count(x => x.Truth.SamePerson && x.Alert!.Identity.Evidence.GetValueOrDefault(EvidenceGroup.StatedAge)?.Status == ComparisonStatus.Conflict)));
+    }
+
+    [Fact]
+    public void The_seven_matches_are_correct_and_each_is_a_hit()
+    {
+        var matches = Set.Value.Outcomes.Where(o => o.Alert?.Identity.Decision == IdentityDecision.Match).ToList();
+        Assert.Equal((7, 0), (matches.Count(o => o.Truth.SamePerson), matches.Count(o => !o.Truth.SamePerson)));
+        Assert.All(matches, o => Assert.Equal(ScreeningAssessment.Hit, o.Alert!.PairResult));
     }
 
     private static void AssertHardConflicts(List<PairOutcome> alerts)

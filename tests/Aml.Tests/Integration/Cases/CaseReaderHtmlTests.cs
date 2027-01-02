@@ -108,7 +108,7 @@ public class CaseReaderHtmlTests
         const string document = "<html><head><meta charset=\"big5\"></head><body><table><tr><th>本地名稱</th><td>鐘仁聲</td></tr></table></body></html>";
         var bytes = form switch
         {
-            "big5 bytes" => CaseReaderEncodingTests.Big5.GetBytes(document),
+            "big5 bytes" => Big5.GetBytes(document),
             "stored text" => Encoding.UTF8.GetBytes(document),
             _ => [.. Encoding.Unicode.Preamble, .. Encoding.Unicode.GetBytes(document)],
         };

@@ -527,7 +527,6 @@
           "Aml.Hosting": "[1.0.0, )",
           "Aml.Infra": "[1.0.0, )",
           "Aml.Services": "[1.0.0, )",
-          "Microsoft.AspNetCore.OpenApi": "[10.0.14, )",
           "Swashbuckle.AspNetCore.SwaggerUI": "[10.3.1, )"
         }
       },

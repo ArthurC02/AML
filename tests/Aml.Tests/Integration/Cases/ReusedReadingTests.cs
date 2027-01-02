@@ -1,4 +1,3 @@
-using System.Text.Json;
 using Aml.Core.Cases;
 using Aml.Core.Cases.State;
 using Aml.Core.PublicTextReading.Documents;
@@ -33,8 +32,6 @@ public sealed class ReusedReadingTests : CaseDocumentsTestBase
 
     private async Task<AnalysisRecord> NewCaseAsync(string? version, Dictionary<string, string> files, string key) =>
         await RevisionAsync((await On(version).CreateAsync("s-" + key, new TriggerEventId("e-" + key), TxtCaseReader.ReadFiles(files), Ct, files)).CaseId, 1);
-
-    private static string Json(object value) => JsonSerializer.Serialize(value, AmlJson.Options);
 
     private static (string?, ModelStanding?) ReadBy(AnalysisRecord revision) =>
         Assert.Single(revision.Lineage.Documents!) is var use ? (use.NewsModelVersion, use.NewsModelStanding) : default;

@@ -27,8 +27,6 @@ public sealed record CandidateTruth(string ProfileId, RecordKind Kind, bool Same
 
 public sealed record SyntheticCase(string Id, bool Html, IReadOnlyDictionary<string, string> Files, ExpectedSubject Subject, IReadOnlyList<CandidateTruth> Candidates);
 
-public sealed record ExternalFixture(string Scenario, string CustomerCase, string Url, string Content, IReadOnlyList<(string WrittenName, bool IsCustomer, LegalStage Stage)> Persons);
-
 public sealed record DocumentPersonTruth(string WrittenName, bool IsCustomer, bool Suspect, LegalStage Stage)
 {
     public ScreeningAssessment Expected => CandidateTruth.ExpectedOf(Suspect, IsCustomer);

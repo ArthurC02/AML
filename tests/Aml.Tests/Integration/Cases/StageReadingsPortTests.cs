@@ -1,4 +1,3 @@
-using System.Text.Json;
 using Aml.Core.Cases;
 using Aml.Core.PartiesAndLists.Parties;
 using Aml.Core.PartiesAndLists.Profiles;
@@ -19,18 +18,7 @@ public sealed class StageReadingsPortTests : ServiceTestBase
 
     private static CaseInput Input() => TxtCaseReader.ReadFiles(GoldenCaseFiles.Read("GC-02"));
 
-    private sealed class Port(Func<NewsStageRequest, NewsReading> read) : INewsStageReadings
-    {
-        public int Calls { get; private set; }
-
-        public IAsyncEnumerable<(string ReadingKey, NewsReading Reading)> ReadAsync(IReadOnlyList<NewsStageRequest> requests, DateOnly asOf, CancellationToken ct)
-        {
-            Calls++;
-            return requests.Each(read);
-        }
-    }
-
-    private static Port Prepared(params IStageReader[] readers) => new(r => NewsReading.Read(r, AsOf, stageReaders: readers));
+    private static FakeNewsStageReadings Prepared(params IStageReader[] readers) => new(r => NewsReading.Read(r, AsOf, stageReaders: readers));
 
     private static Dictionary<string, NewsStageReading> Stages(IReadOnlyDictionary<string, NewsReading> readings) => readings.ToDictionary(r => r.Key, r => r.Value.Stage!);
 
@@ -47,7 +35,7 @@ public sealed class StageReadingsPortTests : ServiceTestBase
 
         var expected = CaseAnalyzer.Analyze(input, AsOf, Stages(await port.ReadAsync(CaseAnalyzer.StageReadingRequests(input), AsOf, ct).AllAsync()));
         var stored = (await _cases.GetAnalysisAsync(new CaseId("c-port"), 1, ct))!.Result;
-        Assert.Equal(JsonSerializer.Serialize(expected, AmlJson.Options), JsonSerializer.Serialize(stored, AmlJson.Options));
+        Assert.Equal(Json(expected), Json(stored));
         Assert.Equal(2, port.Calls);
     }
 
@@ -61,8 +49,7 @@ public sealed class StageReadingsPortTests : ServiceTestBase
         await Service(Prepared(Readers())).CreateAsync("s-fake", new TriggerEventId("e-fake"), Input(), ct, caseId: new CaseId("c-fake"));
 
         var (inProcess, fake) = ((await _cases.GetAnalysisAsync(new CaseId("c-inproc"), 1, ct))!, (await _cases.GetAnalysisAsync(new CaseId("c-fake"), 1, ct))!);
-        Assert.Equal(JsonSerializer.Serialize(fake.Result, AmlJson.Options), JsonSerializer.Serialize(inProcess.Result, AmlJson.Options));
-        Assert.Equal(JsonSerializer.Serialize(fake.Explanation, AmlJson.Options), JsonSerializer.Serialize(inProcess.Explanation, AmlJson.Options));
+        Assert.Equal((Json(fake.Result), Json(fake.Explanation)), (Json(inProcess.Result), Json(inProcess.Explanation)));
         Assert.Contains(inProcess.Result.Alerts, h => h.Conditions.Any(c => c.StageReaders is { Count: > 0 }));
     }
 
@@ -111,7 +98,7 @@ public sealed class StageReadingsPortTests : ServiceTestBase
     public async Task A_Case_without_a_request_does_not_call_the_port()
     {
         var ct = TestContext.Current.CancellationToken;
-        var port = new Port(_ => throw new InvalidOperationException("not called"));
+        var port = new FakeNewsStageReadings(_ => throw new InvalidOperationException("not called"));
         var input = Input() with { NewsByProfileId = new Dictionary<ProfileId, IReadOnlyList<NewsItem>>() };
 
         var created = await Service(port).CreateAsync("s-none", new TriggerEventId("e-none"), input, ct, caseId: new CaseId("c-none"));

@@ -11,7 +11,7 @@ namespace Aml.Core.PublicTextReading.NewsModels.Corrections;
 internal sealed class CountedDetention
 {
     private static readonly Regex Count = new(@"(?:(?<prefix>等共?)|(?<![約餘逾近多數百0-9一二兩三四五六七八九十]))(?<n>[0-9一二兩三四五六七八九十]+)(?:人(?!次|份)|名|位|嫌|被告)");
-    private static readonly Regex Ambiguous = new(OtherCaseWords + "|先前|曾因|前因|之前|部分|其餘|其中|分別|僅|除外|不予|聲請|聲押|駁回|撤銷|未准|停止|交保|釋放|抗告");
+    private static readonly Regex Ambiguous = new(EventWords.OtherCaseWords + "|先前|曾因|前因|之前|部分|其餘|其中|分別|僅|除外|不予|聲請|聲押|駁回|撤銷|未准|停止|交保|釋放|抗告");
     private static readonly Regex Qualified = new(EventWords.DoubtWords + "|毋庸|之一|只有|唯有|除了|之中|半數|多數|少數|部份|主嫌|其[一二]|[0-9一二兩三四五六七八九十]+(?:人|名|位|嫌|被告)");
     private static readonly Regex Affirmed = new(
         @"^(?:被告|嫌犯|(?:犯罪)?嫌疑人)?(?:已|業)?(?:均|皆|全數|全部|一併)?(?:經|遭|由|被)(?:[^的之\s]{0,4}(?:法院|地院)|本院|法官)(?:裁定|准予|諭知|裁准)(?:予以)?(?:羈押|收押|延押)" +

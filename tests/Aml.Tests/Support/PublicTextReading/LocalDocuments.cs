@@ -32,6 +32,14 @@ public sealed class LocalDocuments(IDocumentStore store, Func<Uri, CancellationT
 
     public Task<DocumentRecord?> GetAsync(DocumentId documentId, CancellationToken ct) => Receiver.GetAsync(documentId, ct);
 
+    public async Task<DocumentId> ReadNowAsync(string canonicalUrl, bool transient, CancellationToken ct, DateTimeOffset? deadline = null)
+    {
+        var receipt = await this.SubmitOneAsync(canonicalUrl, transient, ct);
+        Assert.Equal(DocumentStatus.Pending, receipt.Status);
+        await FetchAsync(new PageJob(receipt.DocumentId, canonicalUrl), (await StoredAsync(receipt.DocumentId, ct)).JobId, lastAttempt: true, () => Task.CompletedTask, ct, deadline);
+        return receipt.DocumentId;
+    }
+
     public async Task<DocumentUnderJob> StoredAsync(DocumentId documentId, CancellationToken ct) => (await store.GetAsync(documentId, ct))!;
 
     public IAsyncEnumerable<SettledDocument> GetAllAsync(IReadOnlyList<DocumentId> documentIds, TimeSpan wait, CancellationToken ct) =>

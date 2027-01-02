@@ -4,7 +4,6 @@ using Aml.Core.PublicTextReading.ProcedureEvents;
 using Aml.Core.PublicTextReading.Sentences;
 using static Aml.Core.PublicTextReading.NewsModels.Asking.Questions.EventAnswers;
 using static Aml.Core.PublicTextReading.NewsModels.Asking.Questions.EventQuestions;
-using static Aml.Core.PublicTextReading.NewsModels.Corrections.CorrectionText;
 
 namespace Aml.Core.PublicTextReading.NewsModels.AskingAgain;
 
@@ -21,7 +20,7 @@ internal sealed class EventOwnership(EventRoster roster, INewsModel model, int r
             .OrderBy(i => Math.Abs(i - index)).FirstOrDefault(-1);
         if (nearest < 0 || SentenceText.OnlyAsRelation(sentences[nearest], [q.Form])) return null;
         var (from, to) = (Math.Min(nearest, index), Math.Max(nearest, index));
-        if (sentences.Skip(from).Take(to - from + 1).Any(s => OtherCase.IsMatch(s))) return null;
+        if (sentences.Skip(from).Take(to - from + 1).Any(s => OwnerForms.OtherCase().IsMatch(s))) return null;
         return sentences.Skip(from + 1).Take(to - from - 1).Any(changesSubject) ? null : sentences[nearest];
     }
 

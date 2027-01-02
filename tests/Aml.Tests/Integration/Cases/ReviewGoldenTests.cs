@@ -6,10 +6,10 @@ namespace Aml.Tests.Integration.Cases;
 public class ReviewGoldenTests
 {
     [Theory]
-    [MemberData(nameof(SchemaTests.Cases), MemberType = typeof(SchemaTests))]
+    [MemberData(nameof(GoldenCaseFiles.Cases), MemberType = typeof(GoldenCaseFiles))]
     public void Every_news_and_source_question_of_a_golden_case_is_answered(string gc)
     {
-        var (record, revision) = CaseViewGoldenTests.Stored(gc);
+        var (record, revision) = GoldenCaseFiles.Stored(gc);
 
         var report = CaseReport.Of(record, revision);
 

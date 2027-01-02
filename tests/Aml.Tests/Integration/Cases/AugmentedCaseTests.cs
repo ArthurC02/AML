@@ -16,8 +16,6 @@ public class AugmentedCaseTests
 {
     private static readonly string Profile11 = Profile("90000011"), Profile21 = Profile("90000021"), News21 = News("90000021");
 
-    private static Alert Alert(EditedCase edited) => Assert.Single(Analyse(edited).Analysis.Alerts);
-
     private static (Direction, ComparisonStatus, Strength, string?) Of(IdentityResult id, EvidenceGroup group) => id.Evidence[group] is var e ? (e.Direction, e.Status, e.Strength, e.Detail) : default;
 
     private static EditedCase WithNationalId(string number) => new EditedCase("GC-11").Add(Profile11, $"身分證明:\n編號\t類型\t號碼\t國家\n1\tNational ID\t{number}\tTaiwan");

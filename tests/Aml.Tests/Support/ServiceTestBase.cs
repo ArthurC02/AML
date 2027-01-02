@@ -49,6 +49,8 @@ public abstract class ServiceTestBase : IDisposable
         GC.SuppressFinalize(this);
     }
 
+    protected static string Json(object value) => System.Text.Json.JsonSerializer.Serialize(value, AmlJson.Options);
+
     protected static Dictionary<string, string> CaseFiles() => GoldenCaseFiles.Read("GC-11");
 
     protected async Task ImportAsync(params (string Id, string Text)[] profiles) =>

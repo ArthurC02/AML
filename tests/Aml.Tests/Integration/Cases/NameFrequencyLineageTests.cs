@@ -3,10 +3,8 @@ using Aml.Core.Cases;
 using Aml.Core.IdentityAdjudication;
 using Aml.Core.IdentityAdjudication.DirectMatches;
 using Aml.Core.IdentityAdjudication.MatchWeights;
-using Aml.Core.PartiesAndLists.Parties;
 using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.SharedKernel;
-using Aml.Core.SharedKernel.Dates;
 using Aml.Core.SharedKernel.Normalization;
 using Aml.Services.Cases;
 using Aml.Services.PublicTextReading.Stages;
@@ -18,10 +16,8 @@ public sealed class NameFrequencyLineageTests : ServiceTestBase
 {
     private static CaseInput Input(bool profileBirthDate = true)
     {
-        var born = new PartialDate(1980, 5, 20);
-        var s = new ScreenedSubject(SubjectRole.Customer, null, ["阮彥澄"], Gender.Male, born, ["TW"], null, null, null, null, [], []);
-        var p = new SourceProfile(ProfileKey.Of("DJ:1"), Gender.Male, ["阮彥澄"], profileBirthDate ? [born] : [], ["TW"], [], [new SourceCategory("Special Interest Person (SIP)", "Fraud")], [], [], [], null, [], []);
-        return new CaseInput(s, [new CandidateRow("阮彥澄", new("1"), null)], new Dictionary<ProfileId, SourceProfile> { [new("1")] = p },
+        var p = PairInputs.Listed("阮彥澄") with { DatesOfBirth = profileBirthDate ? [PairInputs.Born] : [] };
+        return new CaseInput(PairInputs.Customer("阮彥澄"), [new CandidateRow("阮彥澄", new("1"), null)], new Dictionary<ProfileId, SourceProfile> { [new("1")] = p },
             new Dictionary<ProfileId, IReadOnlyList<NewsItem>>(), []);
     }
 

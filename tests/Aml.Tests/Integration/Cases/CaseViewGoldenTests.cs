@@ -1,8 +1,6 @@
 using System.Reflection;
 using System.Text.Encodings.Web;
 using System.Text.Json;
-using Aml.Core.Cases;
-using Aml.Core.Cases.Explanation;
 using Aml.Core.Cases.State;
 using Aml.Core.SharedKernel;
 
@@ -11,23 +9,11 @@ namespace Aml.Tests.Integration.Cases;
 [Integration(typeof(CaseViews))]
 public class CaseViewGoldenTests
 {
-    private static readonly DateTimeOffset T0 = new(2026, 11, 4, 0, 0, 0, TimeSpan.Zero);
-
-    internal static (CaseRecord Case, AnalysisRecord Revision) Stored(string gc)
-    {
-        var input = GoldenCaseFiles.Input(gc);
-        var analysis = CaseAnalyzer.Analyze(input, TestDates.AsOf);
-        var explanation = ExplanationBuilder.Build(input, analysis);
-        var revision = new AnalysisRecord(new CaseId("c1"), 1, analysis, explanation,
-            AnalysisLineage.Of(input, DateOnly.FromDateTime(T0.UtcDateTime)), T0);
-        return (CaseRecord.Opened(new(new CaseId("c1"), "s1", new TriggerEventId("e1")), T0).Accept(revision), revision);
-    }
-
     [Theory]
-    [MemberData(nameof(SchemaTests.Cases), MemberType = typeof(SchemaTests))]
+    [MemberData(nameof(GoldenCaseFiles.Cases), MemberType = typeof(GoldenCaseFiles))]
     public void Summaries_restate_the_full_record(string gc)
     {
-        var (c, rev) = Stored(gc);
+        var (c, rev) = GoldenCaseFiles.Stored(gc);
         var summary = CaseViews.Summary(c, rev);
         var alerts = rev.Explanation!.Alerts;
 
@@ -47,10 +33,10 @@ public class CaseViewGoldenTests
     }
 
     [Theory]
-    [MemberData(nameof(SchemaTests.Cases), MemberType = typeof(SchemaTests))]
+    [MemberData(nameof(GoldenCaseFiles.Cases), MemberType = typeof(GoldenCaseFiles))]
     public void Summaries_hold_no_identifier_values_and_are_at_most_30_percent_of_the_record(string gc)
     {
-        var (c, rev) = Stored(gc);
+        var (c, rev) = GoldenCaseFiles.Stored(gc);
         var summary = CaseViews.Summary(c, rev);
         var plain = new JsonSerializerOptions(AmlJson.Options) { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
         var views = JsonSerializer.Serialize(summary, plain)

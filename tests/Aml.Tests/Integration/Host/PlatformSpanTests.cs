@@ -1,7 +1,6 @@
 using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Json;
-using System.Text;
 using System.Text.Json.Nodes;
 using Aml.Hosting.Host;
 
@@ -20,7 +19,7 @@ public sealed class PlatformSpanTests
     {
         using var unmatched = await client.GetAsync($"/v1/{Marker}-chang", ct);
         using var queried = await client.PostAsync($"/v1/readings?name={Marker}",
-            new StringContent("""{"items":[{"texts":[{"text":"檢方起訴。"}],"names":["張文華"]}]}""", Encoding.UTF8, "application/json"), ct);
+            CloudRoles.Json("""{"items":[{"texts":[{"text":"檢方起訴。"}],"names":["張文華"]}]}"""), ct);
 
         Assert.Equal((HttpStatusCode.NotFound, HttpStatusCode.BadRequest), (unmatched.StatusCode, queried.StatusCode));
         var refusal = JsonNode.Parse(await queried.Content.ReadAsStringAsync(ct))!;

@@ -12,10 +12,6 @@ namespace Aml.Tests.Integration.Cases;
 [Integration(typeof(TxtCaseReader))]
 public class CaseReaderEncodingTests
 {
-    static CaseReaderEncodingTests() => Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
-
-    internal static Encoding Big5 => Encoding.GetEncoding(950, EncoderFallback.ExceptionFallback, DecoderFallback.ExceptionFallback);
-
     private static CaseInput CustomerAs(Func<string, byte[]> bytes)
     {
         var edited = new EditedCase("GC-11");

@@ -8,10 +8,7 @@ public sealed partial class SyntheticCaseGenerator
 
     public enum DatedRole { ChildDirector, ChildDefendant, ChildVictim, ChildJudge, AdultDirector }
 
-    public static readonly NotesEvent[] NotesEventCases =
-        [NotesEvent.ChargedAtThree, NotesEvent.ActsBeforeBirth, NotesEvent.ConvictedAtTen, NotesEvent.RelativeConviction, NotesEvent.CompanyFounded,
-         NotesEvent.ReviewDate, NotesEvent.PersonsBirth, NotesEvent.LawByYear, NotesEvent.ThirtyAtEvent, NotesEvent.FifteenAtEvent,
-         NotesEvent.LaterEventOnly, NotesEvent.NoDates];
+    public static readonly NotesEvent[] NotesEventCases = Enum.GetValues<NotesEvent>();
 
     public enum NotesEvent
     {
@@ -19,10 +16,7 @@ public sealed partial class SyntheticCaseGenerator
         RelativeConviction, CompanyFounded, ReviewDate, PersonsBirth, LawByYear, ThirtyAtEvent, FifteenAtEvent, LaterEventOnly, NoDates,
     }
 
-    public static readonly NotesBirth[] NotesBirthCases =
-        [NotesBirth.FarFullDate, NotesBirth.FarYear, NotesBirth.LabelForm, NotesBirth.BornLater, NotesBirth.OwnBirthDate, NotesBirth.RelativeBirth,
-         NotesBirth.RelativeLabelLine, NotesBirth.PronounAfterRelative, NotesBirth.Namesake, NotesBirth.YearTypo, NotesBirth.FarAndNear,
-         NotesBirth.DifferentNamesake, NotesBirth.FatherWithHonorific, NotesBirth.LongerName];
+    public static readonly NotesBirth[] NotesBirthCases = Enum.GetValues<NotesBirth>();
 
     public enum NotesBirth
     {
@@ -30,8 +24,7 @@ public sealed partial class SyntheticCaseGenerator
         OwnBirthDate, RelativeBirth, RelativeLabelLine, PronounAfterRelative, Namesake, YearTypo, FarAndNear, DifferentNamesake, FatherWithHonorific, LongerName,
     }
 
-    public static readonly DeathOpening[] DeathOpeningCases =
-        [DeathOpening.DiedYearsBefore, DeathOpening.DiedYearBefore, DeathOpening.DiedAfterOpening, DeathOpening.DeceasedWithoutDate, DeathOpening.DiedOpeningYear];
+    public static readonly DeathOpening[] DeathOpeningCases = Enum.GetValues<DeathOpening>();
 
     public enum DeathOpening { DiedYearsBefore, DiedYearBefore, DiedAfterOpening, DeceasedWithoutDate, DiedOpeningYear }
 

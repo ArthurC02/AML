@@ -22,9 +22,9 @@ public sealed class WithdrawnFactsTests : IDisposable
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private static Task ReachAsync(CloudStandIn cloud, TimeProvider clock, DocumentRecord judgment, char write, DateTimeOffset at)
+    private Task ReachAsync(CloudStandIn cloud, DocumentRecord judgment, char write, DateTimeOffset at)
     {
-        var store = new BigQueryFactStore(cloud.Api(), Settings, clock);
+        var store = new BigQueryFactStore(cloud.Api(), Settings, _clock);
         return write == 'R' ? store.AppendAsync(judgment with { FetchedAt = at }, at, Ct) : store.RemoveAsync(judgment with { Problem = "JUDGMENT_WITHDRAWN" }, at, Ct);
     }
 
@@ -43,7 +43,7 @@ public sealed class WithdrawnFactsTests : IDisposable
         foreach (var order in Orders([.. Enumerable.Range(0, made.Length)]))
         {
             using var cloud = new CloudStandIn(_clock);
-            foreach (var n in order) await ReachAsync(cloud, _clock, Judgment, made[n], T0.AddMicroseconds(n));
+            foreach (var n in order) await ReachAsync(cloud, Judgment, made[n], T0.AddMicroseconds(n));
 
             Assert.True(found == await FoundAsync(cloud), string.Join(' ', order));
             if (!found) Assert.Contains("tombstone", Assert.Single(cloud.Facts).Keys);
@@ -62,15 +62,15 @@ public sealed class WithdrawnFactsTests : IDisposable
         _cloud.BeforeChange = async () =>
         {
             if (++parts != 2) return;
-            await ReachAsync(_cloud, _clock, Judgment, 'W', T0.AddSeconds(removedAfter));
+            await ReachAsync(_cloud, Judgment, 'W', T0.AddSeconds(removedAfter));
             if (stops) throw new InvalidOperationException("stopped");
         };
-        var read = ReachAsync(_cloud, _clock, parted, 'R', T0);
+        var read = ReachAsync(_cloud, parted, 'R', T0);
         if (stops)
         {
             await Assert.ThrowsAsync<InvalidOperationException>(() => read);
             _cloud.BeforeChange = null;
-            read = ReachAsync(_cloud, _clock, parted, 'R', T0);
+            read = ReachAsync(_cloud, parted, 'R', T0);
         }
         await read;
 

@@ -23,7 +23,7 @@ internal static partial class StagePatterns
     [GeneratedRegex("(?:" + StageGlossary.AcquittalRulingVerbs + ")[^，,、]{0,10}?無罪(?!" + StageGlossary.NotAcquittalAfter + @")|(?<!(?<![一二三更初原])審|[裁談批評誤研預應])判(?![斷決])\p{IsCJKUnifiedIdeographs}{0,4}?無罪(?!" + StageGlossary.NotAcquittalAfter + ")|(?:[一二三]審|更[一二三]?審|逆轉)[^，,、判]{0,6}?無罪(?!" + StageGlossary.NotAcquittalAfter + ")|無罪(?:" + StageGlossary.Settled + ")")]
     internal static partial Regex Acquittal();
 
-    [GeneratedRegex("(?<![平同相對])等共?[0-9一二兩三四五六七八九十百餘多數]*(?:" + StageGlossary.GroupCounters + ")")]
+    [GeneratedRegex("(?<![平同相對])等共?[0-9一二兩三四五六七八九十百餘多數]*(?:" + StageGlossary.GroupCounters + ")(?<!位(?=[於置]))")]
     internal static partial Regex Group();
 
     [GeneratedRegex(StageGlossary.SuspicionWords)]

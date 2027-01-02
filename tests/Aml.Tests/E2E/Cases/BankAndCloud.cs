@@ -74,17 +74,13 @@ public sealed partial class BankAndCloud : IAsyncLifetime
         return app;
     }
 
-    private GeminiWebSearch Gemini() =>
-        new(new HttpClient(new WebStub(Google)), GeminiSettings.Read("gemini", "stand-in", "stand-in", "https://gemini.example.test/")!, WebStub.Dns(), TimeProvider.System);
+    private GeminiWebSearch Gemini() => new(new HttpClient(new WebStub(Google)), GeminiStandIn.Settings, WebStub.Dns(), TimeProvider.System);
 
     private (HttpStatusCode, string, byte[]) Google(Uri url)
     {
         if (url.Host != "gemini.example.test") return (HttpStatusCode.Found, "location:" + Outside.SearchHits[int.Parse(url.Segments[^1], null)], []);
-        var chunks = Outside.SearchHits.Select((_, i) => new { web = new { uri = $"https://vertexaisearch.cloud.google.com/grounding-api-redirect/{i}", title = "news.example.test" } });
-        return (HttpStatusCode.OK, "application/json", JsonSerializer.SerializeToUtf8Bytes(new
-        {
-            candidates = new[] { new { finishReason = "STOP", groundingMetadata = new { searchEntryPoint = new { renderedContent = "<div></div>" }, groundingChunks = chunks } } },
-        }));
+        var chunks = Outside.SearchHits.Select((_, i) => ((string?)$"{GeminiStandIn.Redirect}{i}", (string?)"news.example.test"));
+        return (HttpStatusCode.OK, "application/json", Encoding.UTF8.GetBytes(GeminiStandIn.Answer(chunks)));
     }
 
     private (HttpStatusCode, string, byte[])? Page(Uri url) => Outside.Articles.GetValueOrDefault(url.AbsoluteUri) is not { } article ? null

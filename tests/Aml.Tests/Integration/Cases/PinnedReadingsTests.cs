@@ -1,4 +1,3 @@
-using System.Text.Json;
 using Aml.Core.Cases;
 using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.PublicTextReading;
@@ -16,17 +15,6 @@ namespace Aml.Tests.Integration.Cases;
 [Integration(typeof(CaseService))]
 public sealed class PinnedReadingsTests : ServiceTestBase
 {
-    private sealed class PlatformPort(Func<NewsStageRequest, NewsReading> read) : INewsStageReadings
-    {
-        public List<NewsStageRequest> Asked { get; } = [];
-
-        public IAsyncEnumerable<(string ReadingKey, NewsReading Reading)> ReadAsync(IReadOnlyList<NewsStageRequest> requests, DateOnly asOf, CancellationToken ct)
-        {
-            Asked.AddRange(requests);
-            return requests.Each(read);
-        }
-    }
-
     private readonly ManualTimeProvider _clock = new(T0);
 
     private CaseRuns Service(INewsStageReadings port) => TestCases.Service(_cases, _clock, TestCases.Reading(port));
@@ -38,8 +26,6 @@ public sealed class PinnedReadingsTests : ServiceTestBase
     private static NewsReading NoAnswer(NewsStageRequest request) =>
         new(new(LegalStage.Unknown, null, [StageVote.ReaderNoAnswer], null, new(false, false, false)),
             [.. request.Texts.Select(_ => new NewsDigestReading([], [], ArticleFacts: new("v1", [], [])))]);
-
-    private static string Json(object value) => JsonSerializer.Serialize(value, AmlJson.Options);
 
     private static NewsItem Article(string text, PartialDate? published = null) => new(null, "標題", "某報", published, text);
 
@@ -62,7 +48,7 @@ public sealed class PinnedReadingsTests : ServiceTestBase
         var ct = TestContext.Current.CancellationToken;
         const string news = "檢方2024年3月5日起訴張文華。法院裁定張文華以新臺幣１０萬元交保。他遭逮捕並以２０萬元交保。";
         var files = TwoProfileFiles(news, news);
-        var port = new PlatformPort(r => Whole(r) with { Digests = [.. r.Texts.Select(t => NewsDigests.ReadDigest(new(t), r.Names) with { ArticleFacts = new("v1", [], []) })] });
+        var port = new FakeNewsStageReadings(r => Whole(r) with { Digests = [.. r.Texts.Select(t => NewsDigests.ReadDigest(new(t), r.Names) with { ArticleFacts = new("v1", [], []) })] });
         var caseId = new CaseId("c-same");
 
         await Service(port).CreateAsync("s-same", new("e-same"), TxtCaseReader.ReadFiles(files), ct, files, caseId: caseId);
@@ -84,7 +70,7 @@ public sealed class PinnedReadingsTests : ServiceTestBase
     {
         var ct = TestContext.Current.CancellationToken;
         var baseFiles = TwoProfileFiles("檢方今日起訴張文華。", "警方今日約談張文華。");
-        var port = new PlatformPort(r => Whole(r, r.Texts.Any(t => t.Contains("無罪", StringComparison.Ordinal)) ? LegalStage.Acquitted : LegalStage.Indicted));
+        var port = new FakeNewsStageReadings(r => Whole(r, r.Texts.Any(t => t.Contains("無罪", StringComparison.Ordinal)) ? LegalStage.Acquitted : LegalStage.Indicted));
         var caseId = new CaseId("c-changed");
 
         await Service(port).CreateAsync("s-chg", new("e-chg"), TxtCaseReader.ReadFiles(baseFiles), ct, baseFiles, caseId: caseId);
@@ -108,7 +94,7 @@ public sealed class PinnedReadingsTests : ServiceTestBase
     {
         var ct = TestContext.Current.CancellationToken;
         var files = GoldenCaseFiles.Read("GC-02");
-        var port = new PlatformPort(r => Whole(r));
+        var port = new FakeNewsStageReadings(r => Whole(r));
         var caseId = new CaseId("c-page");
         await Service(port).CreateAsync("s-pg", new("e-pg"), TxtCaseReader.ReadFiles(files), ct, files, caseId: caseId);
         var before = port.Asked.Count;
@@ -127,7 +113,7 @@ public sealed class PinnedReadingsTests : ServiceTestBase
     {
         var ct = TestContext.Current.CancellationToken;
         var files = TwoProfileFiles("檢方今日起訴張文華。", "警方今日約談張文華。", dateOne: null);
-        var port = new PlatformPort(r => Whole(r));
+        var port = new FakeNewsStageReadings(r => Whole(r));
         var caseId = new CaseId("c-year");
         await Service(port).CreateAsync("s-yr", new("e-yr"), TxtCaseReader.ReadFiles(files), ct, files, caseId: caseId);
         Assert.Equal(2, port.Asked.Count);
@@ -147,11 +133,11 @@ public sealed class PinnedReadingsTests : ServiceTestBase
         var ct = TestContext.Current.CancellationToken;
         var files = TwoProfileFiles("檢方今日起訴張文華。", "警方今日約談張文華。");
         var caseId = new CaseId("c-incomplete");
-        var first = new PlatformPort(r => r.ReadingKey.EndsWith("701", StringComparison.Ordinal) ? NoAnswer(r) : NewsReading.NotRead(r, UnreadNews.Pending));
+        var first = new FakeNewsStageReadings(r => r.ReadingKey.EndsWith("701", StringComparison.Ordinal) ? NoAnswer(r) : NewsReading.NotRead(r, UnreadNews.Pending));
         await Service(first).CreateAsync("s-inc", new("e-inc"), TxtCaseReader.ReadFiles(files), ct, files, caseId: caseId);
         Assert.DoesNotContain(Contracts.Cases.CaseFiles.NewsReadings.FileName, (await _cases.LatestInputAsync(caseId, ct))!.Keys);
 
-        var retry = new PlatformPort(r => Whole(r));
+        var retry = new FakeNewsStageReadings(r => Whole(r));
         await Service(retry).ReanalyzeAsync(caseId, TxtCaseReader.ReadFiles(files), ct, files);
         Assert.Equal(2, retry.Asked.Count);
         Assert.Contains(Contracts.Cases.CaseFiles.NewsReadings.FileName, (await _cases.LatestInputAsync(caseId, ct))!.Keys);
@@ -162,7 +148,7 @@ public sealed class PinnedReadingsTests : ServiceTestBase
     {
         var ct = TestContext.Current.CancellationToken;
         var files = TwoProfileFiles("檢方今日起訴張文華。", "警方今日約談張文華。");
-        var port = new PlatformPort(r => Whole(r));
+        var port = new FakeNewsStageReadings(r => Whole(r));
         var caseId = new CaseId("c-removed");
         await Service(port).CreateAsync("s-rem", new("e-rem"), TxtCaseReader.ReadFiles(files), ct, files, caseId: caseId);
         Assert.Equal(2, Contracts.Cases.CaseFiles.NewsReadings.In((await _cases.LatestInputAsync(caseId, ct))!)!.Count);
@@ -181,7 +167,7 @@ public sealed class PinnedReadingsTests : ServiceTestBase
         var key = Services.PublicTextReading.Stages.KeptReadings.ContentKey(request, DateOnly.FromDateTime(T0.UtcDateTime));
         files[Contracts.Cases.CaseFiles.NewsReadings.FileName] = Contracts.Cases.CaseFiles.NewsReadings.Write(
             new Dictionary<string, NewsReading> { [key] = Whole(request, LegalStage.Acquitted) });
-        var port = new PlatformPort(r => Whole(r, LegalStage.Convicted));
+        var port = new FakeNewsStageReadings(r => Whole(r, LegalStage.Convicted));
         var caseId = new CaseId("c-forged");
 
         await Service(port).CreateAsync("s-fg", new("e-fg"), TxtCaseReader.ReadFiles(files), ct, files, caseId: caseId);

@@ -1,7 +1,6 @@
 using System.ComponentModel;
 using System.Text.RegularExpressions;
 using Aml.Core.PublicTextReading.NamedPersons;
-using Aml.Core.PublicTextReading.NewsModels.Corrections;
 using Aml.Core.PublicTextReading.ProcedureEvents;
 using Aml.Core.PublicTextReading.Sentences;
 using Aml.Core.SharedKernel.TextCleaning;
@@ -25,16 +24,14 @@ public sealed record RefusalToCheck(
     internal static IReadOnlyList<RefusalToCheck> In(IReadOnlyList<NewsEvent> events, string text)
     {
         var read = TextFolding.ForReading(text);
-        var told = events.Select((e, row) => new Told(e, row)).Where(t => t.Event.ProcedureStates is not null && !IsOfAnotherCase(t.Event.Quote)).ToList();
+        var told = events.Select((e, row) => new Told(e, row)).Where(t => t.Event.ProcedureStates is not null && !OwnerForms.OtherCase().IsMatch(t.Event.Quote)).ToList();
         var alleged = told.FindAll(t => t.Event is { IsUnstated: true, Actor: not null }
             && !told.Exists(done => done.Says(ProcedureState.Executed) && done.Event.Actor == t.Event.Actor && done.MayBeOneStepWith(t)));
         var refused = told.FindAll(t => t.Says(ProcedureState.Refused)).OrderBy(t => t.Event.Actor is null).ToList();
         return [.. alleged.SelectMany(_ => refused, (one, other) => (Alleged: one, Refused: other))
-            .Where(pair => pair.Refused.MayBeOneStepWith(pair.Alleged) && MayBeOf(pair.Refused.Event, pair.Alleged.Event.Actor!) && !IsOfAnotherCase(Between(read, pair.Alleged.Event, pair.Refused.Event)))
+            .Where(pair => pair.Refused.MayBeOneStepWith(pair.Alleged) && MayBeOf(pair.Refused.Event, pair.Alleged.Event.Actor!) && !OwnerForms.OtherCase().IsMatch(Between(read, pair.Alleged.Event, pair.Refused.Event)))
             .DistinctBy(pair => (pair.Alleged.Event.Actor, pair.Alleged.Event.Type, pair.Alleged.Event.DateValue)).Select(pair => new RefusalToCheck(pair.Alleged.Row, pair.Refused.Row))];
     }
-
-    private static bool IsOfAnotherCase(string text) => CorrectionText.OtherCase.IsMatch(text) || OwnerForms.OtherCase().IsMatch(text);
 
     private static string Between(string read, NewsEvent one, NewsEvent other)
     {

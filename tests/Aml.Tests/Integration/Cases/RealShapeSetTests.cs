@@ -12,6 +12,8 @@ public class RealShapeSetTests
 {
     private static readonly Lazy<IReadOnlyList<RealShapeCase>> Set = new(SyntheticCaseGenerator.RealShape);
 
+    private static readonly Lazy<IReadOnlyList<PairOutcome>> Outcomes = new(() => SyntheticMeasure.Run([.. Set.Value.Select(c => c.Case)], SyntheticAssumptions.Default.AsOf));
+
     [Fact]
     public void The_real_shape_generator_is_deterministic_and_separate()
     {
@@ -64,7 +66,7 @@ public class RealShapeSetTests
     [Fact]
     public void A_child_customer_against_a_namesake_a_dated_item_reads_as_a_sentenced_director_or_a_defendant_is_hinted_not_concluded()
     {
-        var outcomes = SyntheticMeasure.Run([.. Set.Value.Select(c => c.Case)], SyntheticAssumptions.Default.AsOf);
+        var outcomes = Outcomes.Value;
         string KindOf(PairOutcome o) => o.Truth.Tags.FirstOrDefault(t => t.StartsWith("dated-role:", StringComparison.Ordinal) || t.StartsWith("notes-event:", StringComparison.Ordinal)
             || t.StartsWith("notes-birth:", StringComparison.Ordinal) || t.StartsWith("death-opening:", StringComparison.Ordinal)) ?? "plain";
         static bool Hinted(PairOutcome o) => DocumentAgeInputs.Hints(o.Alert!.Identity);
@@ -82,8 +84,7 @@ public class RealShapeSetTests
     [Fact]
     public void A_birth_date_the_notes_state_for_the_person_is_noted_for_strangers_and_no_same_person_trap()
     {
-        var outcomes = SyntheticMeasure.Run([.. Set.Value.Select(c => c.Case)], SyntheticAssumptions.Default.AsOf)
-            .Where(o => o.Truth.Tags.Any(t => t.StartsWith("notes-birth:", StringComparison.Ordinal))).ToList();
+        var outcomes = Outcomes.Value.Where(o => o.Truth.Tags.Any(t => t.StartsWith("notes-birth:", StringComparison.Ordinal))).ToList();
         static bool Signalled(PairOutcome o) => o.Alert!.Identity.ReasonCodes.Contains(ReasonCodes.NotesBirthDateConflict);
         Assert.All(outcomes.Where(o => !o.Truth.SamePerson), o => Assert.Equal((IdentityDecision.Review, (string?)null, true),
             (o.Alert!.Identity.Decision, o.Alert.Identity.HardConflict, Signalled(o))));
@@ -95,10 +96,9 @@ public class RealShapeSetTests
     [Fact]
     public void A_death_before_the_account_opening_signals_strangers_and_no_same_person_trap()
     {
-        var all = SyntheticMeasure.Run([.. Set.Value.Select(c => c.Case)], SyntheticAssumptions.Default.AsOf);
         static bool Signalled(PairOutcome o) => o.Alert!.Identity.ReasonCodes.Contains(ReasonCodes.DeathBeforeAccountOpening);
-        var outcomes = all.Where(o => o.Truth.Tags.Any(t => t.StartsWith("death-opening:", StringComparison.Ordinal))).ToList();
-        Assert.Equal(outcomes.Count(Signalled), all.Count(Signalled));
+        var outcomes = Outcomes.Value.Where(o => o.Truth.Tags.Any(t => t.StartsWith("death-opening:", StringComparison.Ordinal))).ToList();
+        Assert.Equal(outcomes.Count(Signalled), Outcomes.Value.Count(Signalled));
         Assert.All(outcomes, o => Assert.Equal((IdentityDecision.Review, (string?)null), (o.Alert!.Identity.Decision, o.Alert.Identity.HardConflict)));
         Assert.Equal(((2, 2), (0, 3)), ((outcomes.Count(o => !o.Truth.SamePerson && Signalled(o)), outcomes.Count(o => !o.Truth.SamePerson)),
             (outcomes.Count(o => o.Truth.SamePerson && Signalled(o)), outcomes.Count(o => o.Truth.SamePerson))));
@@ -119,7 +119,7 @@ public class RealShapeSetTests
 
             var t = c.Case.Candidates[0];
             var p = input.Profiles[new(t.ProfileId)];
-            Assert.Equal(c.NoteLabels, p.Notes!.Parts.Select(x => x.Label!));
+            Assert.Equal(["Last Reviewed Date", "Keywords", "Companies mentioned", "Profile"], p.Notes!.Parts.Select(x => x.Label!));
             Assert.Equal((c.Deceased, "TW"), (p.Deceased, Assert.Single(p.ResidenceCountries!)));
             Assert.Empty(p.Findings);
 
@@ -135,7 +135,7 @@ public class RealShapeSetTests
     [Fact]
     public void The_analysis_reads_every_item()
     {
-        var outcomes = SyntheticMeasure.Run([.. Set.Value.Select(c => c.Case)], SyntheticAssumptions.Default.AsOf);
+        var outcomes = Outcomes.Value;
         Assert.All(outcomes, o => Assert.Empty(o.FieldErrors));
         Assert.Equal((10, 10), (outcomes.Count(o => o.StageRight == true), outcomes.Count(o => o.StageRight is not null)));
 

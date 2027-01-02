@@ -14,19 +14,6 @@ namespace Aml.Tests.Resilience.Cases;
 [Resilience(typeof(CaseReading), Rule = "legal-stage.md#news-not-read-yet")]
 public sealed class GivenUpNewsTests : CaseDocumentsTestBase
 {
-    private sealed class Readings : INewsStageReadings
-    {
-        public bool Down { get; set; } = true;
-
-        public List<string> Asked { get; } = [];
-
-        public IAsyncEnumerable<(string ReadingKey, NewsReading Reading)> ReadAsync(IReadOnlyList<NewsStageRequest> requests, DateOnly asOf, CancellationToken ct)
-        {
-            Asked.AddRange(requests.Select(r => r.ReadingKey));
-            return requests.Each(r => Down ? throw new PlatformUnavailableException("The platform is down.") : NewsReading.WithFacts(r));
-        }
-    }
-
     private static readonly TimeSpan Wait = TimeSpan.FromMinutes(60);
 
     private static readonly Dictionary<string, string> WithNews = new(ListSearchFiles.Case(Name, tableRows: ["701"]))
@@ -35,14 +22,16 @@ public sealed class GivenUpNewsTests : CaseDocumentsTestBase
         ["新聞資訊1_701.txt"] = $"範例報\n100 字\n範例標題\n2026年5月20日\n範例報\n檢方起訴{Name}。\n",
     };
 
-    private readonly Readings _readings = new();
+    private readonly FakeNewsStageReadings _readings;
     private readonly CaseService _analyses;
     private readonly CaseDocumentsService _pins;
     private readonly CaseIntake _intake;
     private readonly LookupJobs _lookups;
+    private bool _down = true;
 
     public GivenUpNewsTests()
     {
+        _readings = new(r => _down ? throw new PlatformUnavailableException("The platform is down.") : NewsReading.WithFacts(r));
         _analyses = TestCases.Service(_cases, _clock, TestCases.Reading(new KeptReadings(_readings, _clock)));
         _pins = new(_cases, new(_cases, _analyses, new TxtCaseReader()), _documents, new CaseDocumentsOptions { DocumentWait = TimeSpan.Zero }, _clock);
         _intake = Intake();
@@ -85,7 +74,7 @@ public sealed class GivenUpNewsTests : CaseDocumentsTestBase
     public async Task A_step_after_the_wait_asks_for_no_news_given_up_and_starts_no_second_wait(bool down)
     {
         var caseId = await GivenUpAsync("c-1");
-        _readings.Down = down;
+        _down = down;
 
         await _lookups.LookUpAsync(caseId, Ct);
         _lookups.Platform.Found = _lookups.Platform.Found with { LeftOut = 1 };
@@ -106,13 +95,13 @@ public sealed class GivenUpNewsTests : CaseDocumentsTestBase
         var caseId = await GivenUpAsync("c-1");
         _lookups.Finds([.. LookupJobs.Judgments(1)]);
         await _lookups.LookUpAsync(caseId, Ct);
-        var added = Assert.Single(_readings.Asked.Distinct());
+        var added = Assert.Single(_readings.AskedKeys.Distinct());
         Assert.Equal((3, UnreadNews.Pending), await LatestAsync(caseId));
 
-        _readings.Down = false;
+        _down = false;
         await RunUntilDoneAsync(Jobs(), caseId);
 
-        Assert.Equal([added], _readings.Asked.Distinct());
+        Assert.Equal([added], _readings.AskedKeys.Distinct());
         Assert.Equal((4, UnreadNews.WaitOver), await LatestAsync(caseId));
         Assert.Contains((await RevisionAsync(caseId, 4)).Explanation.Alerts.SelectMany(a => a.NewsDigests), d => d is { NotRead: null, Events.Count: > 0 });
     }
@@ -133,7 +122,7 @@ public sealed class GivenUpNewsTests : CaseDocumentsTestBase
         _clock.Advance(Wait / 2);
         await Jobs().RunOnceAsync(Ct);
         Assert.Equal((3, UnreadNews.Pending), await LatestAsync(caseId));
-        _readings.Down = false;
+        _down = false;
         await RunUntilDoneAsync(Jobs(), caseId);
         Assert.Equal((4, null), await LatestAsync(caseId));
     }
@@ -142,7 +131,7 @@ public sealed class GivenUpNewsTests : CaseDocumentsTestBase
     public async Task News_given_up_in_one_Case_is_asked_for_in_another()
     {
         await GivenUpAsync("c-1");
-        _readings.Down = false;
+        _down = false;
 
         Assert.Equal((1, null), await LatestAsync(await CreateAsync("c-2")));
 

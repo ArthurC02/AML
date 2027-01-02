@@ -40,13 +40,11 @@ public sealed class PageAssessmentDeadlineTests : FetchedPagesTestBase
         var ct = TestContext.Current.CancellationToken;
         var assessor = new RecordingPageAssessor(new PageAssessorAnswer(PageCategory.Crime, false, []));
         var documents = Assessed(assessor);
-        var queued = (await documents.SubmittedDocumentAsync(Url, transient: false, ct));
 
-        await documents.FetchAsync(new PageJob(queued.DocumentId, Url), (await documents.StoredAsync(queued.DocumentId, ct)).JobId!, lastAttempt: true, () => Task.CompletedTask, ct,
-            deadline: _clock.GetUtcNow() + TimeSpan.FromSeconds(secondsLeft));
+        var documentId = await documents.ReadNowAsync(Url, transient: false, ct, deadline: _clock.GetUtcNow() + TimeSpan.FromSeconds(secondsLeft));
 
         Assert.Equal(limits.Select(s => TimeSpan.FromSeconds(s)), assessor.Limits);
-        var document = (await documents.GetAsync(queued.DocumentId, ct))!;
+        var document = (await documents.GetAsync(documentId, ct))!;
         Assert.Equal((DocumentStatus.Read, status, "王大明"), (document.Status, document.PageAssessment!.Status, Assert.Single(document.Persons!).Name));
     }
 
@@ -57,14 +55,13 @@ public sealed class PageAssessmentDeadlineTests : FetchedPagesTestBase
         Serve(Url, HttpStatusCode.OK, $"<html><body><article><p>{LongArticle}{new string('甲', 9000)}</p></article></body></html>");
         var assessor = new RecordingPageAssessor(new PageAssessorAnswer(PageCategory.Crime, false, []), onCall: _ => _clock.Advance(TimeSpan.FromSeconds(10)));
         var documents = Assessed(assessor);
-        var queued = (await documents.SubmittedDocumentAsync(Url, transient: false, ct));
 
-        await documents.FetchAsync(new PageJob(queued.DocumentId, Url), (await documents.StoredAsync(queued.DocumentId, ct)).JobId!, lastAttempt: true, () => Task.CompletedTask, ct, deadline: _clock.GetUtcNow() + TimeSpan.FromSeconds(16));
+        var documentId = await documents.ReadNowAsync(Url, transient: false, ct, deadline: _clock.GetUtcNow() + TimeSpan.FromSeconds(16));
 
         Assert.Equal([TimeSpan.FromSeconds(11)], assessor.Limits);
-        var document = (await documents.GetAsync(queued.DocumentId, ct))!;
+        var document = (await documents.GetAsync(documentId, ct))!;
         Assert.Equal((DocumentStatus.Read, PageAssessmentStatus.Unanswered), (document.Status, document.PageAssessment!.Status));
-        Assert.Equal([(queued.DocumentId, 1, PageAssessmentStatus.Unanswered)], _assessments);
+        Assert.Equal([(documentId, 1, PageAssessmentStatus.Unanswered)], _assessments);
     }
 
     [Fact]
@@ -91,13 +88,11 @@ public sealed class PageAssessmentDeadlineTests : FetchedPagesTestBase
         using var job = CancellationTokenSource.CreateLinkedTokenSource(ct);
         var assessor = new RecordingPageAssessor(new PageAssessorAnswer(PageCategory.Crime, false, []), onCall: _ => job.Cancel());
         var documents = Assessed(assessor);
-        var queued = await documents.StoredAsync((await documents.SubmitOneAsync(Url, transient: false, ct)).DocumentId, ct);
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
-            documents.FetchAsync(new PageJob(queued.Record.DocumentId, Url), queued.JobId!, lastAttempt: true, () => Task.CompletedTask, job.Token));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => documents.ReadNowAsync(Url, transient: false, job.Token));
 
         Assert.Single(assessor.Sent);
-        Assert.Equal(DocumentStatus.Pending, (await documents.GetAsync(queued.Record.DocumentId, ct))!.Status);
+        Assert.Equal(DocumentStatus.Pending, (await documents.GetAsync(DocumentId.Of(Url), ct))!.Status);
         Assert.Empty(_assessments);
     }
 }

@@ -37,12 +37,6 @@ public sealed class DocumentStoreRulesTests : IDisposable
             new FakeNewsModel(new Dictionary<string, string> { ["王大明"] = "PER-Suspect" }, ("王大明", "提起公訴", "Indictment", .9f))));
     }
 
-    private static async Task ReadNowAsync(LocalDocuments documents, string url, bool transient)
-    {
-        var queued = await documents.SubmittedDocumentAsync(url, transient, Ct);
-        await documents.FetchAsync(new PageJob(queued.DocumentId, url), (await documents.StoredAsync(queued.DocumentId, Ct)).JobId, lastAttempt: true, () => Task.CompletedTask, Ct);
-    }
-
     private static async Task<bool> KeptAsync(IDocumentStore store) =>
         Assert.Single(await store.SubmittedAsync([Id], transient: true, DateTimeOffset.MinValue, Ct)).Kept;
 
@@ -62,7 +56,7 @@ public sealed class DocumentStoreRulesTests : IDisposable
         Assert.Equal(new DocumentUnderJob(new DocumentRecord(Id, Url, DocumentStatus.Pending, T0), job.JobId), pending);
         Assert.Equal(pending, await documents.StoredAsync(Id, Ct));
 
-        await ReadNowAsync(documents, Url, transient: false);
+        await documents.ReadNowAsync(Url, transient: false, Ct);
         var read = await documents.StoredAsync(Id, Ct);
         Assert.Equal((DocumentStatus.Read, T0, _clock.GetUtcNow(), "h", "標題", "被告王大明涉嫌詐欺，遭臺北地檢署提起公訴。", "王大明"),
             (read.Record.Status, read.Record.RequestedAt, read.Record.FetchedAt!.Value, read.Record.ContentHash, read.Record.Title, read.Record.Text, Assert.Single(read.Record.Persons!).Name));
@@ -84,7 +78,7 @@ public sealed class DocumentStoreRulesTests : IDisposable
     public async Task Kept_wins_over_transient(Store kind, bool firstTransient, bool secondTransient, bool readBetween, bool kept)
     {
         var (store, documents) = Open(kind);
-        if (readBetween) await ReadNowAsync(documents, Url, firstTransient);
+        if (readBetween) await documents.ReadNowAsync(Url, firstTransient, Ct);
         else await documents.SubmitAsync([Url], firstTransient, Ct);
 
         await documents.SubmitAsync([Url], secondTransient, Ct);
@@ -121,7 +115,7 @@ public sealed class DocumentStoreRulesTests : IDisposable
     public async Task A_document_another_search_submits_again_is_held_from_that_request(Store kind)
     {
         var (store, documents) = Open(kind);
-        await ReadNowAsync(documents, Url, transient: true);
+        await documents.ReadNowAsync(Url, transient: true, Ct);
         _clock.Advance(DocumentReceiver.TransientFor - TimeSpan.FromTicks(1));
         var receipt = Assert.Single(await documents.SubmitAsync([Url], transient: true, Ct));
 
@@ -148,7 +142,7 @@ public sealed class DocumentStoreRulesTests : IDisposable
     public async Task A_transient_document_goes_at_its_bound_once_read(Store kind, bool transient, bool read, int ticks, bool removed)
     {
         var (store, documents) = Open(kind);
-        if (read) await ReadNowAsync(documents, Url, transient);
+        if (read) await documents.ReadNowAsync(Url, transient, Ct);
         else await documents.SubmitAsync([Url], transient, Ct);
         _clock.Advance(DocumentReceiver.TransientFor + TimeSpan.FromTicks(ticks));
 

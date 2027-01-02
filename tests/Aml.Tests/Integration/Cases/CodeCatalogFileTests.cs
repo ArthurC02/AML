@@ -7,15 +7,11 @@ namespace Aml.Tests.Integration.Cases;
 public class CodeCatalogFileTests
 {
     [Theory]
-    [InlineData("GC-01")]
-    [InlineData("GC-02")]
-    [InlineData("GC-03")]
-    [InlineData("GC-11")]
-    [InlineData("GC-12")]
+    [MemberData(nameof(GoldenCaseFiles.Cases), MemberType = typeof(GoldenCaseFiles))]
     public void Golden_case_codes_are_in_the_catalog(string gc)
     {
-        var input = GoldenCaseFiles.Input(gc);
-        CodeCatalogAssert.AssertKnown(input, CaseAnalyzer.Analyze(input, TestDates.AsOf));
+        var (input, analysis) = GoldenCaseFiles.Analysed(gc);
+        CodeCatalogAssert.AssertKnown(input, analysis);
     }
 
     [Fact]

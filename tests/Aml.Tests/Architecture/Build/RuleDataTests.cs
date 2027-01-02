@@ -52,7 +52,7 @@ public class RuleDataTests
     }
 
     [Fact]
-    public async Task The_analysis_gone_fails_the_score_and_the_digest_rules()
+    public async Task The_analysis_gone_fails_the_score_rule()
     {
         (string, string)[] files = [(Repository.RulesFolder + "analysis-reads-no-score.txt", "name A\nanalysis Aml.Core.Cases.CaseAnalyzer Analyze\nresult Aml.Core.Shared.A\nscore Aml.Core.Shared\nallow src/Aml.Core/Shared/A.cs")];
 

@@ -8,6 +8,7 @@ internal sealed record Telling(NewsClause Clause, EventTrigger Trigger, List<Men
     public bool AfterAnothers { get; init; }
 
     public int At => Clause.Start + Trigger.At;
+    public int End => Clause.Start + Trigger.End;
     public string Whose => Owners.Count > 0 ? string.Join('|', Owners.Select(o => o.Key)) : $"{At}";
 }
 

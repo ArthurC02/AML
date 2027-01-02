@@ -14,11 +14,7 @@ internal static class ListSearchFiles
             + "\n證件種類\n身分證統一編號\n國籍 1\nTaiwan\n發照地\n-\n本地名稱\n" + localName + "\n證件號碼\n" + (nationalId ?? "-")
             + "\n國籍 2\n-\n詳細資料\n客戶類型\n" + (taxId is null ? "個人" : "法人") + "\n職業\n服務業(7)\n",
             ["客戶-聯絡資料.txt"] = "永久地址(國家)\n地址\n臺北市中正區範例路1號\n國家\nTaiwan\n",
-            ["案件資訊.txt"] = "編號\t被偵測到的名字\t資料類別\t關聯方參考號碼\t資料來源\t是否符合名單？\n"
-            + $"1\t{localName}\t客戶\t-\t客戶名稱\t-\n\n疑似符合的名單資料\n"
-            + "編號\t姓名/名稱\t相似度分數\tSDN禁制類別\t名單資料編號\t是否符合名單？\t理由\tIs RCA?\tName Property\n"
-            + "全不符合\t全符合\tPEP\t黑名單\t負面新聞\n"
-            + string.Concat((tableRows ?? []).Select((id, i) => $"{i + 1}\t{localName}\t100\tDJ PRIMARY\t{id}\t-\t-\t-\t不是\t\t\t\n")),
+            ["案件資訊.txt"] = CaseTable.Of(CaseTable.Customer(localName), (tableRows ?? []).Select(id => CaseTable.Candidate(localName, id))),
         };
 
     public static string EntityProfile(string id, string name, string? registrationNumber, string label = "統一編號", string country = "Taiwan") =>

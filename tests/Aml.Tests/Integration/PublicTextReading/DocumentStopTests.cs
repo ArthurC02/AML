@@ -9,12 +9,6 @@ namespace Aml.Tests.Integration.PublicTextReading;
 [Integration(typeof(DocumentStore), typeof(DocumentReceiver))]
 public sealed class DocumentStopTests : DocumentStopTestBase
 {
-    private static async Task ReadTransientAsync(LocalDocuments documents, string url, CancellationToken ct)
-    {
-        var queued = await documents.SubmittedDocumentAsync(url, transient: true, ct);
-        await documents.FetchAsync(new PageJob(queued.DocumentId, url), (await documents.StoredAsync(queued.DocumentId, ct)).JobId!, lastAttempt: true, () => Task.CompletedTask, ct);
-    }
-
     [Fact]
     public async Task A_document_marked_without_its_job_is_queued_by_the_next_submit()
     {
@@ -45,7 +39,7 @@ public sealed class DocumentStopTests : DocumentStopTestBase
         var clock = new ManualTimeProvider(T0);
         var documents = Documents(_stopped, clock);
         await documents.SubmitAsync(["https://news.example.test/a/2"], transient: false, ct);
-        foreach (var url in new[] { Url, "https://news.example.test/a/3" }) await ReadTransientAsync(documents, url, ct);
+        foreach (var url in new[] { Url, "https://news.example.test/a/3" }) await documents.ReadNowAsync(url, transient: true, ct);
         await using (var c = await _stopped.Db.OpenAsync(ct))
             await c.ExecuteAsync($"DELETE FROM job WHERE idempotency_key LIKE 'FETCH_PAGE:{DocumentId}:%'");
         var before = await StateAsync(_stopped, ct);
@@ -68,7 +62,7 @@ public sealed class DocumentStopTests : DocumentStopTestBase
         var documents = Documents(_stopped, clock);
         foreach (var url in new[] { Url, Second })
         {
-            await ReadTransientAsync(documents, url, ct);
+            await documents.ReadNowAsync(url, transient: true, ct);
             clock.Advance(TimeSpan.FromSeconds(1));
         }
         clock.Advance(DocumentReceiver.MaxAge);
@@ -110,7 +104,7 @@ public sealed class DocumentStopTests : DocumentStopTestBase
     {
         var clock = new ManualTimeProvider(T0);
         var documents = Documents(db, clock);
-        await ReadTransientAsync(documents, Url, ct);
+        await documents.ReadNowAsync(Url, transient: true, ct);
         clock.Advance(DocumentReceiver.TransientFor);
         return documents;
     }

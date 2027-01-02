@@ -3,14 +3,11 @@ using Aml.Core.Cases.Explanation;
 using Aml.Core.Cases.Report;
 using Aml.Core.IdentityAdjudication.DecisionOrder;
 using Aml.Core.IdentityAdjudication.PairEvidence.Notes;
-using Aml.Core.PartiesAndLists.Parties;
 using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.PartiesAndLists.Retrieval;
 using Aml.Core.PublicTextReading.Digest;
 using Aml.Core.PublicTextReading.NewsModels;
 using Aml.Core.PublicTextReading.Documents;
-using Aml.Core.SharedKernel;
-using Aml.Core.SharedKernel.Dates;
 using Aml.Infra.PublicTextReading.Web.Html;
 
 [assembly: AssemblyFixture(typeof(Aml.Tests.UnitWarmUp))]
@@ -24,14 +21,11 @@ public sealed class UnitWarmUp
     public UnitWarmUp()
     {
         if (Environment.GetEnvironmentVariable(Switch) != "1") return;
-        var born = new PartialDate(1980, 5, 20);
-        var subject = new ScreenedSubject(SubjectRole.Customer, null, ["王大明"], Gender.Male, born, ["TW"], null, null, null, null, [], []);
-        var profile = new SourceProfile(ProfileKey.Of("DJ:1"), Gender.Male, ["王大明", "Wang Ta-Ming"], [born], ["TW"], [],
-            [new SourceCategory("Special Interest Person (SIP)", "Fraud")], [], [], [], null, [], []);
-        var asOf = new DateOnly(2026, 12, 1);
+        var subject = PairInputs.Customer("王大明");
+        var profile = PairInputs.Listed("王大明", "Wang Ta-Ming") with { DatesOfBirth = [PairInputs.Born] };
 
-        var decision = IdentityDecisionPolicy.Decide(subject, profile, [], asOf);
-        _ = DecisionContrast.Of(decision, new(subject, profile, [], asOf));
+        var decision = IdentityDecisionPolicy.Decide(subject, profile, []);
+        _ = DecisionContrast.Of(decision, new(subject, profile, [], TestDates.AsOf));
         _ = new ProfileIndex([profile]).Search("王大明");
         const string notes = "Chang Wen-hua was born on 12 March 1965. He was charged in 2005.";
         _ = NotesEvents.Read(new ProfileNotes(notes, "", [new ProfileNotePart(null, notes)]), ["Chang Wen-hua"]);
@@ -41,15 +35,15 @@ public sealed class UnitWarmUp
 
         var input = new CaseInput(subject, [new CandidateRow("王大明", new("1"), null)], new Dictionary<ProfileId, SourceProfile> { [new("1")] = profile },
             new Dictionary<ProfileId, IReadOnlyList<NewsItem>>(), [], Documents: [record]);
-        WarmCaseAnswers(input, asOf);
+        WarmCaseAnswers(input);
         WarmNewsReading();
         WarmPlatformDocuments();
         _ = RealShapeFiles.Read();
     }
 
-    private static void WarmCaseAnswers(CaseInput input, DateOnly asOf)
+    private static void WarmCaseAnswers(CaseInput input)
     {
-        var analysis = CaseAnalyzer.Analyze(input, asOf);
+        var analysis = CaseAnalyzer.Analyze(input, TestDates.AsOf);
         var explanation = ExplanationBuilder.Build(input, analysis);
         _ = System.Text.Json.JsonSerializer.Serialize(analysis, AmlJson.Options);
         _ = System.Text.Json.JsonSerializer.Serialize(explanation, AmlJson.Options);

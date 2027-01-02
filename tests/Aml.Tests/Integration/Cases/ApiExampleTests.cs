@@ -10,12 +10,12 @@ public class ApiExampleTests
 {
     private static readonly Core.SharedKernel.Ids.CaseId CaseId = new("0199a3c2-5b7e-7c3d-9f10-2a4b6c8d0e03");
     private static readonly JsonSerializerOptions Plain = new(AmlJson.Options) { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping, WriteIndented = true };
-    public const string ProfileName = "王大明";
+    private const string ProfileName = "王大明";
 
     [Fact]
     public void The_openapi_examples_are_the_gc03_summaries()
     {
-        var (stored, rev) = CaseViewGoldenTests.Stored("GC-03");
+        var (stored, rev) = GoldenCaseFiles.Stored("GC-03");
         var c = stored with { CaseId = CaseId, SubjectRef = "CUST-REF-0003", TriggerEventId = new("EVENT-0003") };
         var alert = Assert.Single(rev.Explanation!.Alerts);
         var examples = new Dictionary<string, object>

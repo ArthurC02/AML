@@ -11,19 +11,11 @@ namespace Aml.Tests.Resilience.Cases;
 [Resilience(typeof(CaseSearchJob))]
 public sealed class SearchRetryTests : SearchJobTestBase
 {
-    private static Exception Fault(string failure) => failure switch
-    {
-        "WebSearchUnavailable" => new WebSearchUnavailableException("Gemini answered 503."),
-        "PlatformUnavailable" => new PlatformUnavailableException("The platform answered 501."),
-        "PlatformRequestRejected" => new PlatformRequestRejectedException("The platform refused the request with 400."),
-        _ => new WebSearchProviderFaultException("Gemini refused this host's request with 403."),
-    };
-
     [Fact]
     public async Task A_failed_query_is_retried_without_repeating_one_already_answered()
     {
         var failures = 2;
-        var provider = new FakeWebSearch(query => query.Contains("起訴", StringComparison.Ordinal) && failures-- > 0 ? throw Fault("WebSearchUnavailable") : FakeWebSearch.Results(Page));
+        var provider = new FakeWebSearch(query => query.Contains("起訴", StringComparison.Ordinal) && failures-- > 0 ? throw Fault("PROVIDER_NOT_ANSWERING") : FakeWebSearch.Results(Page));
         var searches = Job(new(provider));
         var run = (await searches.SubmitAsync(await CaseAsync(), Ct))!;
         var worker = Worker(searches);
@@ -41,10 +33,10 @@ public sealed class SearchRetryTests : SearchJobTestBase
     }
 
     [Theory]
-    [InlineData("WebSearchUnavailable", "PENDING", "EXCEPTION:WebSearchUnavailableException", 0, "COMPLETED", null, "SUCCEEDED")]
-    [InlineData("PlatformUnavailable", "PENDING", "PLATFORM_UNAVAILABLE", 0, "COMPLETED", null, "SUCCEEDED")]
-    [InlineData("WebSearchProviderFault", "PENDING", "SEARCH_PROVIDER_FAULT", 0, "COMPLETED", null, "SUCCEEDED")]
-    [InlineData("PlatformRequestRejected", "DEAD_LETTER", "EXCEPTION:PlatformRequestRejectedException", 1, "FAILED", "EXCEPTION:PlatformRequestRejectedException", "DEAD_LETTER")]
+    [InlineData("PROVIDER_NOT_ANSWERING", "PENDING", "EXCEPTION:WebSearchUnavailableException", 0, "COMPLETED", null, "SUCCEEDED")]
+    [InlineData("PLATFORM_NOT_ANSWERING", "PENDING", "PLATFORM_UNAVAILABLE", 0, "COMPLETED", null, "SUCCEEDED")]
+    [InlineData("PROVIDER_FAULT", "PENDING", "SEARCH_PROVIDER_FAULT", 0, "COMPLETED", null, "SUCCEEDED")]
+    [InlineData("refused request", "DEAD_LETTER", "EXCEPTION:PlatformRequestRejectedException", 1, "FAILED", "EXCEPTION:PlatformRequestRejectedException", "DEAD_LETTER")]
     public async Task A_failed_search_call_is_deferred_or_dead_lettered_by_its_kind(string failure, string firstJob, string firstCode, int firstAttempts,
         string runStatus, string? runProblem, string lastJob)
     {

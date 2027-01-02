@@ -35,11 +35,7 @@ public class MatchWeightCaseTests
             "基本資料", "客戶號碼", "C1234567", "客戶別名", "-", "性別", "-", "客戶名稱", "Chang Wen-hua", "出生日期", "1980/5/20",
             "證件種類", "-", "國籍 1", "Taiwan", "發照地", "-", "本地名稱", "張文華", "出生地點", "-", "證件號碼", "-", "國籍 2", "-",
             "詳細資料", "客戶類型", "個人", "職業", "服務業(7)", "職稱", "", "稅號/統一編號", "-", "年收入", "0") + "\n",
-        ["案件資訊.txt"] = "編號\t被偵測到的名字\t資料類別\t關聯方參考號碼\t資料來源\t是否符合名單？\n"
-            + "1\tChang Wen-hua\t客戶\t-\t客戶名稱\t-\n\n疑似符合的名單資料\n"
-            + "編號\t姓名/名稱\t相似度分數\tSDN禁制類別\t名單資料編號\t是否符合名單？\t理由\tIs RCA?\tName Property\n"
-            + "全不符合\t全符合\tPEP\t黑名單\t負面新聞\n"
-            + "1\tChang Wen-ming\t90\tDJ PRIMARY\t90000071\t-\t-\t-\t不是\t\t\t\n",
+        ["案件資訊.txt"] = CaseTable.Of(CaseTable.Customer("Chang Wen-hua"), "Chang Wen-ming\t90\tDJ PRIMARY\t90000071\t-\t-\t-\t不是\t\t\t"),
         ["名單資料_90000071.txt"] = string.Join('\n',
             "Profile_ID:\t90000071", "記錄類型:\tPerson", "已故?:\tFalse", "狀態:\tActive",
             "主要名稱:", "編號\t名字\t姓", $"1\t{given}\tChang",

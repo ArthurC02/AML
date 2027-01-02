@@ -1,7 +1,5 @@
 using Aml.Core.Cases;
 using Aml.Core.Cases.Codes;
-using Aml.Core.PublicTextReading;
-using Aml.Core.PublicTextReading.Digest;
 using Aml.Core.SharedKernel;
 using Aml.Infra.Cases.Txt;
 using Aml.Infra.PartiesAndLists.Txt;
@@ -70,12 +68,6 @@ public sealed class AnalysisDataTests : ServiceTestBase
         Assert.Null((await _cases.GetAnalysisAsync(none.CaseId, 1, ct))!.Lineage!.NewsModelVersion);
     }
 
-    private sealed class DigestReadings(params NewsDigestReading[] digests) : INewsStageReadings
-    {
-        public IAsyncEnumerable<(string ReadingKey, NewsReading Reading)> ReadAsync(IReadOnlyList<NewsStageRequest> requests, DateOnly asOf, CancellationToken ct) =>
-            requests.Each(_ => new NewsReading(null, digests));
-    }
-
     [Fact]
     public async Task Lineage_takes_the_news_model_version_of_a_later_digest_when_the_first_has_none()
     {
@@ -86,7 +78,7 @@ public sealed class AnalysisDataTests : ServiceTestBase
         {
             NewsByProfileId = new Dictionary<ProfileId, IReadOnlyList<Core.PartiesAndLists.Profiles.NewsItem>> { [new("90000031")] = [News("d1"), News("d2")] },
         };
-        var readings = new DigestReadings(new([], []), new([], [], new("ner:later ev:later", [])));
+        var readings = new FakeNewsStageReadings(_ => new(null, [new([], []), new([], [], new("ner:later ev:later", []))]));
         var service = TestCases.Service(_cases, TimeProvider.System, TestCases.Reading(readings));
 
         var created = await service.CreateAsync("s-l", new TriggerEventId("e-l"), input, ct, files);

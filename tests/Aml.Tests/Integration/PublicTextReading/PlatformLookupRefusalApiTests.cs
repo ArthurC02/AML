@@ -11,8 +11,6 @@ namespace Aml.Tests.Integration.PublicTextReading;
 [Integration(typeof(PersonLookup))]
 public sealed class PlatformLookupRefusalApiTests
 {
-    private static StringContent Json(string body, string mediaType = "application/json") => new(body, Encoding.UTF8, mediaType);
-
     [Theory]
     [InlineData("""{"nameForms":["張文華有限公司"],"subjectKind":"LEGAL_PERSON"}""", true, HttpStatusCode.UnprocessableEntity, "LOOKUP_KIND_NOT_SUPPORTED")]
     [InlineData("""{"nameForms":[],"subjectKind":"LEGAL_PERSON"}""", true, HttpStatusCode.BadRequest, "INVALID_REQUEST")]
@@ -23,7 +21,7 @@ public sealed class PlatformLookupRefusalApiTests
         await using var host = await LookupHost.StartAsync([DocumentLookups.Of("被告張文華遭起訴。", DocumentLookups.Day)], loaded);
         using var client = host.Client();
 
-        using var answer = await client.PostAsync("/v1/lookups", Json(body), ct);
+        using var answer = await client.PostAsync("/v1/lookups", CloudRoles.Json(body), ct);
 
         var text = await answer.Content.ReadAsStringAsync(ct);
         var problem = JsonNode.Parse(text)!;
@@ -66,7 +64,7 @@ public sealed class PlatformLookupRefusalApiTests
             .Replace("{a}", "\"nameForms\":[\"a\"],\"subjectKind\":\"NATURAL_PERSON\"", StringComparison.Ordinal)
             .Replace("{51}", JsonSerializer.Serialize(new { nameForms = Enumerable.Repeat("a", 51), subjectKind = "NATURAL_PERSON" }), StringComparison.Ordinal);
 
-        using var answer = await client.PostAsync("/v1/lookups", Json(body), ct);
+        using var answer = await client.PostAsync("/v1/lookups", CloudRoles.Json(body), ct);
 
         var text = await answer.Content.ReadAsStringAsync(ct);
         Assert.Equal(errors is null ? HttpStatusCode.OK : HttpStatusCode.BadRequest, answer.StatusCode);
@@ -84,7 +82,7 @@ public sealed class PlatformLookupRefusalApiTests
         await using var host = await LookupHost.StartAsync([], loaded);
         using var client = host.Client();
 
-        using var answer = await client.PostAsync("/v1/lookups", Json("not read", mediaType), ct);
+        using var answer = await client.PostAsync("/v1/lookups", new StringContent("not read", Encoding.UTF8, mediaType), ct);
 
         var problem = JsonNode.Parse(await answer.Content.ReadAsStringAsync(ct))!;
         Assert.Equal((status, "/api/v1/codes/" + code), (answer.StatusCode, (string?)problem["type"]));
@@ -100,8 +98,8 @@ public sealed class PlatformLookupRefusalApiTests
         using var client = host.Client();
         var largest = $"{{\"nameForms\":[{string.Join(',', Enumerable.Repeat($"\"{string.Concat(Enumerable.Repeat("\\u5F35", 200))}\"", 50))}],\"subjectKind\":\"NATURAL_PERSON\",\"birthYear\":1987}}";
 
-        using var read = await client.PostAsync("/v1/lookups", Json(largest), ct);
-        using var refused = await client.PostAsync("/v1/lookups", Json(largest + new string(' ', 65_537 - largest.Length)), ct);
+        using var read = await client.PostAsync("/v1/lookups", CloudRoles.Json(largest), ct);
+        using var refused = await client.PostAsync("/v1/lookups", CloudRoles.Json(largest + new string(' ', 65_537 - largest.Length)), ct);
 
         Assert.Equal((HttpStatusCode.OK, HttpStatusCode.RequestEntityTooLarge), (read.StatusCode, refused.StatusCode));
         var problem = JsonNode.Parse(await refused.Content.ReadAsStringAsync(ct))!;

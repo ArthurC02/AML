@@ -138,13 +138,12 @@ internal sealed class ObservedDocumentStore : IDocumentStore
     public DocumentStore Inner { get; set; } = null!;
     public int Reads => Volatile.Read(ref _reads);
     public CancellationToken LastRead { get; private set; }
-    public bool Fail { get; set; }
 
     public Task<IReadOnlyList<DocumentUnderJob>> GetAllAsync(IReadOnlyList<DocumentId> documentIds, CancellationToken ct)
     {
         LastRead = ct;
         Interlocked.Increment(ref _reads);
-        return Fail ? throw new InvalidOperationException("The store failed.") : Inner.GetAllAsync(documentIds, ct);
+        return Inner.GetAllAsync(documentIds, ct);
     }
 
     public Task<DocumentUnderJob?> GetAsync(DocumentId documentId, CancellationToken ct) => Inner.GetAsync(documentId, ct);

@@ -1,5 +1,6 @@
 using Aml.Core.PublicTextReading.Sentences;
 using Aml.Core.PublicTextReading.Stages.Rules;
+using Aml.Core.PublicTextReading.Stages.Wording;
 using Aml.Core.SharedKernel.Normalization;
 using Aml.Core.SharedKernel.TextCleaning;
 using static Aml.Core.PublicTextReading.NewsModels.Asking.Questions.TaggedEntity;
@@ -32,10 +33,6 @@ internal static class EventQuestions
 
     private const int CarryOver = 1;
 
-    private static readonly System.Text.RegularExpressions.Regex Group = new("(?<![平同相對])等共?[0-9０-９一二兩三四五六七八九十百餘多數]*(?:人|名|位|嫌|被告)");
-
-    internal static bool NamesGroup(string text) => Group.IsMatch(text);
-
     private static readonly System.Text.RegularExpressions.Regex ClosingFormula = new("(?:判決|裁定)如主文[。．.]?$");
 
     internal static bool IsRelease(List<string> sentences) => RulingText.IsCourtRelease(string.Join('\n', sentences.Take(ReleaseHeadSentences)));
@@ -59,7 +56,7 @@ internal static class EventQuestions
             List<Question> questions = [.. named.Where(x => !SentenceText.OnlyAsRelation(s, entities[x.i].Forms)).Select(x => new Question(x.i, x.Form!, s, false, false))];
             var carried = Carried(s, named);
             questions.AddRange(carried.Select(c => new Question(c.Entity, c.Form, s, false, false)));
-            var caseOnly = named.Exists(x => x.Role == SuspectRole) && !NamesGroup(s);
+            var caseOnly = named.Exists(x => x.Role == SuspectRole) && !StagePatterns.Group().IsMatch(s);
             Unnamed.AddRange(suspects.Where(i => !carried.Exists(c => c.Entity == i) && !named.Exists(x => x.i == i)).Select(i => new Question(i, entities[i].Name, s, true, caseOnly)));
             return questions;
         }

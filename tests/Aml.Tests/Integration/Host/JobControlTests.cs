@@ -9,13 +9,13 @@ namespace Aml.Tests.Integration.Host;
 public sealed class JobControlTests : ServiceTestBase
 {
     [Theory]
-    [InlineData(JobTypes.AnalyzeCase, "not json")]
-    [InlineData(JobTypes.AnalyzeCase, "{}")]
-    [InlineData(JobTypes.AnalyzeCase, "null")]
-    public async Task An_unreadable_payload_dead_letters_at_once(string jobType, string payload)
+    [InlineData("not json")]
+    [InlineData("{}")]
+    [InlineData("null")]
+    public async Task An_unreadable_payload_dead_letters_at_once(string payload)
     {
         var ct = TestContext.Current.CancellationToken;
-        await _jobs.EnqueueAsync("j1", jobType, "k1", payload, T0, ct);
+        await _jobs.EnqueueAsync("j1", JobTypes.AnalyzeCase, "k1", payload, T0, ct);
         var dispatcher = Dispatcher();
         Assert.Equal(1, await dispatcher.RunOnceAsync(ct));
         Assert.Equal(0, await dispatcher.RunOnceAsync(ct));

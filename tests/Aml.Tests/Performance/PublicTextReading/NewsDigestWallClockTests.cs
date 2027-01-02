@@ -1,6 +1,5 @@
 using Aml.Core.PublicTextReading.Digest;
 using Aml.Core.PublicTextReading.ProcedureEvents;
-using Aml.Infra.SharedKernel.Html;
 using static Aml.Tests.NewsDigestInputs;
 
 namespace Aml.Tests.Performance.PublicTextReading;
@@ -40,20 +39,14 @@ public class NewsDigestWallClockTests
             "anonymised" => string.Concat(Enumerable.Repeat("王男、", 1_000_000)),
             _ => string.Concat(Enumerable.Repeat("王大明遭起訴，", 300_000)),
         };
-        var started = ThreadTime.Now;
-        Digest(news);
-        var took = ThreadTime.Now - started;
-        Assert.True(took < TimeSpan.FromSeconds(15), $"{shape} took {took} of processor time");
+        ThreadWork.Within(TimeSpan.FromSeconds(15), () => Digest(news));
     }
 
     [Fact]
-    public void A_long_text_is_read_in_linear_time_with_capped_lists()
+    public void A_long_text_is_read_in_linear_time_with_capped_lists() => ThreadWork.Within(TimeSpan.FromSeconds(5), () =>
     {
-        var started = ThreadTime.Now;
         var d = Digest(string.Concat(Enumerable.Repeat("王大明遭起訴，李四遭羈押。被告張三被判處有期徒刑1年。", 20_000)) + new string('「', 100_000));
-        var took = ThreadTime.Now - started;
-        Assert.True(took < TimeSpan.FromSeconds(5), $"took {took} of processor time");
         Assert.Equal(100, d.Events.Count);
         Assert.True(d.People.Count <= 50);
-    }
+    });
 }

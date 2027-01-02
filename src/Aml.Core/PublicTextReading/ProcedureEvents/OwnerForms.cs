@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using Aml.Core.PublicTextReading.Identifiers;
 using Aml.Core.PublicTextReading.Sentences;
 
 namespace Aml.Core.PublicTextReading.ProcedureEvents;
@@ -15,26 +16,32 @@ internal static partial class OwnerForms
     private const string Listed = $"(?<who>{Person}(?:{Joined}(?:{Person}|\uE003+|[\\p{{IsCJKUnifiedIdeographs}}-[的之]]{{2,3}}?))*)(?:等\uE003*)?";
     private const string Whom = $"{Listed}(?!{SomethingElseOfHis})(?:的(?={OfHisCase}))?";
     private const string Undergone = "(?:涉[嫌犯]|接受|[各均皆]?[併並](?:科|處(?![理分置]))|(?<!公司|集團|銀行|帳戶|資產|財產|辦公室)[遭被獲經])";
-    private const string Paid = @"以?(?:新?[臺台]幣)?[\d,.一兩二三四五六七八九十百千萬億]+元";
+    private const string Sum = @"(?:新?[臺台]幣|人民幣)?[\d,.一兩二三四五六七八九十百千萬億]+元";
+    private const string Paid = $"以?{Sum}";
     private const string Authority = $"(?:{EventWords.CourtWords}|檢察官|檢方|檢警|檢調|警方|\\p{{IsCJKUnifiedIdeographs}}{{2}}地檢署)";
     private const string Acting = "(?:向法院|裁定|諭知|諭令|改判|判決|聲請|駁回|依法|准予|許可|不予|獲准|停止|撤銷|當庭|仍|改){0,3}";
     private const string Opening = @"(?:並且|並|且|而後|隨後|其後|嗣後|隨即|旋即|另|再|後|又|也|亦|仍|已|均|嗣|全案|[於在]?[\d民國昨今前去上本年月日天（）()]{1,16}|[一二三更]{1,2}審){0,3}";
     private const string NobodyNamed = $"(?:$|[^\\p{{L}}\\p{{Co}}]|禁見|[有無]期徒刑|拘役|死刑|求刑|在案|確定|獲准|法辦|偵辦|地檢|{Authority})";
     private const string Pronoun = "(?<!其)他(?![們人])|她(?!們)|該男|該女|渠(?!道)|(?<![尤極])其(?![他中餘實後次])";
 
-    private const string OtherCaseWords = "(?:另案|他案|別案|另件|另宗|另外?一[案起件宗])";
     private const string Unnamed = $"共同被告|被告(?!知)|(?<!涉)嫌犯|犯嫌|嫌疑人|主嫌|{NewsClause.AnotherPersonWords}|{SentenceWords.RelationWords}";
+
+    private const string UnreadName = "[\\p{IsCJKUnifiedIdeographs}-[的之]]{2,3}?";
+    private static readonly string Title = $"(?:{IdentifierItem.OccupationAlternatives})[-—－:：]{{0,3}}";
+
+    public static readonly Regex Jointly = new($"^(?:[^\uE000-\uE003]*[，,])?(?:(?:{Title})?{Person}|{Title}{UnreadName})(?:[，,]?(?:{Joined}|跟)(?:{Title})?(?:{Person}|{UnreadName}))+(?:等[\\d一二兩三四五六七八九十]*人)?"
+        + $"(?:(?:因為?|涉嫌?|犯|違反)(?:(?!{EventWords.OtherCaseWords})[^\uE000-\uE003，,]){{1,40}})?[，,]?[都均皆](?:[一二三更]{{1,2}}審)?(?:[遭被獲經]{Authority}?)?[重輕]?$");
 
     [GeneratedRegex($"(?:{Unnamed}|{NewsClause.SomePeopleWords})(?!\uE000)|{Pronoun}")]
     public static partial Regex Unread();
 
-    [GeneratedRegex($"{Unnamed}|{Pronoun}|[，,][另有0-9]{{0,3}}{NewsClause.SomePeopleWords}|[，,][^，,]*{OtherCaseWords}")]
+    [GeneratedRegex($"{Unnamed}|{Pronoun}|[，,][另有0-9]{{0,3}}{NewsClause.SomePeopleWords}|[，,][^，,]*{EventWords.OtherCaseWords}")]
     public static partial Regex SomebodyElse();
 
-    [GeneratedRegex(OtherCaseWords)]
+    [GeneratedRegex(EventWords.OtherCaseWords)]
     public static partial Regex OtherCase();
 
-    [GeneratedRegex($"{OtherCaseWords}|至[於于]|另[一外]|(?<![本全該此同到歸在]|(?<!另)涉)案(?![發情經由])")]
+    [GeneratedRegex($"{EventWords.OtherCaseWords}|至[於于]|另[一外]|(?<![本全該此同到歸在]|(?<!另)涉)案(?![發情經由])")]
     public static partial Regex NotSurelyThisCase();
 
     [GeneratedRegex($@"^(?>[，,、\s]|[本全該此同]案(?:另一場)?|至[於于](?=[^，,]*[本全該此同]案)|(?:偵辦|審理)的(?=[本全該此同]案)|{Paid}|{Authority}|[有無]?(?:羈押之?必要|逃亡之虞|串證之虞)|(?:坦承|否認)(?:犯行|犯罪)|(?:犯罪)?嫌疑重大|情節(?:尚?非)?重大|犯後態度|到案|說明|庭訊|開庭|出庭|訊問|複訊|偵訊|審理|審酌|考量|搜索住處|地院|地檢署|部分|裁定|諭[知令]|當庭|獲准|准予|駁回|禁見|認為|認定|表示|不服|隨[後即]|[\d昨今前年月日時晚上下午天的經由於于後復仍改並且但因])*$")]
@@ -61,8 +68,11 @@ internal static partial class OwnerForms
     [GeneratedRegex(@"\G[^\S\r\n]*(?:(?:股份|無限|兩合)?(?:有限)?(?:責任)?公司|企業社|商行|工作室|診所|(?:律師|會計師|建築師)?事務所)")]
     public static partial Regex NamesFirm();
 
-    [GeneratedRegex($"{Person}{Joined}|{Joined}\uE000")]
+    [GeneratedRegex($"{Person}(?:{Joined}|跟|等(?![候待]))|(?:{Joined}|跟)\uE000")]
     public static partial Regex Several();
+
+    [GeneratedRegex($@"^(?:[\d一二兩三四五六七八九十年個月日天]|[有無]期|徒刑|拘役|緩刑|定讞|確定)*[，,]\s*\uE004{Sum}\s*$")]
+    public static partial Regex BareFine();
 
     [GeneratedRegex($"{Whom}{Rest}$")]
     public static partial Regex Subject();

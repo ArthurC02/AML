@@ -9,14 +9,11 @@ namespace Aml.Tests.Integration.Cases;
 [Integration(typeof(CaseSchemas))]
 public class SchemaTests
 {
-    public static TheoryData<string> Cases() => ["GC-01", "GC-02", "GC-03", "GC-11", "GC-12"];
-
     [Theory]
-    [MemberData(nameof(Cases))]
+    [MemberData(nameof(GoldenCaseFiles.Cases), MemberType = typeof(GoldenCaseFiles))]
     public void Result_and_explanation_validate_against_their_schema_and_round_trip(string gc)
     {
-        var input = GoldenCaseFiles.Input(gc);
-        var analysis = CaseAnalyzer.Analyze(input, TestDates.AsOf);
+        var (input, analysis) = GoldenCaseFiles.Analysed(gc);
         var explanation = ExplanationBuilder.Build(input, analysis);
 
         foreach (var (value, type) in new (object, Type)[] { (analysis, typeof(CaseAnalysis)), (explanation, typeof(CaseExplanation)) })

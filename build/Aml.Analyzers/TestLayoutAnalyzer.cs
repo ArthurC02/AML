@@ -12,7 +12,7 @@ public sealed class TestLayoutAnalyzer() : RepositoryAnalyzer("AML0016", "Test c
     {
         if (TestProject(repo, RuleFileName) is not { } rules) return null;
         var layout = new TestModuleRule(rules);
-        var names = TestClasses.AllTypes(repo.Compilation.Assembly.GlobalNamespace)
+        var names = Symbols.AllTypes(repo.Compilation)
             .Where(t => layout.KindAndModule(t.ContainingNamespace.ToDisplayString()) is not null).SelectMany(t => t.MemberNames.Prepend(t.Name));
         return new NameUseRule(names.Concat(layout.Modules), use => layout.KindAndModule(use.Owner) is null || use.From == use.Owner
             ? null
@@ -24,7 +24,7 @@ public sealed class TestLayoutAnalyzer() : RepositoryAnalyzer("AML0016", "Test c
         if (TestProject(repo, RuleFileName) is not { } rules) return [];
         var layout = new TestModuleRule(rules);
         var (supportRow, support) = rules.One("support");
-        var types = TestClasses.AllTypes(repo.Compilation.Assembly.GlobalNamespace)
+        var types = Symbols.AllTypes(repo.Compilation)
             .Select(t => (Type: t, IsTest: TestClasses.IsTestClass(t), Place: layout.KindAndModule(TestModuleRule.Namespace(t)))).ToList();
         var misplaced = types.Where(t => t.Place is null && (t.IsTest || IsUnknown(TestModuleRule.Namespace(t.Type), support)))
             .Select(t => (t.Type, Problem: $" is in no Aml.Tests.<Kind>.<Module> of {RuleFileName}"));

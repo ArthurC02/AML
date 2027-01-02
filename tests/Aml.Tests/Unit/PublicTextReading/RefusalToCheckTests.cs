@@ -39,6 +39,7 @@ public sealed class RefusalToCheckTests
     [InlineData("王大明遭逮捕。" + NotApproved + "警方執行逮捕王大明。", 0)]
     [InlineData("王大明2026年5月遭逮捕。2026年5月" + NotApproved + "王大明2019年3月遭逮捕。2019年3月" + NotApproved, 2)]
     [InlineData("警方逮捕王大明。以下為另一起案件。" + NotApproved, 0)]
+    [InlineData("警方逮捕王大明。本件是特別案件，日前案發，目前案情不明。" + NotApproved, 1)]
     [InlineData("檢察院不批准逮捕王大明。以下為他案。警方逮捕王大明。", 0)]
     [InlineData("王大明遭逮捕。另案李小文遭起訴。王大明遭逮捕。" + NotApproved, 1)]
     [InlineData("以下為另一起案件。警方逮捕王大明。" + NotApproved, 1)]

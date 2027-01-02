@@ -16,18 +16,11 @@ public class CaseReaderWallClockTests
             () => HtmlExport.ToExportText(Nested(1_000_000, "<span-a></span>"), HtmlExport.Plain),
         }, read =>
         {
-            var started = ThreadTime.Now;
-            Assert.Throws<HtmlParse.ParseBudgetException>(read);
-            var took = ThreadTime.Now - started;
-            Assert.True(took >= HtmlParse.ParseBudget && took < HtmlParse.ParseBudget + TimeSpan.FromSeconds(1), $"took {took} of processor time");
+            var took = ThreadWork.Within(HtmlParse.ParseBudget + TimeSpan.FromSeconds(1), () => Assert.Throws<HtmlParse.ParseBudgetException>(read));
+            Assert.True(took >= HtmlParse.ParseBudget, $"took {took} of processor time");
         });
 
     [Fact]
-    public void Forty_thousand_labels_are_read_within_ten_seconds()
-    {
-        var read = ThreadTime.Now;
-        HtmlExport.ToExportText(string.Concat(Enumerable.Repeat("<label for=z>a</label>", 40_000)), HtmlExport.Plain);
-        var readIn = ThreadTime.Now - read;
-        Assert.True(readIn < TimeSpan.FromSeconds(10), $"read in {readIn} of processor time");
-    }
+    public void Forty_thousand_labels_are_read_within_ten_seconds() => ThreadWork.Within(TimeSpan.FromSeconds(10),
+        () => HtmlExport.ToExportText(string.Concat(Enumerable.Repeat("<label for=z>a</label>", 40_000)), HtmlExport.Plain));
 }

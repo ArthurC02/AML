@@ -57,11 +57,8 @@ public sealed class DocumentTests : FetchedPagesTestBase
             """);
         var model = new FakeNewsModel(new Dictionary<string, string> { [name] = "PER-Suspect" }, (name, row, "Conviction", .9f));
         var documents = new LocalDocuments(_documents, new WebPages(_fetcher).FetchAsync, _clock, model);
-        var queued = await documents.SubmittedDocumentAsync(Url, transient: false, ct);
 
-        await documents.FetchAsync(new PageJob(queued.DocumentId, Url), (await documents.StoredAsync(queued.DocumentId, ct)).JobId!, lastAttempt: true, () => Task.CompletedTask, ct);
-
-        var document = (await documents.GetAsync(queued.DocumentId, ct))!;
+        var document = (await documents.GetAsync(await documents.ReadNowAsync(Url, transient: false, ct), ct))!;
         var person = Assert.Single(document.Model!.Entities);
         var ev = Assert.Single(person.Events);
         Assert.Equal((DocumentStatus.Read, name, NewsEventType.Conviction, row), (document.Status, person.Name, ev.Type, ev.Quote));

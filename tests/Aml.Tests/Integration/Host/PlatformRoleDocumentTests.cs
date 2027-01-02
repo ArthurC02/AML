@@ -23,9 +23,11 @@ public sealed class PlatformRoleDocumentTests : PlatformRoleTestBase
     public async Task A_document_by_url_or_by_search_is_read_by_acquisition_and_answered_by_evidence_api(bool searched, int facts)
     {
         await using var search = Search();
-        using var arrivals = new Arrivals(search.Server.CreateHandler());
+        var sent = new SentRequests();
+        using var toSearch = sent.Handler();
+        toSearch.InnerHandler = search.Server.CreateHandler();
         await using var acquisition = CloudRoles.Host("acquisition", _cloud, _clock, web: CloudRoles.Web(() => (HttpStatusCode.OK, "text/html", Article)));
-        await using var evidence = CloudRoles.Host("evidence-api", _cloud, _clock, arrivals);
+        await using var evidence = CloudRoles.Host("evidence-api", _cloud, _clock, toSearch);
         using var bank = evidence.CreateClient();
         using var queue = acquisition.CreateClient();
 
@@ -40,7 +42,7 @@ public sealed class PlatformRoleDocumentTests : PlatformRoleTestBase
         Assert.Equal(facts, _cloud.Facts.Count);
         Assert.All(_cloud.Facts, f => Assert.Equal($"WEB:{Id}", f["document_key"]));
         Assert.DoesNotContain(_cloud.Names, n => n.StartsWith("pending/", StringComparison.Ordinal));
-        Assert.Equal([$"POST {CloudRoles.SearchUrl}/internal/{(searched ? "searches" : "documents")}"], arrivals.Seen.Select(s => string.Join(' ', s.Split(' ')[..2])));
+        Assert.Equal([$"POST {CloudRoles.SearchUrl}/internal/{(searched ? "searches" : "documents")}"], sent.All.Select(s => s.Operation));
 
         using var schedule = search.CreateClient();
         await OnlyASearchedDocumentIsSweptAsync(schedule, bank, searched);

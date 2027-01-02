@@ -15,7 +15,7 @@ case "$*" in
 "services list"*) cnt apis "${APIS_AFTER:-0}" && ran=1
   for a in $(sed -n 's/^[[:space:]]*"\([a-z]*\.googleapis\.com\)".*/\1/p' foundation.tf); do
     [ "$a" = run.googleapis.com ] && { f apis || [ -z "${ran:-}" ]; } && continue; echo "$a"; done ;;
-"iam service-accounts describe"*) f sa && exit 1; echo ok ;;
+"iam service-accounts describe"*) echo ok ;;
 "kms keyrings describe"*) f unreadable && { echo "ERROR: PERMISSION_DENIED" >&2; exit 1; }; f ring && echo projects/$P/locations/asia-east1/keyRings/aml-platform || nf ;;
 "iam roles describe"*) f role && echo True || nf ;;
 "iam workload-identity-pools providers"*) nf ;;

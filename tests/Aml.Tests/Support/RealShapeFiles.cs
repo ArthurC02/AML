@@ -13,14 +13,6 @@ internal static class RealShapeFiles
         + "Profile: Chung Yu-lan was one of eight individuals charged by the Sample District Prosecutors Office on September 11, 2026. "
         + "Associated Entity Details: Sample Land Co. (Chairman)";
 
-    private const string CaseTable =
-        "編號\t被偵測到的名字\t資料類別\t關聯方參考號碼\t資料來源\t是否符合名單？\n"
-        + "1\t" + Hant + "\t客戶\t-\t客戶名稱\t-\n\n疑似符合的名單資料\n"
-        + "編號\t姓名/名稱\t相似度分數\tSDN禁制類別\t名單資料編號\t是否符合名單？\t理由\tIs RCA?\tName Property\n"
-        + "全不符合\t全符合\tPEP\t黑名單\t負面新聞\n"
-        + "1\t" + Hant + "\t100\tDJ PRIMARY\t" + Pid + "\t未符合\t-\t年齡不符\t不是\t\t\t\n"
-        + "2\t钟语兰\t100\tDJ ALT\t" + Pid + "\t未符合\t-\t年齡不符\t不是\t\t\t\n";
-
     public static string Customer(string alias = "LAN LAN", string title = "") => string.Join('\n',
         "基本資料", "客戶號碼", "C1234567", "客戶別名", alias, "性別", "女", "客戶名稱", "CHUNG YU LAN", "出生日期", "1975/7/15",
         "證件種類", "身分證統一編號", "國籍 1", "Taiwan", "發照地", "[TW] Taiwan", "本地名稱", Hant, "出生地點", "臺北市", "證件號碼", "A223456788",
@@ -35,7 +27,7 @@ internal static class RealShapeFiles
     {
         var files = news.ToDictionary(n => n.File, n => n.Text);
         files["客戶-背景資料.txt"] = customer ?? Customer();
-        files["案件資訊.txt"] = CaseTable;
+        files["案件資訊.txt"] = CaseTable.Of(CaseTable.Customer(Hant), $"{Hant}\t100\tDJ PRIMARY\t{Pid}\t未符合\t-\t年齡不符\t不是\t\t\t", $"钟语兰\t100\tDJ ALT\t{Pid}\t未符合\t-\t年齡不符\t不是\t\t\t");
         if (!files.Keys.Any(f => f.StartsWith("名單資料_", StringComparison.Ordinal))) files[$"名單資料_{Pid}.txt"] = profile ?? Profile();
         return TxtCaseReader.ReadFiles(files);
     }

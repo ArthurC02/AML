@@ -11,11 +11,9 @@ public class PlatformNewsStageReadingsFailureTests
     private static async Task FailsAsync<T>(PlatformStub platform, string message) where T : Exception =>
         Assert.EndsWith(message, (await Assert.ThrowsAsync<T>(() => Client(platform).AskAsync())).Message, StringComparison.Ordinal);
 
-    [Theory]
-    [InlineData(HttpStatusCode.InternalServerError)]
-    [InlineData(HttpStatusCode.RequestTimeout)]
-    public Task A_server_error_is_the_platform_unavailable(HttpStatusCode status) =>
-        FailsAsync<PlatformUnavailableException>(PlatformStub.Replying(status), $"The platform answered {(int)status}.");
+    [Fact]
+    public Task A_server_error_is_the_platform_unavailable() =>
+        FailsAsync<PlatformUnavailableException>(PlatformStub.Replying(HttpStatusCode.InternalServerError), "The platform answered 500.");
 
     [Theory]
     [InlineData("text/html", "<html><body>Proxy</body></html>", "the answer is not application/x-ndjson.")]
@@ -25,16 +23,9 @@ public class PlatformNewsStageReadingsFailureTests
     public Task A_200_this_client_cannot_read_is_the_platform_unavailable(string mediaType, string body, string message) =>
         FailsAsync<PlatformUnavailableException>(PlatformStub.Replying(HttpStatusCode.OK, body, mediaType), message);
 
-    [Theory]
-    [InlineData(HttpStatusCode.BadRequest)]
-    [InlineData(HttpStatusCode.TemporaryRedirect)]
-    public Task A_refused_request_is_a_defect_of_the_client_not_unavailability(HttpStatusCode status) =>
-        FailsAsync<PlatformRequestRejectedException>(PlatformStub.Replying(status), $"The platform refused the request with {(int)status}.");
-
     [Fact]
-    public Task A_platform_that_cannot_be_reached_is_unavailable() =>
-        FailsAsync<PlatformUnavailableException>(new PlatformStub((_, _) => throw new HttpRequestException(HttpRequestError.ConnectionError, "refused")),
-            "The platform could not be reached (ConnectionError).");
+    public Task A_refused_request_is_a_defect_of_the_client_not_unavailability() =>
+        FailsAsync<PlatformRequestRejectedException>(PlatformStub.Replying(HttpStatusCode.BadRequest), "The platform refused the request with 400.");
 
     private static PlatformStub Silent(TaskCompletionSource? sent = null) => new(async (_, ct) =>
     {

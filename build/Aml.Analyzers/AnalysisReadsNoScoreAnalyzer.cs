@@ -24,7 +24,7 @@ public sealed class AnalysisReadsNoScoreAnalyzer() : RepositoryAnalyzer("AML0012
 
     private static IEnumerable<Finding> InCore(Repository repo, RuleFile rules)
     {
-        var declared = new HashSet<string>(TestClasses.AllTypes(repo.Compilation.Assembly.GlobalNamespace)
+        var declared = new HashSet<string>(Symbols.AllTypes(repo.Compilation)
             .SelectMany(t => t.MemberNames.Prepend(t.Name).Concat(t.ContainingNamespace.ToDisplayString().Split('.'))), StringComparer.Ordinal);
         var gone = rules.Keyed("name").Where(n => !declared.Contains(n.Value)).Select(n => (rules.At(n.Row), $"{RuleFileName}: Aml.Core declares no {n.Value}: update its row"));
         var analysis = new AnalysisMethod(repo.Compilation, rules);

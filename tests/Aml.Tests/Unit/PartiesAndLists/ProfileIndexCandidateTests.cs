@@ -14,7 +14,7 @@ public class ProfileIndexCandidateTests
     private const string LongName = "鼎盛資產管理股份有限公司";
 
     private static readonly ProfileIndex People = new(
-        [Keyed("D", "Chang Wen-hua").Holding(TaiwanId), Keyed("G", "張文民").Holding(TaiwanId), Keyed("E", "張文華"), Keyed("R", "章文華"), Keyed("F", "張文成")]);
+        [Keyed("D", "Chang Wen-hua").Holding(PairInputs.StatedId), Keyed("G", "張文民").Holding(PairInputs.StatedId), Keyed("E", "張文華"), Keyed("R", "章文華"), Keyed("F", "張文成")]);
 
     [Fact]
     public void A_cases_candidates_are_the_document_then_exact_then_reading_matches_each_once_and_never_the_fused_rest()
@@ -131,8 +131,8 @@ public class ProfileIndexCandidateTests
     private static readonly ProfileIndex Identified = new(
     [
         Keyed("P", "Chang Wen-hua", "張文華").Holding(Passport),
-        Keyed("B", "張文華").Holding(TaiwanId),
-        Keyed("A", "Chang Wen-hua").Holding(TaiwanId, new("PASSPORT", "-", "TW")),
+        Keyed("B", "張文華").Holding(PairInputs.StatedId),
+        Keyed("A", "Chang Wen-hua").Holding(PairInputs.StatedId, new("PASSPORT", "-", "TW")),
         Keyed("S", "張文成").Holding(new PartyIdentification("PASSPORT", "A12", "TW")),
         Keyed("9", "福爾摩沙貿易有限公司").Holding(new PartyIdentification("REGISTRATION_NUMBER", "24536817", "TW")),
     ]);

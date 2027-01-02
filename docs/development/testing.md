@@ -17,7 +17,7 @@ Each check runs for its reason and not otherwise; nothing larger is rerun to ans
 | what a Context holds or uses changed (a move, merge or split) | `dotnet run harness/modules.cs` after a build, before and after: cohesion and uses per Context; with two Contexts named, which types of the second the first needs. It judges nothing |
 | functions or constants were added, before the commit | `twice-told . --since HEAD`; `--since origin/main` for a branch, `--tests` to add the tests. It lists candidates: those that are short or only look alike stay |
 | `deploy/cloud` changed | `tofu fmt -check -recursive deploy/cloud`, `tofu -chdir=deploy/cloud init -backend=false`, then `validate` and `test`; `deploy/cloud/tests/*.sh` |
-| `deploy/onprem`, an image or the compose file changed | `kubectl kustomize deploy/onprem`; `harness/verify-split.ps1 -Compose`, which runs both hosts in containers |
+| `deploy/onprem`, an image or the compose file changed | `kubectl kustomize deploy/onprem`; `harness/verify-split.ps1`, which runs both hosts in containers |
 | the stage rules, a model or a prompt changed | the measurement of its skill: `measure-stage`, `gemma-stage`, `news-models` |
 | a model is at hand | the opt-in model tests, switched on by `AML_*` variables ([training](../models/training.md)); no model is in CI, so they skip there |
 | the user asks for it, never otherwise | [mutation testing](#mutation-testing) |

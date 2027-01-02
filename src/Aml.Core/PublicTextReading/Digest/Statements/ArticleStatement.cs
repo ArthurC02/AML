@@ -78,7 +78,7 @@ internal sealed partial class ArticleStatement(NewsDigest digest)
     }
 
     private bool IsBesideThePerson(NewsEvent told, string title) => told.ActorBlank == NewsActorBlank.Unresolved
-        && (told.SuggestedOwner is not null || told.Type == NewsEventType.Acquittal || !_events.OfThePerson.Exists(own => own.Quote == told.Quote || (told.Quote == title && (own.Type, own.Certainty) == (told.Type, told.Certainty))));
+        && (told.SuggestedOwner is not null || told.IsCleared || !_events.OfThePerson.Exists(own => own.Quote == told.Quote || (told.Quote == title && (own.Type, own.Certainty) == (told.Type, told.Certainty))));
 
     private string? Lead(string title) =>
         digest.Events.Where(e => e.Quote.TrimEnd('。') != title).GroupBy(e => e.Quote, StringComparer.Ordinal)
@@ -109,7 +109,7 @@ internal sealed partial class ArticleStatement(NewsDigest digest)
         foreach (var (person, told) in known) yield return Part(person.Label(), told.Count == 0 && person.Match == NewsMatch.ProfileName ? [none] : told);
         if (known.Count == 0) yield return NoPeople;
         if (involved.Except(known).Select(x => x.Person.Name).ToList() is { Count: > 0 } named) yield return AlsoNamed(named);
-        if (_events.Unresolved.FindAll(e => e.Amount is not null || e.Type == NewsEventType.Acquittal) is { Count: > 0 } open) yield return Part(Unresolved, SumsAndSentences(open));
+        if (_events.Unresolved.FindAll(e => e.Amount is not null || e.IsCleared) is { Count: > 0 } open) yield return Part(Unresolved, SumsAndSentences(open));
         if (digest.Events.Select(e => e.Quote).Distinct().SelectMany(quote => EventSlots.Gains(quote)).Distinct().ToList() is { Count: > 0 } gains) yield return GainsOf(gains);
         yield return Firms();
         foreach (var states in StatesToCheck()) yield return CheckTheOrder(ReadByTheModel(states));

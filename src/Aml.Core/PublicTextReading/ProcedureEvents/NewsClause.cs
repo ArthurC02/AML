@@ -45,7 +45,7 @@ internal sealed partial class NewsClause(NewsSentence sentence, int start, strin
             && (trigger.Word == EventWords.DetentionRequest || before.Contains(EventWords.Request, StringComparison.Ordinal) || after.Contains(EventWords.Request, StringComparison.Ordinal))
             && Requests.Asks(trigger, from, to);
         if (requested && blanked.AsSpan(from, to - from) is var around && around.ContainsAny(EventWords.Refusals) && Refusal().IsMatch(around)) return NewsCertainty.Negated;
-        if (InQuestion(before)) return NewsCertainty.Hedged;
+        if (InQuestion(before) || NotYetDone().IsMatch(before) || SaidToBeUntrue().IsMatch(after)) return NewsCertainty.Hedged;
         if (SentenceText.EndsWithAny(SentenceText.WithoutPassive(before), EventWords.Denials) || SentenceText.Negated(blanked, trigger.At)) return NewsCertainty.Negated;
         if (ModalEnd <= trigger.At || UnderCondition) return NewsCertainty.Hedged;
         if (trigger.Type == NewsEventType.Conviction && SentenceProposed().Match(before.ToString()) is { Success: true } proposed) return proposed.Groups["refused"].Success ? NewsCertainty.Negated : NewsCertainty.Requested;
@@ -55,6 +55,12 @@ internal sealed partial class NewsClause(NewsSentence sentence, int start, strin
     private static bool InQuestion(ReadOnlySpan<char> before) =>
         SentenceText.WithoutPassive(before).EndsWith(EventWords.Whether, StringComparison.Ordinal)
         || before.Contains(EventWords.NotNecessarily, StringComparison.Ordinal) || before.Contains(EventWords.NotRuledOut, StringComparison.Ordinal);
+
+    [GeneratedRegex("(?:否認|駁斥)(?:遭到?|被|已經?|曾經?)*$|(?:警方|檢方|檢警|法院|地院|高院|地檢署|監所|官方)[^，,]{0,4}(?:否認|駁斥)[^，,]{1,8}(?:已經?|曾經?)(?:遭到?|被)?$|將(?:[於由]|在(?![場逃押]))[^，,遭被獲經]{1,12}$")]
+    private static partial Regex NotYetDone();
+
+    [GeneratedRegex("^[^，,]{0,4}(?:傳聞|謠言|謠傳|傳言|說法|消息|報導)[^，,]{0,6}(?:不實|有誤|錯誤|非事實|非屬實|為假|子虛)")]
+    private static partial Regex SaidToBeUntrue();
 
     private const string DeniedOrAsked = $"(?:{SentenceWords.NegationWords})(?:(?:{SentenceWords.PassiveWords})(?:{EventWords.CourtWords})?)?";
 

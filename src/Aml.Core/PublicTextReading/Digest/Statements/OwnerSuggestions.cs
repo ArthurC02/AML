@@ -12,7 +12,7 @@ internal static class OwnerSuggestions
 
     public static IReadOnlyList<NewsEvent> EventsWithOwnersSuggested(this NewsDigest digest)
     {
-        var events = digest.Events.WithOverturned();
+        var events = digest.Events.WithOverturned().WithVacated(digest.People);
         if (digest.People.FirstOrDefault(p => p.Match == NewsMatch.ProfileName) is not { Party: null or NewsPartyRole.Suspect } person) return events;
         var read = (digest.Model?.Entities ?? []).Where(e => !e.Organisation).ToList();
         var own = read.FindAll(e => e is { ProfileName: true, Party: NewsPartyRole.Suspect });

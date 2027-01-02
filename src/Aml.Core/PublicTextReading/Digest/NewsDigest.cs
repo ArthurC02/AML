@@ -52,9 +52,12 @@ public sealed partial record NewsEvent(
 {
     internal bool IsOfThePerson => ActorMatch == NewsMatch.ProfileName;
 
+    internal bool IsCleared => Type is NewsEventType.Acquittal or NewsEventType.NonIndictment;
+
     internal string? SuggestedOwner { get; init; }
 
     internal bool Overturned { get; init; }
+    internal bool Vacated { get; init; }
 
     internal string QuoteWithoutDateline => Dateline().Replace(Quote, "");
 
@@ -79,8 +82,12 @@ public sealed partial record NewsEvent(
     }
 
     internal bool Covers(NewsEvent narrow) =>
-        (Type, Certainty, Actor, Overturned) == (narrow.Type, narrow.Certainty, narrow.Actor, narrow.Overturned) && narrow.Details().IsSubsetOf(Details())
-        && narrow.StatesTold.All(StatesTold.Contains) && (!narrow.IsUnstated || IsUnstated || StatesTold.Contains(ProcedureState.Executed));
+        (Type, Certainty, Actor, Overturned, Vacated) == (narrow.Type, narrow.Certainty, narrow.Actor, narrow.Overturned, narrow.Vacated) && narrow.Details().IsSubsetOf(Details())
+        && narrow.StatesTold.All(StatesTold.Contains) && (!narrow.IsUnstated || IsUnstated || StatesTold.Contains(ProcedureState.Executed))
+        && ReleaseWord == narrow.ReleaseWord;
+
+    internal string? ReleaseWord => Type == NewsEventType.Bail && !Quote.EndsWith('…')
+        && EventTriggers.WordsOfRelease(SearchedText.Reading(Quote)) is [var word] && !EventTriggers.IsPlainBail(word) ? word : null;
 
     internal bool IsUnstated => ProcedureStates is [ProcedureState.Unstated] && Certainty == NewsCertainty.Stated;
 
@@ -97,6 +104,7 @@ public sealed partial record NewsEvent(
     internal string Phrase()
     {
         var extra = new List<string>();
+        if (ReleaseWord is { } word) extra.Add(NewsSummaryWords.ToldAs(word));
         if (Offences.Count > 0) extra.Add(Phrasing.Join(Offences));
         if (Amount is { } amount) extra.Add(amount);
         if (Penalty is { } penalty) extra.Add(penalty);
@@ -104,6 +112,7 @@ public sealed partial record NewsEvent(
         if (Final) extra.Add(NewsSummaryWords.Final);
         if (NewsSummaryWords.Source(Source) is { } source) extra.Add(source);
         if (Overturned) extra.Add(NewsSummaryWords.Overturned);
+        if (Vacated) extra.Add(NewsSummaryWords.Vacated);
         if (SuggestedOwner is { } owner) extra.Add(NewsSummaryWords.MayBe(owner));
         return NewsSummaryWords.Phrase(this, extra);
     }

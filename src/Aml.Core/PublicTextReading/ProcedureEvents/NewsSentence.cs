@@ -1,9 +1,10 @@
+using System.Text.RegularExpressions;
 using Aml.Core.PublicTextReading.Sentences;
 using Aml.Core.SharedKernel.TextCleaning;
 
 namespace Aml.Core.PublicTextReading.ProcedureEvents;
 
-internal sealed class NewsSentence(NewsText news, int start, int length)
+internal sealed partial class NewsSentence(NewsText news, int start, int length)
 {
     public const int CueWindow = 200, MaxQuote = 200;
 
@@ -17,6 +18,7 @@ internal sealed class NewsSentence(NewsText news, int start, int length)
     public int TextStart => start + length - Text.Written.TrimStart().Length;
     public string Quote => Text.Written.Trim() is var whole && whole.Length > MaxQuote ? TextCharacters.Head(whole, MaxQuote) + "…" : whole;
     public EventSlots Slots => _slots ??= news.SlotsOf(Text);
+    public EventSlots SlotsUntil(NewsClause clause) => news.SlotsOf(Text.Part(0, clause.End - start));
     public List<(string Word, string? Category)> Offences => _offences ??= OffenceWords.Read(EventSlots.Head(Text));
 
     public WrittenText Text => _text ??= news.Text.Part(start, length);
@@ -45,6 +47,10 @@ internal sealed class NewsSentence(NewsText news, int start, int length)
         var (cue, source) = (-1, NewsSource.Media);
         foreach (var (words, says) in EventWords.Attributions) (cue, source) = before.LastIndexOf(words, StringComparison.Ordinal) is var at && at > cue ? (at, says) : (cue, source);
         if (cue < 0 || (source == NewsSource.Defence && before[cue..].IndexOfAny('，', ',') >= 0)) return NewsSource.Media;
+        if (source == NewsSource.Defence && Authority().IsMatch(before[..cue])) return NewsSource.Media;
         return before[cue..].ContainsAny(EventWords.ContrastClauses) ? NewsSource.Media : source;
     }
+
+    [GeneratedRegex($@"(?:^|[，,；;])\s*{EventWords.PlaceWords}{{0,2}}(?:(?:地方|高等|最高)?法院|高院|地院|法官|合議庭|警方|檢方|檢警|檢調|檢察官|地檢署|調查局|監所|看守所)(?:發言人|人員|官員|方面)?(?:對外|出面|隨後|[也則已均]|[今昨][天日])?$")]
+    private static partial Regex Authority();
 }

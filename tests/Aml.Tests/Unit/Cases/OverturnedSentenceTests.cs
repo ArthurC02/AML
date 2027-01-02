@@ -70,13 +70,15 @@ public class OverturnedSentenceTests
         Assert.EndsWith("高院判決無罪；最高法院判決有罪[S1]。", gist, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void An_acquittal_whose_person_is_open_is_told_beside_the_person_s_sentence()
+    [Theory]
+    [InlineData("張文華被判刑三年，李志強二審改判無罪。", "判決無罪")]
+    [InlineData("張文華遭起訴，他獲不起訴處分。", "不起訴")]
+    public void What_clears_a_person_who_is_open_is_told_beside_the_person_s_own_steps(string text, string told)
     {
-        var answers = Answers(Report(Article("張文華被判刑三年，李志強二審改判無罪。")), "B｜");
+        var answers = Answers(Report(Article(text)), "B｜");
 
-        Assert.Contains("對象待核，請看原文：判決無罪", answers["P12"], StringComparison.Ordinal);
-        Assert.Contains("對象待核，請看原文：判決無罪", answers["P13"], StringComparison.Ordinal);
+        Assert.Contains($"對象待核，請看原文：{told}", answers["P12"], StringComparison.Ordinal);
+        Assert.Contains($"對象待核，請看原文：{told}", answers["P13"], StringComparison.Ordinal);
     }
 
     private static int Count(string told) => told.Split(Since).Length - 1;

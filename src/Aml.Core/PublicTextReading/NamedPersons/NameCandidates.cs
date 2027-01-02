@@ -12,9 +12,14 @@ internal static partial class NameCandidates
     [GeneratedRegex(@"\G當庭(?![訊審期外長上後])")]
     internal static partial Regex InCourt();
 
-    internal static string BeforeInCourt(string text, Group name)
+    [GeneratedRegex(@"\G(?:當[天場時日晚]|羈押|收押|聲押|延押|逮捕|批捕|拘提|拘留|到案|落網|交保|具保|無保|執行|作出|採取|提起|提請|提出|批准|裁定|判[處決刑]|起訴|違反|決定|[夥伙]同|擔任|坦承|否認|收受|詐騙|夫[婦妻]|犯(?:[^，,。；]{1,20}罪|案|行|嫌))")]
+    private static partial Regex StepAfterName();
+
+    internal static bool EndsBefore(string text, int next) => InCourt().IsMatch(text, next) || StepAfterName().IsMatch(text, next);
+
+    internal static string UpToItsEnd(string text, Group name)
     {
-        var at = Enumerable.Range(name.Index, name.Length).Skip(2).FirstOrDefault(i => InCourt().IsMatch(text, i), name.Index + name.Length);
+        var at = Enumerable.Range(name.Index, name.Length).Skip(2).FirstOrDefault(i => EndsBefore(text, i), name.Index + name.Length);
         return text[name.Index..at];
     }
 

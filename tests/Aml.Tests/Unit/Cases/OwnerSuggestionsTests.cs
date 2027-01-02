@@ -29,7 +29,7 @@ public class OwnerSuggestionsTests
     [Fact]
     public void An_event_the_rules_settled_is_told_as_before_and_a_suggested_request_stays_a_request_to_be_checked()
     {
-        var (rules, both) = Answered("張文華涉嫌洗錢，遭檢警約談，訊後依洗錢罪移送，檢方並聲請羈押。", (Name, "移送", "Referral", 0.9f), (Name, "聲請羈押", "Detention-Requested", 0.9f));
+        var (rules, both) = Answered("張文華涉嫌洗錢，遭檢警約談，隨後公司負責人依洗錢罪移送，檢方並聲請羈押。", (Name, "移送", "Referral", 0.9f), (Name, "聲請羈押", "Detention-Requested", 0.9f));
         const string own = "名單人物張文華：約談（檢警調說法）[S1]。\n";
 
         Assert.StartsWith(own, rules["P12"], StringComparison.Ordinal);

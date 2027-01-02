@@ -39,7 +39,7 @@ public static partial class NewsDigests
         var sentence = clause.Sentence;
         var (own, dated, all, offences) = (clause.Slots, clause.Dated(trigger), sentence.Slots, sentence.Offences);
         return new NewsEvent(type, certainty, sentence.Source(clause.Start + trigger.At), Actor: null, ActorMatch: null, ActorBlank: null,
-            dated.Date, dated.DateValue, own.Agency ?? all.Agency, [.. offences.Select(o => o.Word)], [.. offences.Select(o => o.Category).OfType<string>().Distinct(StringComparer.Ordinal)],
+            dated.Date, dated.DateValue, own.Agency ?? (trigger.OfCustody || type == NewsEventType.Bail ? sentence.SlotsUntil(clause) : all).Agency, [.. offences.Select(o => o.Word)], [.. offences.Select(o => o.Category).OfType<string>().Distinct(StringComparer.Ordinal)],
             amount,
             type == NewsEventType.Conviction ? all.Penalty : null,
             type == NewsEventType.Indictment ? own.RequestedPenalty ?? all.RequestedPenalty : null,

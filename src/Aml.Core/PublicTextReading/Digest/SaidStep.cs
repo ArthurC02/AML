@@ -40,7 +40,7 @@ internal sealed partial record SaidStep(Telling Told, string Marked, (int From, 
         var unread = sentence.Clauses.SelectMany(c => UnreadWord().Matches(c.Read).Where(m => !c.Triggers.Exists(t => t.At < m.Index + m.Length && m.Index < t.End)),
             (c, m) => owners.Tell(c, new(NewsEventType.Detention, m), read.LastOrDefault(t => t.At < c.Start + m.Index))).Take(EventTriggers.MaxTriggers);
         var told = read.Concat(unread).OrderBy(t => t.At).ToList();
-        var written = told.Select(t => t.Clause).Distinct().ToDictionary(c => c, owners.Marked);
+        var written = told.Select(t => t.Clause).Distinct().ToDictionary(c => c, c => StateForms.WithCoListed(owners.Marked(c)));
         SaidStep? last = null;
         return [.. told.Select((t, i) => last = new SaidStep(t, written[t.Clause], PartOf(t, last?.Told, told.ElementAtOrDefault(i + 1))) { Before = last })];
     }

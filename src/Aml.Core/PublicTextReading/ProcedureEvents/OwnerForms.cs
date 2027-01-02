@@ -11,7 +11,7 @@ internal static partial class OwnerForms
 
     private const string Rest = "[^\uE000\uE003，,]{0,60}";
     private const string Person = "(?>\uE000\uE001*(?:（[^（）\uE000\uE003]{0,30}）)?)";
-    private const string Joined = "(?:以及|[、及與和])";
+    public const string Joined = "(?:以及|[、及與和])";
     private const string OfHisCase = "羈押|收押|聲押|延押|交保|具保|聲請|$";
     private const string SomethingElseOfHis = $"(?:\uE003|[的之名](?!{OfHisCase})|妻|夫|子女|父|母|兄|弟|姊|妹|{SentenceWords.RelationWords})";
     private const string Listed = $"(?<who>{Person}(?:{Joined}(?:{Person}|\uE003+|[\\p{{IsCJKUnifiedIdeographs}}-[的之]]{{2,3}}?))*)(?:等\uE003*)?";
@@ -21,7 +21,7 @@ internal static partial class OwnerForms
     private const string Paid = $"以?{Sum}";
     private const string Authority = $"(?:{EventWords.CourtWords}|檢察官|檢方|檢警|檢調|警方|\\p{{IsCJKUnifiedIdeographs}}{{2}}地檢署)";
     private const string Acting = "(?:向法院|裁定|諭知|諭令|改判|判決|聲請|駁回|依法|准予|許可|不予|獲准|停止|撤銷|當庭|仍|改){0,3}";
-    private const string Opening = @"(?:並且|並|且|而後|隨後|其後|嗣後|隨即|旋即|另|再|後|又|也|亦|仍|已|均|嗣|全案|[於在]?[\d民國昨今前去上本年月日天（）()]{1,16}|[一二三更]{1,2}審){0,3}";
+    private const string Opening = @"(?:並且|並|且|而後|隨後|其後|嗣後|隨即|旋即|另|再|後|又|也|亦|仍|已|均|嗣|全案|(?:訊問?|開庭|複訊|審理)後|[於在]?[\d民國昨今前去上本年月日天（）()]{1,16}|[一二三更]{1,2}審){0,3}";
     private const string NobodyNamed = $"(?:$|[^\\p{{L}}\\p{{Co}}]|禁見|[有無]期徒刑|拘役|死刑|求刑|在案|確定|獲准|法辦|偵辦|地檢|{Authority})";
     private const string Pronoun = "(?<!其)他(?![們人])|她(?!們)|該男|該女|渠(?!道)|(?<![尤極])其(?![他中餘實後次])";
 
@@ -30,11 +30,13 @@ internal static partial class OwnerForms
     private const string Unnamed = $"共同被告|被告(?!知)|(?<!涉)嫌犯|犯嫌|嫌疑人|主嫌|(?![甲乙丙丁戊]案|{TheirFirm})(?:{NewsClause.AnotherPersonWords})|{SentenceWords.RelationWords}";
 
     private const string Related = "夫[婦妻]|父[子女]|母[子女]|兄[弟妹]|[姊姐][妹弟]";
+    public const string NameLetter = "[\\p{IsCJKUnifiedIdeographs}-[的之其不未免無非沒否拒毋停暫緩撤駁擬將若待盼望請求應可能恐須需或疑]]";
+    public const string ByFamilyName = $"[\\p{{IsCJKUnifiedIdeographs}}-[同本百異异外貴贵改]]姓(?:(?<title>\uE003{{2}})|{NameLetter}{{2}})";
     private const string UnreadName = "[\\p{IsCJKUnifiedIdeographs}-[的之]]{2,3}?";
     private static readonly string Title = $"(?:{IdentifierItem.OccupationAlternatives}|同[夥伙]|共犯)[-—－:：]{{0,3}}";
 
-    private static readonly Regex Jointly = new($"^(?:[^\uE000-\uE003]*[，,])?(?:{Authority}(?:判決|認定|認為|審理)?)?(?<one>(?:{Title})?{Person}|{Title}{UnreadName}|(?<bare>{UnreadName}))(?:[，,]?(?:{Joined}|跟)(?<one>(?:{Title})?(?:{Person}|{UnreadName})))+(?:等[\\d一二兩三四五六七八九十]*人)?"
-        + $"(?:(?:因為?|涉嫌?|犯|違反)(?:(?!{EventWords.OtherCaseWords})[^\uE000-\uE003，,]){{1,40}})?[，,]?(?<all>(?:{Related})?[\\d一二兩三四五六七八九十名]*\uE003*人?)?[都均皆](?:[一二三更]{{1,2}}審)?(?:[遭被獲經]{Authority}?)?[重輕]?$");
+    private static readonly Regex Jointly = new($"^(?:[^\uE000-\uE003]*[，,])?(?:(?:{Authority}|\\p{{IsCJKUnifiedIdeographs}}{{0,8}}檢察(?:院|機關))(?:判決|認定|認為|審理)?(?:依法)?(?:以涉嫌[^\uE000-\uE003，,]{{1,20}}罪[名嫌]?)?(?:裁定|裁准|諭知)?(?<to>對)?)?(?<one>(?:{Title})?{Person}|{Title}{UnreadName}|{ByFamilyName}|(?<bare>{UnreadName}))(?:[，,]?(?:{Joined}|跟)(?<one>(?:{Title})?(?:{Person}|{ByFamilyName}|{UnreadName})))+(?:等[\\d一二兩三四五六七八九十]*人)?"
+        + $"(?:(?:因為?|涉嫌?|犯|違反)(?:(?!{EventWords.OtherCaseWords})[^\uE000-\uE003，,]){{1,40}}(?=.*[都均皆]))?[，,]?(?<all>(?:{Related})?[\\d一二兩三四五六七八九十名]*\uE003*人?)?(?<each>[都均皆])?(?:[一二三更]{{1,2}}審)?(?:[遭被獲經]{Authority}?)?(?:依法|裁定|裁准|批准|決定|執行)*[重輕]?$");
 
     public const string SomebodyOpen = $"(?:{Unnamed}|{NewsClause.SomePeopleWords})(?!\uE000)|{Pronoun}";
 
@@ -47,11 +49,15 @@ internal static partial class OwnerForms
     public static bool SentencesAll(string before, string written)
     {
         if (Jointly.Match(before) is not { Success: true } roster) return false;
-        if (roster.Groups["all"] is not { Length: > 0 } all) return !roster.Groups["bare"].Success;
+        int? CountIn(Capture part) => AllOfThem().Match(written.Substring(part.Index, part.Length)).Groups["count"] is { Success: true } said ? ChineseNumerals.Parse(said.Value) : null;
+        if (roster.Groups["title"].Captures.Any(t => CountIn(t) is not null)) return false;
+        if (!roster.Groups["each"].Success && !roster.Groups["to"].Success && CountIn(roster.Groups["all"]) is null) return false;
+        var surelyPeople = roster.Groups["to"].Success || !roster.Groups["bare"].Success;
+        if (roster.Groups["all"] is not { Length: > 0 } all) return surelyPeople;
         if (AllOfThem().Match(written.Substring(all.Index, all.Length)) is not { Success: true } told) return false;
         int? pair = told.Groups["pair"].Success ? 2 : null;
-        var count = told.Groups["count"] is { Success: true } said ? ChineseNumerals.Parse(said.Value) : pair;
-        return count is null ? !roster.Groups["bare"].Success : count >= roster.Groups["one"].Captures.Count;
+        var count = CountIn(all) ?? pair;
+        return count is null ? surelyPeople : count >= roster.Groups["one"].Captures.Count;
     }
 
     [GeneratedRegex($"^(?<pair>{Related})?(?:(?<count>[\\d一二兩三四五六七八九十]+)名?(?:被告人?|人)|被告人?)?$")]

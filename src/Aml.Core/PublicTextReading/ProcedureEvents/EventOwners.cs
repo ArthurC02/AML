@@ -55,7 +55,7 @@ internal sealed class EventOwners(NewsText news, List<Mention> mentions)
     private List<Mention> Owners(NewsClause clause, EventTrigger trigger, Telling? last)
     {
         var (at, end) = (clause.Start + trigger.At, clause.Start + trigger.End);
-        if (trigger.Type == NewsEventType.Conviction && OwnerForms.SentencesAll(_marked[clause.Sentence.Start..at], news.Blanked[clause.Sentence.Start..at])) return People(clause.Sentence.Start, at).FindAll(CanOwn);
+        if ((trigger.OfCustody || trigger.Type == NewsEventType.Conviction) && OwnerForms.SentencesAll(_marked[clause.Sentence.Start..at], news.Blanked[clause.Sentence.Start..at])) return People(clause.Sentence.Start, at).FindAll(CanOwn);
         if (Whose(OwnerForms.Ruled(), at, end) is { Count: > 0 } ruled) return ruled;
         if (_marked.AsSpan(at, end - at).ContainsAnyInRange(OwnerForms.Named, OwnerForms.Unsettled)) return [];
         var nobodys = trigger.Type == NewsEventType.Bail && !IsNamedFor(clause, at, last) && (last is { AfterAnothers: true } || !StaysWithTheMatter(clause, at, last));

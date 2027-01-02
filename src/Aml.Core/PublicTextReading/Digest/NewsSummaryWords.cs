@@ -155,6 +155,7 @@ internal static class NewsSummaryWords
 
     public const string Final = "判決確定";
     public const string Overturned = "報導載明其後改判無罪";
+    public const string Vacated = "報導載明其後原裁定遭撤銷，請核對是否另有裁定";
 
     public static string Phrase(NewsEvent e, List<string> extra) =>
         $"{((e.DateValue?.ToString() ?? e.Date) is { } date ? date + " " : "")}{e.Agency}{Step(e)}{(extra.Count > 0 ? $"（{string.Join("；", extra)}）" : "")}";
@@ -167,6 +168,8 @@ internal static class NewsSummaryWords
         NewsSource.UnnamedSource => "不具名消息",
         _ => null,
     };
+
+    public static string ToldAs(string word) => $"報導用語：{word}";
 
     private static readonly Dictionary<NewsEventType, string> Labels = new()
     {

@@ -101,6 +101,10 @@ On the separate check (nine excerpts in each script) neither coverage nor worklo
 
 A unique model quote can still describe another person or a firm. Compare the original passages as well as the scores. A trailing full stop alone can make two copies of one passage look different. Adding an event alongside the unresolved copy can raise coverage without removing any review work.
 
+**Custody history for a named Profile.** On two fixed excerpt sets, the last linked step agreed with the reference in 4/15 and 4/11 cases (previously 3/15 and 0/11), counting a ruling explicitly marked as set aside in both the digest and report. Neither set reached its coverage target. All 12 safety controls held. A rule that carried a person from a request to its answer in a later sentence fired on none of 90 real excerpt and Profile pairs, so it was taken out.
+
+**Open coverage gap for shared rulings.** The safety checks passed on constructed Cases for a denial by an authority and a list of people named by surname and title. News coverage did not improve. On two separately marked batches the stored states for a named person matched exactly on 8/16 and 9/14 expected procedures, with 12 and 13 passages left for review. These counts compare sets of recorded states. They cannot establish whether the latest ruling is effective or whether release occurred. Track coverage separately from the safety checks, especially when a reason separates a list from its ruling.
+
 ## Article facts
 
 With `StageModels:LlmUrl` set the language model is also asked, once an article, for the pieces that tell how the deed was done, where and when. It is not right often enough to answer these, so it only points at sentences. They stand in the digest as `articleFacts` and in the report below the rules' own answer (P14 to P16), and decide nothing.

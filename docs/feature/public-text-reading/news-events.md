@@ -15,12 +15,12 @@ Beside it: the digest that carries the events is [news digest](news-digest.md); 
 ## Certainty and source
 
 - `NEGATED`: after a negation or denial (尚未被起訴, 無羈押必要), or a request the court refused (駁回, 未獲准, 無保請回), but not where the refusal is itself denied, asked about or hoped for (並未駁回, 盼法院駁回). An arrest or detention `STATED` by these words whose [state](#the-state-of-custody) is `REFUSED` (不批准逮捕) is `NEGATED` too, and an event apart from an arrest the same sentence tells.
-- `HEDGED`: after a modal, plan, question or open possibility, or under a condition. A clause opening with 若, 如果 or the like hedges itself and those after it in its sentence, until one opens with a contrast (但, 不過, 惟 …).
+- `HEDGED`: after a modal, plan, question or open possibility, under a condition, or where the step is denied, rumoured falsely or set for later (否認遭羈押, 警方否認王大明已獲釋, 獲釋的傳聞不實, 將於下週釋放; not 否認犯行已遭起訴). A clause opening with 若, 如果 or the like hedges itself and those after it in its sentence, until one opens with a contrast (但, 不過, 惟 …).
 - `REQUESTED`: 聲請 near the keyword in its clause (for an arrest or detention, a request that [asks for that step](#the-state-of-custody)), unless one of the above applies or a grant follows the keyword (獲准, 准予), which gives `STATED`. 聲請簡易判決處刑 is an indictment and skips this check.
 - **An acquittal asked for is not one given**: 請求撤銷原判，改判王大明無罪 is `REQUESTED` (`AskedToOverturn`).
 - **A sentence proposed is not one passed.** A conviction right after 建議, 要求, 主張 or 訴請 (檢方建議法院判處…) is `REQUESTED` (請求 hedges it, as a modal), and right after 駁回 or 撤銷 (駁回檢方建議判處…, 撤銷原判處…) `NEGATED`, unless that is itself denied, hedged or only asked for. What the court adopts (依檢方建議判處…) is passed, what it does not (未採納檢方建議判處…) is not. A fine added to it (併科, 並處) is as certain as the sentence, unless it is imposed anew (改, 判) after one revoked, and `REQUESTED` after a clause that only asks for one (求刑, 求處, 建議處…).
 - `STATED` otherwise. 涉嫌 hedges nothing: it is how every report names a charge.
-- `source` is the nearest attribution cue before the keyword in its sentence, unless a contrast follows the cue. A defence cue counts only in its own clause.
+- `source` is the nearest attribution cue before the keyword in its sentence, unless a contrast follows the cue. A defence cue counts only in its own clause, and not right after an authority that opens its clause (警方否認).
 - Known limits:
   - Decision words are looked for without resolving what they govern. A grant before the keyword is not read, so 法院裁准檢方羈押聲請 is understated.
   - A decision on another step overstates: 檢方聲請羈押後法院另准予搜索 gives a `STATED` detention.
@@ -37,7 +37,7 @@ The forms (`OwnerForms`):
 2. The subject of what a person undergoes: a name, anything but another person, then 遭, 被, 獲, 經, 接受, 涉嫌, 涉犯, 併科 or 並處; or a name right after 對, 將, 判處, 駁回 or a ruling's verb.
 3. The subject of a step that is a state of the person (questioning, detention, bail, conviction, acquittal, fine, wanted notice, appeal): 王大明當庭以十萬元交保. For any other step the name may be who takes it, so form 2 is needed.
 4. A clause without a subject: the person of the step before it in the sentence, else the only person named before it. None when a word of another case stands between (另案, 他案 …), when two are named, when somebody without a name stands between, when the step before was done to somebody the reader does not know, or when words stand in the subject's or object's place.
-5. A sentence shared by a list (`Jointly`), which opens the sentence or follows clauses that name nobody: names, each with or without a title, joined by 、, 及, 與, 和, 以及 or 跟, perhaps 等N人, then at most one cause (因, 涉嫌, 犯 or 違反), then 都, 均 or 皆 right before the conviction, with at most the instance, 被 and the court between. A court may stand before the list (法院判決). 二人均 or 二被告人均 holds when the number is not smaller than the list. Without a title the first person must be one the reader knows, unless the number is told. A word of two or three characters in a name's place is taken for a person the reader does not know, and gets nothing: 董事長王大明，跟副總李小文因詐欺罪，都被重判七年有期徒刑 convicts both. Anything else between, another case among it, and the form does not hold.
+5. A sentence shared by a list (`Jointly`), which opens the sentence or follows clauses that name nobody: names, each with or without a title, joined by 、, 及, 與, 和, 以及 or 跟, perhaps 等N人, then at most one cause (因, 涉嫌, 犯 or 違反), then 都, 均 or 皆 right before the conviction, arrest or detention (without a cause between, 對 before the list or 兩人 after it will do), with at most the instance, 被 and the court between. A court or 檢察院 may stand before the list (法院判決, 檢察院以涉嫌詐欺罪對), a ruling word after it (裁定). 二人均 or 二被告人均 holds when the number is not smaller than the list. Without a title the first person must be one the reader knows, unless the number or 對 is told. A word of two or three characters in a name's place, or 李姓經理, is taken for a person the reader does not know, and gets nothing: 董事長王大明，跟副總李小文因詐欺罪，都被重判七年有期徒刑 convicts both. Anything else between, another case among it, and the form does not hold.
 6. A name or list inside the ruling itself (`Ruled`): 改判王大明無罪, 諭知 or 宣告王大明無罪, 判王大明三年.
 
 **A sentence ends before the next defendant** (`NewsText.NextDefendant`): 被告李小文犯詐欺罪，判處有期徒刑一年，被告王大明犯竊盜罪，判處有期徒刑兩年 is read as two sentences, so that term, fine, offence and quote stay with their defendant. Only where the first one's term stands before, and nothing frames the whole sentence (a condition, a request, another case). Known limits: the court and the date of the first part are not carried over, and what is told of both at the end (均緩刑三年) is read with the last. 夫婦均 and the like count as two; a fine without a currency (罰金二萬) has its person and no amount.
@@ -56,7 +56,6 @@ Then:
 Known limits:
 
 - After the steps of two persons a clause without a subject, other than a bail, goes to the nearer one.
-- A two-character name is not found before 當天, 當場 or 當時, only before 當庭.
 - A name that only describes who follows gets the step (逮捕冒用王大明身分的李小文, 冒用王大明身分的李小文遭逮捕).
 - A person named beside another whom the reader does not find takes the next step alone (王大明與余采潔合夥，一審遭判刑).
 - Two people sentenced in one sentence share its penalties, and several cases in one article are not told apart.
@@ -68,17 +67,18 @@ Known limits:
 
 Whether an arrest or detention was asked for, granted, refused or carried out (`procedureStates`, `SaidStep`). `EventOwners` says whose the step is, `SaidState` what the clause says of it, both in one reading of the sentence.
 
-- `GRANTED` and `EXECUTED` are said only where the whole clause has one of the closed forms of `StateForms`: an authority or a person who undergoes it, the ruling or 執行, the step, and nothing else but names, times and the words the forms list. Only a reason that ends in 遭, 被, 獲 or 經 may stand free (因涉嫌詐欺遭). Any other wording is `UNSTATED`, so a ruling undone, refused, doubted or expected is not told as given.
+- `GRANTED` and `EXECUTED` are said only where the whole clause has one of the closed forms of `StateForms`: an authority or a person who undergoes it, the ruling or 執行, the step, and nothing else but names, times and the words the forms list. Only a reason that ends in 遭, 被, 獲 or 經 may stand free (因涉嫌詐欺遭). Any other wording is `UNSTATED`, so a ruling undone, refused, doubted or expected is not told as given. Names listed with a person who is read (`WithCoListed`) count as names, 李姓經理 too, not where one holds a negation (林明不批准).
 - **A grant is no execution**, and an execution told of nobody stays `UNRESOLVED` (警方已執行逮捕). A time inside an approval (核准警方當晚執行逮捕) is no performance; 獲准後執行逮捕 is one.
 - A ruling on the request itself counts with 裁准, 准予, 批准 or 核准, not with 裁定, whose outcome is open. In 法院裁准檢方聲請羈押王大明 only `REQUESTED` is told.
 - **A request is told of the step it asks for alone** (`RequestedSteps`): the next one after it (聲請交保), or the one before where the request is its noun or a ruling follows (羈押王大明之聲請並諭令交保), and the steps joined to that one (聲請拘提並羈押). So 羈押期間聲請交保 says nothing of a request for detention, and the refusal of that request is no refusal of detention. Nor does a request to end, change or review a detention (聲請解除羈押, 聲請羈押審查). Known limit: of steps joined by 、 (聲請逮捕、羈押) only the arrest is told as requested.
 - 禁見 and 禁止接見 belong to the detention they follow: 聲請羈押禁見獲准 is `GRANTED`. A grant with another step right behind it is of that step: 羈押禁見獲准交保 grants the bail.
 - The outcome of an appeal is not told, and changes nothing of the detention: 遭裁定羈押，抗告駁回 leaves it granted.
 - Only the event's own clause and person count. A clause that names nobody carries an execution only after a `GRANTED` or `EXECUTED` step of the same person in its sentence, never after a request, a refusal, a plain arrest or a bail (檢方聲請羈押王大明，當晚送押); one that names the person, not after a refused, denied or uncertain step nor under 如.
+- **A ruling set aside** (`VacatedRuling`: 撤銷原裁定, 原裁定撤銷, 撤銷羈押裁定, 廢棄 … told later, in its sentence or another) keeps its state and says so beside it, for the last ruling before, of a settled person, unless somebody else, a part or another case is named. No current outcome is named, only each step as told.
 - 送押 and 解送看守所 are an event only where they are `EXECUTED` of a settled person; 裁押 is never one.
 - A state is `UNCERTAIN` where the next clause denies it (但家屬否認, not 仍否認犯行).
 - The news models' events have no state, so the summary keeps the prompt 是否已執行，請核對原文 for them.
-- **A refusal in the clause right after a request** (檢方聲押王大明，法院裁定駁回) makes its state `REFUSED`, where the request names its one person and is the only step of its clause and the first request of its sentence, and that next clause is a court, 駁回 and nothing else but a time or 聲請 (`StateForms.RefusesTheRequest`). The event stays a `REQUESTED` one. 駁回抗告, another case, two persons, a clause in between or a later arrest or detention in the sentence leave the state `REQUESTED`.
+- **A refusal or grant in the clause right after a request** (檢方聲押王大明，法院裁定駁回; 法院裁准) makes its state `REFUSED` or `GRANTED`, where the request names its one person and is the only step of its clause and the first request of its sentence, and that next clause is a court, 駁回 or 裁准 and nothing else but a time or 聲請 (`RefusesTheRequest`, `GrantsTheRequest`). The event stays a `REQUESTED` one. 駁回抗告, another case, two persons, a clause in between or a later arrest or detention in the sentence leave the state `REQUESTED`.
 - Known limits: a true ruling or execution in a wording the forms do not have is `UNSTATED` and keeps the prompt, or is not read (核准警方到場並執行逮捕, 移送看守所, 並於當晚執行羈押, 他當晚送押, 遭羈押，當晚送押, and 當晚送押 after the custody of two persons); a denial in another sentence stands beside the statement and withdraws nothing.
 
 ## A judgment's order
@@ -99,7 +99,7 @@ Whether an arrest or detention was asked for, granted, refused or carried out (`
 
 ## Agency, offence, penalty, finality
 
-- Agency and requested penalty come from the clause, else the sentence; offences, penalty and finality from the sentence.
+- Agency and requested penalty come from the clause, else the sentence (for an arrest, detention or bail only up to its clause, so that the court that sets it aside is not its court); offences, penalty and finality from the sentence.
 - A penalty is read for convictions only, a requested one for indictments only: 求處有期徒刑10年 is never a sentence. 死刑緩期二年執行 is one penalty, never 死刑.
 - `final` needs a stated judgment or non-indictment whose sentence says 判決確定, 定讞, 全案確定 or 確定在案, and not 可上訴, 未定讞 or 未確定.
 - `OffenceWords.Table` maps offences to risk categories after the FATF designated categories and 洗錢防制法 第 3 條. The same table weighs [AML relevance](../../domain/list-conditions.md#aml-relevance-of-adverse-news), so a change here changes a condition.

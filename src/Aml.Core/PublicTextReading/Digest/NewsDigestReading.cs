@@ -20,7 +20,7 @@ public sealed record NewsDigestReading(IReadOnlyList<NewsPerson> People, IReadOn
     {
         var cite = digest.SourceRef.Length > 0 ? $"[{digest.SourceRef}]" : "";
         var lines = new List<string> { NewsSummaryWords.Reported(news, cite) };
-        var events = Events.WithOverturned();
+        var events = Events.WithOverturned().WithVacated(People);
         if (People.Count > 0) lines.Add(NewsSummaryWords.People(People.Select(p => p.Label())));
         var actors = People.Select(p => p.Name).Concat(Events.Select(e => e.Actor).OfType<string>()).Distinct(StringComparer.Ordinal);
         lines.AddRange(actors.SelectMany(actor => digest.RefusalsOf(actor, actor, cite).Prepend(ActorLine(actor, events.Where(e => e.Actor == actor), cite))).OfType<string>());
@@ -38,7 +38,7 @@ public sealed record NewsDigestReading(IReadOnlyList<NewsPerson> People, IReadOn
 
     private static string? ActorLine(string actor, IEnumerable<NewsEvent> events, string cite)
     {
-        var told = events.DistinctBy(e => (e.Type, e.Certainty, e.Overturned, string.Join('|', e.StatesTold))).ToList();
+        var told = events.DistinctBy(e => (e.Type, e.Certainty, e.Overturned, e.Vacated, e.ReleaseWord, string.Join('|', e.StatesTold))).ToList();
         var kinds = told.Select(e => (e.Type, e.Certainty)).Distinct().Take(MaxPhrases).ToHashSet();
         var carriedOut = told.FindAll(e => e.StatesTold.Contains(ProcedureState.Executed)).ConvertAll(e => e.Type);
         var own = NewsEvent.InDateOrder(told.FindAll(e => kinds.Contains((e.Type, e.Certainty)) && !(e.IsUnstated && carriedOut.Contains(e.Type))));

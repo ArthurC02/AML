@@ -9,7 +9,7 @@ public enum ProcedureState { Unstated, Requested, Granted, Refused, Executed, Ne
 internal sealed partial class SaidState
 {
     private readonly string _clause, _form;
-    private readonly bool _askedSoFar, _denied, _grantsNext;
+    private readonly bool _askedSoFar, _denied, _grantsNext, _mayBeDone, _arrested;
     private readonly ProcedureState _answer;
     private readonly List<Match> _requests, _approvals, _refusals, _executions;
 
@@ -18,6 +18,8 @@ internal sealed partial class SaidState
         var (step, end) = (told.Trigger.At, told.Trigger.End);
         _clause = told.Clause.Read[..part.To];
         _form = marked[part.From..step] + OwnerForms.Procedure + marked[end..part.To];
+        _mayBeDone = told.Trigger.Type != NewsEventType.Arrest || ArrestInSentence.MayBeDone(told.Clause);
+        _arrested = told.Trigger.Type == NewsEventType.Arrest && ArrestInSentence.IsDone(told, marked, marked[..step] + OwnerForms.Procedure + marked[end..part.To]);
         List<Match> In(Regex words) => words.Matches(_clause, part.From).ToList();
         (_approvals, _refusals, _executions) = (In(Approved()), In(Refused()), In(Executed()));
         _requests = In(Requested()).FindAll(r => told.Clause.Requests.Asks(told.Trigger, r.Index, r.Index + 1));
@@ -29,6 +31,8 @@ internal sealed partial class SaidState
     }
 
     public ProcedureState State { get; }
+
+    public bool IsArrested => _mayBeDone && _arrested;
 
     private IEnumerable<Match> Rulings => _approvals.Concat(_executions);
 
@@ -42,7 +46,7 @@ internal sealed partial class SaidState
     private ProcedureState? Ruled(EventTrigger step)
     {
         var plain = StateForms.Plain().IsMatch(_form);
-        var executed = StateForms.Executed().IsMatch(_form) || (plain && ExecutedStep().IsMatch(step.Word));
+        var executed = _mayBeDone && (_arrested || StateForms.Executed().IsMatch(_form) || (plain && ExecutedStep().IsMatch(step.Word)));
         var granted = !_grantsNext && StateForms.Granted().IsMatch(_form);
         if (!executed && !granted && !(plain && RuledStep().IsMatch(step.Word))) return null;
         if (_denied) return ProcedureState.Uncertain;

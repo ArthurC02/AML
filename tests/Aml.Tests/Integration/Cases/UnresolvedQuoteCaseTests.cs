@@ -58,6 +58,23 @@ public sealed class UnresolvedQuoteCaseTests : ServiceTestBase
             alert.NewsDigests.SelectMany(d => d.Events).Select(e => $"{e.Actor} {e.Type} {e.Certainty} {e.ActorBlank}"));
     }
 
+    [Theory]
+    [InlineData("張文華於3月1日被刑事拘留，4月5日被執行逮捕。")]
+    [InlineData("张文华于3月1日被刑事拘留，4月5日被执行逮捕。")]
+    public async Task A_stored_Case_keeps_each_arrest_step_with_its_date_and_quote(string news)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var files = Case("張文華", tableRows: ["701"]);
+        files[FileName("701")] = Profile("701", ["張文華"], []);
+        files["新聞資訊_701.txt"] = news;
+        var created = await TestCases.Service(_cases, new ManualTimeProvider(T0)).CreateAsync("s-arrest", new TriggerEventId("e-arrest"), TxtCaseReader.ReadFiles(files), ct, files);
+
+        var events = Assert.Single(Assert.Single((await _cases.GetAnalysisAsync(created.CaseId, 1, ct))!.Explanation.Alerts).NewsDigests).Events;
+
+        Assert.Equal([("3月1日", ProcedureState.Unstated, news.TrimEnd('。')), ("4月5日", ProcedureState.Executed, news.TrimEnd('。'))],
+            events.Select(e => (e.Date, Assert.Single(e.ProcedureStates!), e.Quote)));
+    }
+
     private async Task<IEnumerable<string>> PassagesAsync(CaseId caseId, int revision, CancellationToken ct) =>
         from digest in Assert.Single((await _cases.GetAnalysisAsync(caseId, revision, ct))!.Explanation.Alerts).NewsDigests
         from passage in digest.UnresolvedPassages!

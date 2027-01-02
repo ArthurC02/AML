@@ -15,9 +15,10 @@ internal static partial class AnonymisedForms
     internal static Mention? Anonymous(WrittenText text, Match m, HashSet<string> surnames)
     {
         var read = m.Groups["surname"];
-        var end = m.Index + m.Length + Ordinal().Match(text.Read, m.Index + m.Length).Length;
+        var ordinal = Ordinal().Match(text.Read, m.Index + m.Length);
+        var end = m.Index + m.Length + ordinal.Length;
         if (read.Length == 1 && !Surnames.IsCommonSurname(read.ValueSpan[0])) return null;
-        if (!m.Groups["named"].Success && !StandsAlone(text.Read, m.Index, end)) return null;
+        if (!m.Groups["named"].Success && !ordinal.Success && !StandsAlone(text.Read, m.Index, end)) return null;
         var surname = SearchedText.Reading(text.Cut(read));
         return new(m.Index, end - m.Index, "~" + surname, text.Written[m.Index..end], surnames.Contains(SearchedText.NameKey(surname)) ? NewsMatch.ProfileSurname : NewsMatch.OtherPerson,
             NewsRoles.AnonymousRoles.GetValueOrDefault(m.Groups["kind"].Value), Anonymous: true);
@@ -66,8 +67,9 @@ internal static partial class AnonymisedForms
 
         public Mention Told(Mention form)
         {
-            var mark = _toldApart ? Mark(form.Name) : "";
-            if (_full is [var full] && (!_toldApart || (mark.Length > 0 && mark == Mark(full.Name)))) return form with { Key = full.Key, Match = full.Match };
+            var apart = _toldApart || Ordinal().IsMatch(form.Name, form.Name.Length - 1);
+            var mark = apart ? Mark(form.Name) : "";
+            if (_full is [var full] && (!apart || (mark.Length > 0 && mark == Mark(full.Name)))) return form with { Key = full.Key, Match = full.Match };
             return form with { Key = form.Key + mark };
         }
     }

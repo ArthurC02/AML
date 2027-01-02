@@ -18,14 +18,23 @@ internal sealed partial record SaidStep(Telling Told, string Marked, (int From, 
 
     public bool OfCustody => Told.Trigger.OfCustody;
 
+    private bool IsArrest => Told.Trigger.Type == NewsEventType.Arrest;
+
+    public int ArrestsBefore => IsArrest ? Arrests : 0;
+
+    private int Arrests => Earlier() is { } earlier ? earlier.Arrests + Convert.ToInt32(IsAnotherArrest(earlier)) : 0;
+
     private SaidState Said => _said ??= new(Told, Marked, Part);
 
-    private bool IsCarriedOut => Told.Owners.Count == 0 || Earlier()?.State switch
+    private bool IsCarriedOut => Told.Owners.Count == 0 || Said.IsArrested || (!IsArrest || Marked.Contains(OwnerForms.Named)) && Earlier()?.State switch
     {
         ProcedureState.Granted or ProcedureState.Executed => true,
         ProcedureState.Refused or ProcedureState.Negated or ProcedureState.Uncertain => false,
         _ => Marked.Contains(OwnerForms.Named) && !Told.Clause.Sentence.Clauses.Exists(c => c.Start < Told.Clause.Start && StateForms.Condition().IsMatch(c.Read)),
     };
+
+    private bool IsAnotherArrest(SaidStep earlier) =>
+        IsArrest && Told.Clause != earlier.Told.Clause && (State != ProcedureState.Unstated || Told.Clause.Slots.Date is not null);
 
     private SaidStep? Earlier()
     {

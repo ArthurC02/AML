@@ -1,0 +1,127 @@
+using Aml.Core.PublicTextReading.Digest;
+using Aml.Core.PublicTextReading.ProcedureEvents;
+
+namespace Aml.Tests.Unit.PublicTextReading;
+
+[Unit(typeof(ArrestInSentence))]
+public class ArrestInSentenceTests
+{
+    private static List<NewsEvent> Read(string news) => [.. NewsDigests.ReadDigest(new(news), ["王大明"]).Events];
+
+    private static string Told(string news) => string.Join("|", Read(news).Select(e => $"{e.Actor ?? "?"} {e.Type} {string.Join(',', e.ProcedureStates ?? [])}".TrimEnd()));
+
+    [Theory]
+    [InlineData("王大明遭羈押。警方當場逮捕王大明。", "王大明 Detention Unstated|王大明 Arrest Executed")]
+    [InlineData("王大明遭羈押。警方循線將王大明逮捕到案。", "王大明 Detention Unstated|王大明 Arrest Executed")]
+    [InlineData("公安机关对王大明执行逮捕，对李小文执行刑事拘留。", "王大明 Arrest Executed|? Arrest Unstated")]
+    [InlineData("警察当场逮捕王大明。", "王大明 Arrest Executed")]
+    [InlineData("男子王大明遭當場逮捕並移送地檢署。", "王大明 Arrest Executed|王大明 Referral")]
+    [InlineData("8月10日，王大明遭當場逮捕。", "王大明 Arrest Executed")]
+    [InlineData("外逃10年的王大明在家人的陪伴下到昆明市公安局盤龍分局投案自首，同年8月10日王大明被公安局執行逮捕。", "王大明 Arrest Executed")]
+    [InlineData("警方當場逮捕王大明，查扣現金，移送地檢署。", "王大明 Arrest Executed|? AssetRestraint|王大明 Referral")]
+    [InlineData("警方執行逮捕王大明，王大明坦承犯行。", "王大明 Arrest Executed")]
+    [InlineData("4月20日，王大明等7名嫌疑人因涉嫌诈骗罪被公安机关执行逮捕，李小文、陈大同等2名嫌疑人涉嫌洗钱罪被取保候审。", "王大明 Arrest Executed|? Bail")]
+    [InlineData("4月20日，李小文等7名嫌疑人因涉嫌诈骗罪被公安机关执行逮捕，王大明、陈大同等2名嫌疑人涉嫌洗钱罪被取保候审。", "? Arrest Unstated|王大明 Bail")]
+    [InlineData("王大明因涉嫌洗錢遭公安局立案偵查，同年8月10日王大明被昆明市公安局盤龍分局執行逮捕。", "王大明 Investigation|王大明 Arrest Executed")]
+    [InlineData("法院核准，警方依法執行逮捕王大明。", "王大明 Arrest Executed")]
+    [InlineData("警方當場逮捕王大明，查扣現金。", "王大明 Arrest Executed|? AssetRestraint")]
+    [InlineData("警方当场逮捕王大明，查扣现金。", "王大明 Arrest Executed|? AssetRestraint")]
+    [InlineData("警方當場逮捕王大明，依詐欺罪移送法辦，檢方複訊後，諭令5萬元交保候傳。", "王大明 Arrest Executed|王大明 Referral|? Questioning|王大明 Bail")]
+    [InlineData("警方當場逮捕王大明。警方當場逮捕王大明。", "王大明 Arrest Unstated|王大明 Arrest Unstated")]
+    [InlineData("警方当场逮捕王大明。警方当场逮捕王大明。", "王大明 Arrest Unstated|王大明 Arrest Unstated")]
+    [InlineData("警方當場逮捕王大明。", "王大明 Arrest Executed")]
+    [InlineData("警方當場逮捕王大明之弟。", "? Arrest Unstated")]
+    [InlineData("另案警方逮捕嫌犯到案。", "? Arrest Unstated")]
+    public void An_arrest_is_carried_out_where_its_own_clause_says_so(string news, string expected) => Assert.Equal(expected, Told(news));
+
+    [Theory]
+    [InlineData("檢察官下令，警方當場逮捕王大明。", "Unstated")]
+    [InlineData("檢察官下令，當場逮捕王大明。", "Unstated")]
+    [InlineData("檢察官下令當場逮捕王大明。", "Unstated")]
+    [InlineData("檢察官昨天下午召開會議下令，王大明被公安局執行逮捕。", "Unstated")]
+    [InlineData("警方打算今晚攻堅，當場逮捕王大明。", "Unstated")]
+    [InlineData("警方當場逮捕王大明並非事實。", "Unstated")]
+    [InlineData("警方當場逮捕王大明，檢方闢謠。", "Unstated")]
+    [InlineData("警方依法執行逮捕王大明，查扣現金，警方否認上述消息。", "Unstated")]
+    [InlineData("警方當場逮捕王大明，警方否認王大明遭逮捕。", "Unstated")]
+    [InlineData("劇本中王大明涉嫌殺人罪，王大明遭當場逮捕。", "Unstated")]
+    [InlineData("演習王大明遭羈押，王大明遭當場逮捕。", "Unstated")]
+    [InlineData("警方計畫勸王大明投案，王大明遭當場逮捕。", "Unstated")]
+    [InlineData("警方獲報後前往現場處理，王大明遭當場逮捕。", "Unstated")]
+    [InlineData("警方公開說明這是演習劇本，王大明遭當場逮捕。", "Unstated")]
+    [InlineData("警方公布明天演練腳本，王大明遭當場逮捕。", "Unstated")]
+    [InlineData("警方當場逮捕王大明，事後證實這是假新聞。", "Unstated")]
+    [InlineData("警方當場逮捕王大明，這項消息純屬虛構。", "Unstated")]
+    [InlineData("警方当场逮捕王大明，这条消息系虚假信息。", "Unstated")]
+    [InlineData("王大明被公安局執行逮捕，這項消息純屬虛構。", "Unstated")]
+    [InlineData("警方當場逮捕王大明，移送地檢署一說遭檢方駁斥。", "Unstated")]
+    [InlineData("警方当场逮捕王大明，移送地检署一说遭检方驳斥。", "Unstated")]
+    [InlineData("警方當場逮捕王大明，「純屬誤會」。", "Unstated")]
+    [InlineData("警方依法執行逮捕王大明，隨後，警方否認此事。", "Unstated")]
+    [InlineData("市長昨天晚間緊急召開會議下令，警方當場逮捕王大明。", "Unstated")]
+    [InlineData("檢方昨天擬定行動計畫，將王大明逮捕到案。", "Unstated")]
+    [InlineData("外傳，王大明遭當場逮捕。", "Unstated")]
+    [InlineData("王大明被檢察官下令由公安局執行逮捕。", "Unstated")]
+    [InlineData("若遇王大明，警方將王大明逮捕到案。", "Uncertain")]
+    [InlineData("檢察官下令，警方將王大明逮捕到案，但尚未執行。", "Unstated")]
+    [InlineData("檢察官指示，警方逮捕王大明到案。", "Unstated")]
+    [InlineData("警方否認，警方當場逮捕王大明。", "Unstated")]
+    [InlineData("檢察官下令搜索並拘提王大明到案。", "Unstated")]
+    [InlineData("警方將逮捕王大明到案。", "Unstated")]
+    [InlineData("警方擬拘提王大明到案。", "Uncertain")]
+    [InlineData("檢察院批准逮捕王大明，尚未執行。", "Granted")]
+    public void An_arrest_ordered_planned_denied_or_approved_is_not_told_as_carried_out(string news, string state) => Assert.Equal(state, string.Join(',', Read(news).Single(e => e.Type == NewsEventType.Arrest).ProcedureStates!));
+
+    [Theory]
+    [InlineData("王大明被刑事拘留後被執行逮捕。", "王大明 Arrest Executed")]
+    [InlineData("王大明先遭羈押後執行逮捕。", "王大明 Detention Unstated|王大明 Arrest Executed")]
+    [InlineData("檢察官準備搜索並拘提王大明到案。", "? Search|王大明 Arrest Unstated")]
+    [InlineData("檢方聲請羈押王大明，警方逮捕李小文到案。", "王大明 Detention Requested|? Arrest Unstated")]
+    [InlineData("王大明遭羈押。另案警方將嫌犯逮捕到案。", "王大明 Detention Unstated|? Arrest Unstated")]
+    public void An_arrest_keeps_the_steps_before_it_and_passes_to_nobody_else(string news, string expected) => Assert.Equal(expected, Told(news));
+
+    [Theory]
+    [InlineData("公安机关已对王大明、李某乙等三名犯罪嫌疑人依法执行逮捕，对张某丙取保候审。", "王大明 Arrest Executed|李某乙 Arrest Executed|张某丙 Bail")]
+    [InlineData("公安机关已对陈某明、王大明等三名犯罪嫌疑人依法执行逮捕，对二名犯罪嫌疑人取保候审。", "王大明 Arrest Executed|? Bail")]
+    [InlineData("公安机关已对李某乙、张某丙等三名犯罪嫌疑人依法执行逮捕，对王大明取保候审。", "李某乙 Arrest Executed|张某丙 Arrest Executed|王大明 Bail")]
+    [InlineData("警方對王大明、李某乙執行逮捕，對張某丙刑事拘留。", "王大明 Arrest Executed|李某乙 Arrest Executed|張某丙 Arrest Unstated")]
+    [InlineData("王大明、李某被昆明市公安机关执行逮捕，陈某被取保候审。", "王大明 Arrest Executed|李某 Arrest Executed|陈某 Bail")]
+    [InlineData("王大明因涉嫌詐欺被刑事拘留，次日被執行逮捕。", "王大明 Arrest Unstated|王大明 Arrest Executed")]
+    [InlineData("王大明被刑事拘留，检察院批准逮捕，次日被执行逮捕。", "王大明 Arrest Unstated|王大明 Arrest Granted|王大明 Arrest Executed")]
+    [InlineData("王大明因涉嫌诈骗罪于2026年3月1日被刑事拘留，同年4月5日被执行逮捕，羁押于昆明市看守所。", "王大明 Arrest Unstated|王大明 Arrest Executed|? Detention Unstated")]
+    [InlineData("王大明被刑事拘留，次日李小文被执行逮捕。", "王大明 Arrest Unstated|? Arrest Unstated")]
+    [InlineData("王大明被刑事拘留，另案警方對其執行逮捕。", "王大明 Arrest Unstated|? Arrest Unstated")]
+    [InlineData("王大明、李某乙被执行逮捕或取保候审。", "王大明 Arrest Unstated|李某乙 Arrest Unstated|? Bail")]
+    [InlineData("王大明被刑事拘留，检察院批准逮捕李小文，次日被执行逮捕。", "王大明 Arrest Unstated|? Arrest Unstated|? Arrest Executed")]
+    [InlineData("警方對王大明之弟、李小文執行逮捕。", "? Arrest Unstated")]
+    [InlineData("王大明遭起訴。董事長王某乙被警方當場逮捕。", "王大明 Indictment|王某乙 Arrest Executed")]
+    [InlineData("警方對王大明、李小文執行逮捕。警方對王大明、李小文執行逮捕。", "王大明 Arrest Unstated|王大明 Arrest Unstated")]
+    [InlineData("警方對王大明、李小文等三名犯罪嫌疑人之家屬執行逮捕。", "? Arrest Unstated")]
+    public void An_arrest_is_of_the_person_at_its_own_verb(string news, string expected) => Assert.Equal(expected, Told(news));
+
+    [Theory]
+    [InlineData("劇本中王大明被刑事拘留，次日被執行逮捕。", "Unstated")]
+    [InlineData("劇本中王大明被刑事拘留，检察院批准逮捕，次日被执行逮捕。", "Unstated,Granted")]
+    [InlineData("王大明被刑事拘留，次日被執行逮捕，警方否認此事。", "Unstated")]
+    [InlineData("王大明被刑事拘留，同夥在逃，次日被執行逮捕。", "Unstated")]
+    [InlineData("王大明、李小文被刑事拘留，次日被執行逮捕。", "Unstated")]
+    [InlineData("檢察官下令，王大明被刑事拘留，次日被執行逮捕。", "Unstated")]
+    [InlineData("王大明被刑事拘留，次日被執行逮捕或取保候審。", "Unstated")]
+    [InlineData("警方公布明天演練腳本，警方對王大明、李小文等三名犯罪嫌疑人執行逮捕。", "Unstated")]
+    [InlineData("警方否認，公安機關對王大明、李小文等三名犯罪嫌疑人執行逮捕。", "Unstated")]
+    [InlineData("警方計畫對王大明、李小文等三名犯罪嫌疑人執行逮捕。", "Unstated")]
+    [InlineData("警方對王大明、李小文執行逮捕，事後證實是假消息。", "Unstated")]
+    public void An_arrest_of_a_list_or_after_a_detention_is_not_carried_out_where_the_sentence_leaves_it_open(string news, string states) => Assert.Equal(states, string.Join(',', Read(news).Where(e => e.Type == NewsEventType.Arrest && e.Actor == "王大明").SelectMany(e => e.ProcedureStates!)));
+
+    [Theory]
+    [InlineData("王大明於3月1日被刑事拘留，4月5日被執行逮捕。", "3月1日 Unstated|4月5日 Executed")]
+    [InlineData("王大明于3月1日被刑事拘留，4月5日被执行逮捕。", "3月1日 Unstated|4月5日 Executed")]
+    [InlineData("王大明因涉嫌诈骗罪于2026年3月1日被刑事拘留，同年4月5日被执行逮捕，羁押于昆明市看守所。", "2026年3月1日 Unstated|4月5日 Executed")]
+    [InlineData("王大明於3月1日被刑事拘留，次日被執行逮捕。", "3月1日 Unstated| Executed")]
+    [InlineData("王大明于3月1日被刑事拘留，3月20日经检察院批准逮捕，4月5日被执行逮捕。", "3月1日 Unstated|3月20日 Granted|4月5日 Executed")]
+    [InlineData("王大明於3月1日被刑事拘留，4月5日被批准逮捕，4月8日被執行逮捕。", "3月1日 Unstated|4月5日 Granted|4月8日 Executed")]
+    [InlineData("王大明于3月1日被刑事拘留，4月5日被批准逮捕，4月8日被执行逮捕。", "3月1日 Unstated|4月5日 Granted|4月8日 Executed")]
+    [InlineData("王大明於4月5日被執行逮捕，4月6日被羈押，4月9日被執行逮捕。", "4月5日 Unstated|4月9日 Unstated")]
+    public void Each_arrest_step_of_a_person_keeps_its_own_date(string news, string expected) =>
+        Assert.Equal(expected, string.Join("|", Read(news).Where(e => e.Type == NewsEventType.Arrest).Select(e => $"{(e.Actor == "王大明" ? e.Date : "?")} {string.Join(',', e.ProcedureStates!)}")));
+}

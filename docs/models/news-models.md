@@ -112,12 +112,12 @@ Each rule after the model is kept because the end-to-end score was worse without
 
 ## Limits
 
-- **The errors are attribution: whose step a wording is.** With the asked name replaced by one absent from the text, high-scoring misses still score high: the score does not say who took part.
-- **No display bar makes a stated fact almost never wrong:** at 0.95 wrong facts remain and right ones are lost.
-- **A model's role cannot clear a suspect.** Trusting its victim or official role would wrongly clear labelled suspects. Only a victim's or an official's role word read by the rules concludes `NOT_HIT`.
-- Court releases and commercial media score well below the development sets: most misses there sit in a few documents with many defendants. A row naming several defendants with different dispositions does not establish who has which.
-- The simplified-script check used converted Taiwanese texts and says nothing of mainland wording.
-- A new training run needs new material first: independent case families with the person-to-step scope labelled, shared steps and explicitly excluded persons of one event included. What tells a member from an outsider must be in the model's input, and invented member and outsider pairs are passed as a control and kept out of the training rows.
+- **Arrests.** The model alone read four executions in two excerpts. Arrival wording confused orders and denials with action (no gain on 49 Profiles). With event43 the digest kept 2/5 gains on 30 Profiles without false execution. All 10 order controls passed. On 37 replayed Profiles, binding each arrest step to its person raised execution recall from 1/20 to 8/20 with 0/17 false positives in both runs. Pending references fell from 55 to 49 (32 to 29 Profiles). This measures neither date accuracy nor time saved.
+- Attribution fails even at high scores when the queried name is absent. At 0.95, false facts survive and correct ones disappear.
+- Only explicit victim or official wording can yield `NOT_HIT` on role grounds. The model mislabels some suspects.
+- Court releases and commercial news lag development sets. Most misses cluster in multi-defendant cases with different outcomes.
+- Converted Taiwanese text cannot validate mainland usage.
+- Further training needs independent case families labelled for shared and excluded participants. Inputs must distinguish them. Reserve invented member and outsider pairs for controls.
 
 ## Where things live
 

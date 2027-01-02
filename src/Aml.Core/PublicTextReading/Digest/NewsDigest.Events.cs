@@ -12,7 +12,7 @@ public static partial class NewsDigests
             var steps = SaidStep.In(sentence, owners).Where(step => step.IsEvent).Take(left).ToList();
             left -= steps.Count;
             var amounts = new SentenceAmounts(steps.ConvertAll(step => step.Told), owners);
-            events.AddRange(steps.GroupBy(s => (s.Told.Trigger.Type, s.Told.Whose, s.Certainty)).SelectMany(g => OnePerOwner([.. g], amounts)));
+            events.AddRange(steps.GroupBy(s => (s.Told.Trigger.Type, s.Told.Whose, s.Certainty, s.ArrestsBefore)).SelectMany(g => OnePerOwner([.. g], amounts)));
         }
         return [.. events.Take(MaxEvents)];
     }

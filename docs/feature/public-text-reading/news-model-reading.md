@@ -77,6 +77,7 @@ The rules find most events of an article but seldom say whose they are; the mode
 - Suggested is the Profile person, for an event `UNRESOLVED` by the rules, when the model lists **the same type and the same certainty** for that person and its quote is the event's sentence: one of the two quotes holds the other.
 - A suggestion is never told as the person's: the lines on the person, the offences and the dates read as they do without the model. It stands first in the gist (P12), beside the up to three other events to be checked and not counted among them, and with a sum to be checked (P13).
 - No suggestion when the rules give the person the same step themselves, when the sentence speaks of another case (`EventWords.OtherCaseWords`), when the model takes the Profile person for anything but a suspect or the rules give that person another role, or when the sentence names another party: another person, found by either reader, officials apart, or a firm named after the Profile person (王大明公司遭搜索，王大明被判罰金: the search stays to be checked, without a suggestion).
+- Telling a suggested conviction or fine as the person's where its own sentence says so in a closed form recovered none of the five missed on development, so it is not done.
 - It can still be wrong: the person meant may be named in the sentence before, or found by neither reader.
 - Left out, because measured too often wrong: a model event in another state than the rules', and one the rules do not read at all. The second is told only where the rules read no event in the article, as the model's addition.
 - No model, no answer or no name of the Profile person in the text: no suggestion. Unsetting `NewsModels:Directory` turns it off with the other news models.
@@ -85,9 +86,20 @@ The rules find most events of an article but seldom say whose they are; the mode
 
 **Joint sentences and fines.** In 13 pseudonymised regression excerpts the rules recover one shared conviction and one personal fine, finding all eight convictions and five fines without a false link. Passages to check fall from five to three.
 
-**Coverage and review work.** Two blind readings of 24 selected excerpts from 13 domains in both scripts left 66 of 78 Profile and procedure pairs scorable against the latest ruling. On this development set the model finds all 49 supported links with one false link. The digest improves from 38 to 41 of 49 without losing a link. Scoring the stored events alone still counts two false links. Both are historical steps in one overturned judgment. The summary, P12 and P13 now show the later acquittal beside both.
+**Coverage and review work.** Count a stated conviction or criminal fine once per named Profile and type, against the latest outcome in each excerpt. Score model answers and stored events separately. Suggestions and surname matches do not count. A passage is counted once per Profile reading. Two independent Codex readings were locked before scoring each batch. Disputed or uncertain pairs stay out of the scores.
 
-Unresolved events fall from 41 to 37, but the target of fewer than 24 passages is unmet. Across 39 Profile readings the same 24 passages remain. In one excerpt a party label before an officer leaves a two-person list open. Changing only the label to a firm name or contractor in a separate check takes those two Profile readings from two passages to zero. The original score stands. Published uses of 甲方 or 乙方 in this position still need review. Neither prevalence nor reviewer time was measured.
+| Selected excerpts | Scorable pairs | Supported | Model correct / false | Stored correct / false | Passages to check |
+|---|---:|---:|---:|---:|---:|
+| Development, 24 excerpts from 13 domains, 39 Profiles | 66 of 78 | 49 | 49 / 1 | 44 / 2 | 22 |
+| Separate check, 18 excerpts from 14 domains, 38 Profiles | 74 of 76 | 47 | 45 / 3 | 28 / 2 | 31 |
+
+Separating defendants and recognising a name before an offence gained three links on development, keeping all 41 earlier ones. Two readings of **one** article account for the fall from 24 passages to 22, short of the target of 20. Of five missed convictions, two involve party labels before an officer, one a surname match, one a spouse and one a counted pair. Replacing the party label with a company name resolves both in a diagnostic only: the label comes from making the excerpts anonymous, so no rule is made for it. The two historical links counted as false carry the subsequent acquittal in the summary, P12 and P13.
+
+On the separate check (nine excerpts in each script) neither coverage nor workload improved. Of 19 missed links the rules left 15 open (nine fines, six convictions), missed three steps and named only another person for one. Both false links come from one retrial whose acquittal P13 omitted in that run. An acquittal whose person is open is now told in P13; the retrial has not been scored again. A suspended sentence shared at the end of a list may appear for the last defendant only. These are limits for human review. No generalisation gain, prevalence estimate or saving in reviewer time has been established.
+
+**Checking an alternative reader.** In an isolated Case run, change only the digest readings from `INewsStageReadings` before `CaseNews.Digests` calls `Cite`. Keep the stage reading and compare the resulting decisions. `Cite` derives the summary and the row references for review from the ordered events. Preserve the spelling of the actor on a conviction and its reversal. Compare the stored events, P12 and P13 separately. A suggestion leaves an event unresolved. P13 lists an unresolved event only when it carries an amount or is an acquittal.
+
+A unique model quote can still describe another person or a firm. Compare the original passages as well as the scores. A trailing full stop alone can make two copies of one passage look different. Adding an event alongside the unresolved copy can raise coverage without removing any review work.
 
 ## Article facts
 

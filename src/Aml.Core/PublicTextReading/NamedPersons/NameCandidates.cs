@@ -32,7 +32,13 @@ internal static partial class NameCandidates
     }
 
     internal static bool SurelyEnds(string text, int start, int end) =>
-        end - start < 3 || text[start..end].Any(c => !TextCharacters.IsCjk(c)) || end == text.Length || !char.IsLetterOrDigit(text[end]) || EndsName.Contains(text[end], StringComparison.Ordinal) || NameFrequencyProfiles.Taiwan.Tables.EndsGivenName(text[end - 1]);
+        end - start < 3 || text[start..end].Any(c => !TextCharacters.IsCjk(c)) || end == text.Length || !char.IsLetterOrDigit(text[end]) || EndsName.Contains(text[end], StringComparison.Ordinal) || NameFrequencyProfiles.Taiwan.Tables.EndsGivenName(text[end - 1])
+        || (SentenceText.EndsWithAny(text.AsSpan(0, start), Defendants) && CommitsAnOffence().IsMatch(text, end));
+
+    private static readonly string[] Defendants = ["被告", "被告人"];
+
+    [GeneratedRegex(@"\G(?<![共另屢累慣常重初從主正嫌要罪人逃侵冒觸違所還既連續復同各分合確故先後妻夫父母子女兄弟姊姐妹])犯(?!案|後|行|意|嫌)[^，,。；的之]{1,30}罪(?![的之嫌])")]
+    private static partial Regex CommitsAnOffence();
 
     internal static bool HoldsOrganisation(string text, int at, int length)
     {

@@ -109,7 +109,7 @@ internal sealed partial class ArticleStatement(NewsDigest digest)
         foreach (var (person, told) in known) yield return Part(person.Label(), told.Count == 0 && person.Match == NewsMatch.ProfileName ? [none] : told);
         if (known.Count == 0) yield return NoPeople;
         if (involved.Except(known).Select(x => x.Person.Name).ToList() is { Count: > 0 } named) yield return AlsoNamed(named);
-        if (_events.Unresolved.FindAll(e => e.Amount is not null) is { Count: > 0 } sums) yield return Part(Unresolved, SumsAndSentences(sums));
+        if (_events.Unresolved.FindAll(e => e.Amount is not null || e.Type == NewsEventType.Acquittal) is { Count: > 0 } open) yield return Part(Unresolved, SumsAndSentences(open));
         if (digest.Events.Select(e => e.Quote).Distinct().SelectMany(quote => EventSlots.Gains(quote)).Distinct().ToList() is { Count: > 0 } gains) yield return GainsOf(gains);
         yield return Firms();
         foreach (var states in StatesToCheck()) yield return CheckTheOrder(ReadByTheModel(states));

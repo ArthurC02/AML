@@ -1,8 +1,8 @@
 {
   "format": "domain-memory-audit/v1",
-  "events": 252,
-  "head_sha256": "sha256:d70e1f5324ad64405ababf17a32bc0a6fa8ed8cadfc8d75f73c8c9b94921aa66",
+  "events": 254,
+  "head_sha256": "sha256:0038710941ca5bb48e206c1e8d500f39214257d330129ac9e84ecf3ed30490f5",
   "heads": [
-    "sha256:d70e1f5324ad64405ababf17a32bc0a6fa8ed8cadfc8d75f73c8c9b94921aa66"
+    "sha256:0038710941ca5bb48e206c1e8d500f39214257d330129ac9e84ecf3ed30490f5"
   ]
 }

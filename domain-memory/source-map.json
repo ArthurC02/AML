@@ -157,7 +157,6 @@
         "tests/Aml.Tests/Integration/Host/Contracts/openapi.json",
         "tests/Aml.Tests/Integration/Host/Contracts/schemas/alert-summary.json",
         "tests/Aml.Tests/Integration/Host/Contracts/schemas/analysis-lineage.json",
-        "tests/Aml.Tests/Integration/Host/Contracts/schemas/analysis-quality.json",
         "tests/Aml.Tests/Integration/Host/Contracts/schemas/case-changes.json",
         "tests/Aml.Tests/Integration/Host/Contracts/schemas/case-detail.json",
         "tests/Aml.Tests/Integration/Host/Contracts/schemas/case-page.json",
@@ -173,14 +172,12 @@
         "tests/Aml.Tests/Integration/Host/PlatformContract/openapi.json",
         "tests/Aml.Tests/Integration/Host/PlatformRoleContractTests.cs",
         "tests/Aml.Tests/Integration/Host/PlatformRoleDocumentTests.cs",
-        "tests/Aml.Tests/Integration/Host/PlatformRoleTestBase.cs",
         "tests/Aml.Tests/Integration/Host/PlatformRolesTests.cs",
         "tests/Aml.Tests/Integration/Host/PlatformSpanTests.cs",
         "tests/Aml.Tests/Integration/Host/PlatformUsageTests.cs",
         "tests/Aml.Tests/Integration/Host/RequestFieldsApiTests.cs",
         "tests/Aml.Tests/Integration/Host/RequestIdTests.cs",
         "tests/Aml.Tests/Integration/Host/RequestLoggingTests.cs",
-        "tests/Aml.Tests/Integration/Host/RoleWebSearch.cs",
         "tests/Aml.Tests/Integration/Host/SqliteDatabaseTests.cs",
         "tests/Aml.Tests/Integration/IdentityAdjudication/DecisionTotalityTests.cs",
         "tests/Aml.Tests/Integration/IdentityAdjudication/EntityJurisdictionSweepTests.cs",
@@ -244,7 +241,6 @@
         "tests/Aml.Tests/Resilience/Cases/SearchWritesOnceTests.cs",
         "tests/Aml.Tests/Resilience/Cases/SecondLookCaseBudgetTests.cs",
         "tests/Aml.Tests/Resilience/Cases/StageReaderCaseBudgetTests.cs",
-        "tests/Aml.Tests/Resilience/Cases/StageReadingsPortRetryTests.cs",
         "tests/Aml.Tests/Resilience/Cases/StageVoteRetryTests.cs",
         "tests/Aml.Tests/Resilience/Host/GoogleApiTests.cs",
         "tests/Aml.Tests/Resilience/Host/GoogleTokensTests.cs",
@@ -311,6 +307,7 @@
         "tests/Aml.Tests/Support/CaseDocumentsTestBase.cs",
         "tests/Aml.Tests/Support/CaseRevisions.cs",
         "tests/Aml.Tests/Support/CaseRuns.cs",
+        "tests/Aml.Tests/Support/CaseTable.cs",
         "tests/Aml.Tests/Support/CloudBucket.cs",
         "tests/Aml.Tests/Support/CloudDocumentWorld.cs",
         "tests/Aml.Tests/Support/CloudFacts.cs",
@@ -338,10 +335,12 @@
         "tests/Aml.Tests/Support/ManualTimeProvider.cs",
         "tests/Aml.Tests/Support/MarkedCustomer.cs",
         "tests/Aml.Tests/Support/MatchWeightInputs.cs",
+        "tests/Aml.Tests/Support/NewsCaseTexts.cs",
         "tests/Aml.Tests/Support/NewsDigestInputs.cs",
         "tests/Aml.Tests/Support/NotesAgeInputs.cs",
         "tests/Aml.Tests/Support/PairInputs.cs",
         "tests/Aml.Tests/Support/PlatformHost.cs",
+        "tests/Aml.Tests/Support/PlatformRoleTestBase.cs",
         "tests/Aml.Tests/Support/PlatformStub.cs",
         "tests/Aml.Tests/Support/PortFakes.cs",
         "tests/Aml.Tests/Support/ProblemCodeConstants.cs",
@@ -352,6 +351,7 @@
         "tests/Aml.Tests/Support/PublicTextReading/DocumentsPlatform.cs",
         "tests/Aml.Tests/Support/PublicTextReading/FactDocuments.cs",
         "tests/Aml.Tests/Support/PublicTextReading/FakeArticleFactReader.cs",
+        "tests/Aml.Tests/Support/PublicTextReading/FakeNewsStageReadings.cs",
         "tests/Aml.Tests/Support/PublicTextReading/FakeStageReader.cs",
         "tests/Aml.Tests/Support/PublicTextReading/FetchedPagesTestBase.cs",
         "tests/Aml.Tests/Support/PublicTextReading/JudgmentWorld.cs",
@@ -359,6 +359,7 @@
         "tests/Aml.Tests/Support/PublicTextReading/PlatformDocumentWire.cs",
         "tests/Aml.Tests/Support/PublicTextReading/ReadDocuments.cs",
         "tests/Aml.Tests/Support/PublicTextReading/StageReadingWire.cs",
+        "tests/Aml.Tests/Support/ReadOnlyStream.cs",
         "tests/Aml.Tests/Support/RealShapeFiles.cs",
         "tests/Aml.Tests/Support/RuleOnFailure.cs",
         "tests/Aml.Tests/Support/RulingTexts.cs",
@@ -397,7 +398,6 @@
         "tests/Aml.Tests/Synthetic/SyntheticProfileFiles.cs",
         "tests/Aml.Tests/Synthetic/SyntheticProfiles.cs",
         "tests/Aml.Tests/Synthetic/SyntheticTruth.cs",
-        "tests/Aml.Tests/Unit/Cases/AnalysisQualityTests.cs",
         "tests/Aml.Tests/Unit/Cases/Article22Tests.cs",
         "tests/Aml.Tests/Unit/Cases/CalendarPatternCaseTests.cs",
         "tests/Aml.Tests/Unit/Cases/CandidateAnswersTests.cs",
@@ -411,6 +411,7 @@
         "tests/Aml.Tests/Unit/Cases/CodeCatalogTests.cs",
         "tests/Aml.Tests/Unit/Cases/ComparedFieldTests.cs",
         "tests/Aml.Tests/Unit/Cases/ConditionScoreTests.cs",
+        "tests/Aml.Tests/Unit/Cases/CustodyProgressTests.cs",
         "tests/Aml.Tests/Unit/Cases/DeathBeforeAccountOpeningCaseTests.cs",
         "tests/Aml.Tests/Unit/Cases/DirectDocumentBirthMatchCaseTests.cs",
         "tests/Aml.Tests/Unit/Cases/DirectNameBirthMatchCaseTests.cs",
@@ -447,6 +448,7 @@
         "tests/Aml.Tests/Unit/Cases/NotesAgeCaseTests.cs",
         "tests/Aml.Tests/Unit/Cases/NotesBirthCaseTests.cs",
         "tests/Aml.Tests/Unit/Cases/OverallAnswersTests.cs",
+        "tests/Aml.Tests/Unit/Cases/OverturnedSentenceTests.cs",
         "tests/Aml.Tests/Unit/Cases/OwnerSuggestionsTests.cs",
         "tests/Aml.Tests/Unit/Cases/PinnedDocumentReadingRequestTests.cs",
         "tests/Aml.Tests/Unit/Cases/ProfileNewsPagesTests.cs",
@@ -543,6 +545,7 @@
         "tests/Aml.Tests/Unit/PartiesAndLists/ScreenedSubjectTests.cs",
         "tests/Aml.Tests/Unit/PartiesAndLists/SourceProfileTests.cs",
         "tests/Aml.Tests/Unit/PartiesAndLists/StatedCountriesTests.cs",
+        "tests/Aml.Tests/Unit/PublicTextReading/ArrestInSentenceTests.cs",
         "tests/Aml.Tests/Unit/PublicTextReading/ArticleFactsTests.cs",
         "tests/Aml.Tests/Unit/PublicTextReading/ArticleFactsTrialTests.cs",
         "tests/Aml.Tests/Unit/PublicTextReading/ArticlePassagesTests.cs",
@@ -551,6 +554,7 @@
         "tests/Aml.Tests/Unit/PublicTextReading/BigQueryFactStoreTests.cs",
         "tests/Aml.Tests/Unit/PublicTextReading/CloudDocumentSettingsTests.cs",
         "tests/Aml.Tests/Unit/PublicTextReading/CountedDetentionTests.cs",
+        "tests/Aml.Tests/Unit/PublicTextReading/CustodyOutcomeTests.cs",
         "tests/Aml.Tests/Unit/PublicTextReading/CustodyStateTests.cs",
         "tests/Aml.Tests/Unit/PublicTextReading/CustodyWordingTests.cs",
         "tests/Aml.Tests/Unit/PublicTextReading/DefendantRowTests.cs",
@@ -571,6 +575,7 @@
         "tests/Aml.Tests/Unit/PublicTextReading/FetchEdgeTests.cs",
         "tests/Aml.Tests/Unit/PublicTextReading/IdentifiersBeforeNameTests.cs",
         "tests/Aml.Tests/Unit/PublicTextReading/ImplausibleAgeAtDatedDocumentTests.cs",
+        "tests/Aml.Tests/Unit/PublicTextReading/JointSentenceTests.cs",
         "tests/Aml.Tests/Unit/PublicTextReading/JudgmentApiTests.cs",
         "tests/Aml.Tests/Unit/PublicTextReading/JudgmentOrderTests.cs",
         "tests/Aml.Tests/Unit/PublicTextReading/JudgmentQueryTests.cs",
@@ -629,6 +634,7 @@
         "tests/Aml.Tests/Unit/PublicTextReading/SentenceReader.cs",
         "tests/Aml.Tests/Unit/PublicTextReading/SentencingOwnersTests.cs",
         "tests/Aml.Tests/Unit/PublicTextReading/SeparateBailTests.cs",
+        "tests/Aml.Tests/Unit/PublicTextReading/SeparateDefendantTests.cs",
         "tests/Aml.Tests/Unit/PublicTextReading/SimplifiedTextTests.cs",
         "tests/Aml.Tests/Unit/PublicTextReading/StageClassifierInputTests.cs",
         "tests/Aml.Tests/Unit/PublicTextReading/StageEmbeddingTests.cs",
@@ -687,8 +693,8 @@
     "tests"
   ],
   "source_policy_report": {
-    "files": 1334,
-    "total_bytes": 6599903,
+    "files": 1344,
+    "total_bytes": 6635098,
     "oversized_files": [],
     "errors": []
   },
@@ -699,9 +705,9 @@
   },
   "git_state": {
     "tracked_objects": {
-      "docs": "ce3c12d49c435d06c8f391b7adfd6c2dfc3107df",
-      "src": "7e7fbd54e13030a1925aaedafe091c837ad36c7a",
-      "tests": "5f64cb1bc7fc0da3ae40cf27b514db926b984f0f"
+      "docs": "1dfb95d568d75b306137afb9f174103c7bbd4dd7",
+      "src": "f9f319718e2a555471964376790e5ab9f461add6",
+      "tests": "0727547338cd464d7d5211634e636259a3a935c5"
     },
     "dirty_sources": []
   },
@@ -709,20 +715,20 @@
     {
       "path": "docs",
       "file_count": 65,
-      "digest": "sha256:9361d26bc2a5ab7def4ef85f1a77f7d9d75824b716c49a1ffc7a2cbcdac5aaf7",
+      "digest": "sha256:897c2f0633bda51c36a3624a5ba21e691ad0f97d9a0d082a171e25c36235a4c1",
       "listing_sha256": "sha256:294042aae901e4eb104b5314dbbc319cb35bd3d309168f623523016faeb3a2e0"
     },
     {
       "path": "src",
-      "file_count": 666,
-      "digest": "sha256:9d8eafdf2e111bf70ef1f7ecba7b851cc4084e4dc2ce847380946c3686b93832",
-      "listing_sha256": "sha256:71e1ecc67fb09aa2e8cf83c97b9d6700e8691a36ac731f4e6f88e86fa4249d62"
+      "file_count": 670,
+      "digest": "sha256:7eb1b8b69c025408d178b09e1e3fc42dda58b59eecbbf7f8d934e21021f69cdd",
+      "listing_sha256": "sha256:b86b7d20dad98b6e74eb15b4824c416fa7d7e56b69a5f2c69fc4f9711d88a01c"
     },
     {
       "path": "tests",
-      "file_count": 603,
-      "digest": "sha256:59692e05bd81ab5a560d3be2361ea11f8e9fae57dfa774d62500830fdcc786a7",
-      "listing_sha256": "sha256:acd908290f8c845062770b99f199fc737b0b675662bdc8007d25c0c630663d27"
+      "file_count": 609,
+      "digest": "sha256:36c8f7d43910206f24789202a236976bde69388e4905349f870adbb842a3fc40",
+      "listing_sha256": "sha256:47639e2fa7dea5ecdc87fbcab8e6b1729e362f2c73688de582184daea545877c"
     }
   ]
 }

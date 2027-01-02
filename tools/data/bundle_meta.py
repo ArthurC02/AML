@@ -1,5 +1,4 @@
 import collections
-import hashlib
 import json
 import pathlib
 import re
@@ -8,6 +7,8 @@ import sys
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "stage-model"))
 import paths
+sys.path.append(str(pathlib.Path(__file__).resolve().parents[1] / "news-model"))
+from file_sha import sha
 
 ROOTS = {"aml-data": "AML_DATA", "aml-train": "AML_TRAIN", "aml-eval": "AML_EVAL"}
 META = {"MANIFEST.json", "README.txt", "PSEUDONYM-MAP.json"}
@@ -80,11 +81,6 @@ def is_held(name):
 
 def is_model(path):
     return path.startswith(MODELS)
-
-
-def sha(p):
-    with open(p, "rb") as f:
-        return hashlib.file_digest(f, "sha256").hexdigest()
 
 
 def sources():

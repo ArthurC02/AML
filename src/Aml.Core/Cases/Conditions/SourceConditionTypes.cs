@@ -13,7 +13,7 @@ public enum ConditionBasis { Flag, CategoryMapping, Unmapped, DocumentReading, P
 
 public enum AmlRelevance { Uncertain, Unrelated }
 
-public sealed record ListedProfile(SourceProfile Profile, bool IsRca, ListFlags Flags);
+public sealed record ListedProfile(SourceProfile Profile, ListFlags Flags);
 
 public sealed record SourceCondition(
     [property: Description("名單類型")] ListType Type,

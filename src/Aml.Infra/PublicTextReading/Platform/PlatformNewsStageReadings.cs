@@ -16,7 +16,9 @@ public sealed class PlatformNewsStageReadings(PlatformCall platform, Func<string
 {
     public const string HttpClientName = "aml-platform";
 
-    private static readonly PlatformOperation Operation = new("readText");
+    public const string ReadText = "readText";
+
+    private static readonly PlatformOperation Operation = new(ReadText);
 
     public async IAsyncEnumerable<(string ReadingKey, NewsReading Reading)> ReadAsync(IReadOnlyList<NewsStageRequest> requests, DateOnly asOf, [EnumeratorCancellation] CancellationToken ct)
     {

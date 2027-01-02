@@ -11,11 +11,6 @@ namespace Aml.Core.IdentityAdjudication.DirectMatches;
 
 internal static class DirectNameBirthMatch
 {
-    public const string Reason = ReasonCodes.DirectMatchOnNameAndBirth;
-    public const string CommonName = ReasonCodes.CommonNameNoDirectMatch;
-
-    public const string NotMet = "DIRECT_NAME_BIRTH_NOT_MET";
-
     internal enum Verdict
     {
         Match,

@@ -123,7 +123,7 @@ public class DirectNameBirthMatchTests
         Assert.Equal((pair, Of(first), first == GenderConflict ? first : null, first), (pair, (r.Decision, r.Stage3Row), r.HardConflict, r.ReasonCodes[0]));
         Assert.All(r.ReasonCodes, c => Assert.Equal(CodeTable.Key(c), c));
         Assert.Equal(first == Rule ? [Rule] : [], r.ReasonCodes.Where(c => first == Rule || c == Rule));
-        Assert.Equal(note is not null && first != Rule, r.ReasonCodes.Contains(DirectNameBirthMatch.CommonName));
+        Assert.Equal(note is not null && first != Rule, r.ReasonCodes.Contains(ReasonCodes.CommonNameNoDirectMatch));
         Assert.Equal(note, r.Evidence.GetValueOrDefault(EvidenceGroup.Name)?.Note);
     }
 
@@ -143,7 +143,7 @@ public class DirectNameBirthMatchTests
     {
         var r = IdentityDecisionPolicy.Decide(S, P, [], rules: new(NameFrequencyPolicy.Default.With(CountryCode.Taiwan, new NameFrequencySettings(5, 40)), NoThresholds));
         Assert.Equal(Of(Row4), (r.Decision, r.Stage3Row));
-        Assert.Contains(DirectNameBirthMatch.CommonName, r.ReasonCodes);
+        Assert.Contains(ReasonCodes.CommonNameNoDirectMatch, r.ReasonCodes);
         Assert.Equal(MatchNote.Replace("上限 100", "上限 40", StringComparison.Ordinal), r.Evidence[EvidenceGroup.Name].Note);
     }
 
@@ -175,8 +175,8 @@ public class DirectNameBirthMatchTests
         var (s, p) = (S with { Names = [name], Nationalities = ["AQ"] }, P with { Names = [name], Citizenship = ["AQ"] });
         var r = IdentityDecisionPolicy.Decide(s, p, [], rules: IdentityRules.Default with { NameFrequency = NameFrequencyPolicy.Default.With(Invented) });
         Assert.Equal((match ? Match : ProbableMatch, "依 AQ 姓名統計，" + note), (r.Decision, r.Evidence[EvidenceGroup.Name].Note));
-        Assert.Contains(match ? Rule : DirectNameBirthMatch.CommonName, r.ReasonCodes);
-        Assert.DoesNotContain(IdentityDecisionPolicy.Decide(s, p).ReasonCodes, c => c is Rule or DirectNameBirthMatch.CommonName);
+        Assert.Contains(match ? Rule : ReasonCodes.CommonNameNoDirectMatch, r.ReasonCodes);
+        Assert.DoesNotContain(IdentityDecisionPolicy.Decide(s, p).ReasonCodes, c => c is Rule or ReasonCodes.CommonNameNoDirectMatch);
     }
 
     [Fact]
@@ -184,6 +184,6 @@ public class DirectNameBirthMatchTests
     {
         var r = IdentityDecisionPolicy.Decide(S with { Identification = Passport }, P with { Identifications = [Passport] });
         Assert.Equal(Match, r.Decision);
-        Assert.Equal([DirectDocumentMatch.Reason, UniqueIdentifierAgreement], r.ReasonCodes);
+        Assert.Equal([ReasonCodes.DirectMatchOnDocument, UniqueIdentifierAgreement], r.ReasonCodes);
     }
 }

@@ -22,7 +22,7 @@ internal sealed class StageCounts(bool held)
         var gold = ReferenceStage.Of(d.Events.Where(e => p.Mentions.Contains(e.Mention) && !e.Labels.Contains("prior")).SelectMany(e => e.Labels));
         var profile = MeasurementProfile.For(p.Mentions);
         var reading = llm.Read(classifier, (d.Name, p.Id), new([d.Text], profile.Names));
-        var c = SourceConditions.Determine(new(profile, false, ListFlags.None), reading, DateOnly.FromDateTime(DateTime.UtcNow)).Single();
+        var c = SourceConditions.Determine(new(profile, ListFlags.None), reading, DateOnly.FromDateTime(DateTime.UtcNow)).Single();
         var readers = c.StageReaders ?? [];
         string Of(string r) => readers.FirstOrDefault(x => x.Reader == r)?.Stage?.ToString() ?? "-";
         string ru = Of("rules"), cl = Of("classifier"), ll = Of("llm"), vo = c.LegalStage.ToString();

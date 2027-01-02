@@ -120,7 +120,6 @@ public class NewsModelCaseTests : ServiceTestBase
     {
         r.CaseResult,
         r.Result,
-        r.Quality,
         Explanation = r.Explanation! with { Alerts = [.. r.Explanation.Alerts.Select(h => h with { NewsDigests = [.. h.NewsDigests.Select(d => d with { Model = null })] })] },
         Lineage = r.Lineage! with { NewsModelVersion = null },
     });

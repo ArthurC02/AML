@@ -65,7 +65,6 @@ resource "google_cloud_run_v2_service" "search" {
           GoogleCloud__Tasks__JudgmentQueue  = google_cloud_tasks_queue.judgments.name
           GoogleCloud__Tasks__Url            = google_cloud_run_v2_service.acquisition.uri
           GoogleCloud__Tasks__ServiceAccount = local.emails["task"]
-          GoogleCloud__Tasks__MaxAttempts    = tostring(local.task_attempts)
           Search__Provider                   = "vertex"
           Search__Vertex__Model              = var.vertex_model
           Search__Vertex__Location           = var.vertex_location

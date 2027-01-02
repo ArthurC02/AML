@@ -1,9 +1,11 @@
 $UnitTimeLimit = 0.2
 $UnitTimeReruns = 3
 
+function Read-TestCases([string]$file) { ([xml](Get-Content -Raw -Encoding UTF8 $file)).assemblies.assembly.collection.test | Where-Object { $_ } }
+
 function Get-SlowUnitCases([string[]]$resultFiles) {
   foreach ($file in $resultFiles) {
-    $tests = @(([xml](Get-Content -Raw -Encoding UTF8 $file)).assemblies.assembly.collection.test)
+    $tests = @(Read-TestCases $file)
     $tests | Where-Object {
       [double]$_.time -gt $UnitTimeLimit -and @($_.traits.trait | Where-Object { $_.name -eq 'Kind' -and $_.value -eq 'Unit' }).Count -gt 0
     } | ForEach-Object { [pscustomobject]@{ Class = $_.type; Name = $_.name; Seconds = [double]$_.time; Warm = 'not run'; State = 'slow' } }
@@ -18,7 +20,7 @@ function Get-WarmRun([string]$testDll, [string]$workDir, [string[]]$classes) {
   finally { Remove-Item Env:AML_UNIT_WARM_UP }
   $results = @{}
   if (-not (Test-Path $xml)) { return $results }
-  @(([xml](Get-Content -Raw -Encoding UTF8 $xml)).assemblies.assembly.collection.test) | Where-Object { $_ } | ForEach-Object { $results[$_.name] = $_ }
+  Read-TestCases $xml | ForEach-Object { $results[$_.name] = $_ }
   Remove-Item $xml
   return $results
 }

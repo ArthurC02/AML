@@ -4,7 +4,7 @@ using System.Text.Json;
 using Aml.MatchEval;
 
 CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
-const string usage = "Aml.MatchEval decide|search|fuzzy|case|news-urls|bank-agreement|opendata|case-load|case-answers|fs-train|sweep|entity-match|selfcheck [key=value ...] [out=<directory>]";
+const string usage = "Aml.MatchEval decide|case|news-urls|bank-agreement|opendata|case-load|case-answers|fs-train|sweep|entity-match|selfcheck [key=value ...] [out=<directory>]";
 if (args is [] or ["--help"])
 {
     Console.WriteLine(usage);
@@ -23,8 +23,6 @@ try
         "entity-match" => ["pairs", "seed", "table"],
         "fs-train" => ["cases", "profiles", "trainingSeeds", "calibrationSeeds", "testSeeds", "minimum", "version", "text"],
         "decide" => ["set", "seed"],
-        "search" => ["profiles", "targets", "top", "seed"],
-        "fuzzy" => ["top", "seed", "set"],
         "case" => ["dir", "asOf"],
         "news-urls" => ["dir"],
         "bank-agreement" => ["dir", "asOf", "nameFrequency", "parameters"],
@@ -82,9 +80,6 @@ try
         case "case-load":
         case "case-answers":
             result = await SecondExperiment.RunAsync(options, command == "case-answers", collect: null, cancel.Token);
-            break;
-        case "search":
-            result = SearchMeasure.Run(options);
             break;
         case "opendata":
             result = await OpenData.RunAsync(options, cancel.Token);

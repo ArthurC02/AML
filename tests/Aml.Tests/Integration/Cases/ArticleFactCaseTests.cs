@@ -37,7 +37,6 @@ public sealed class ArticleFactCaseTests : ServiceTestBase
     {
         r.CaseResult,
         r.Result,
-        r.Quality,
         r.Lineage,
         Explanation = r.Explanation with { Alerts = [.. r.Explanation.Alerts.Select(a => a with { NewsDigests = [.. a.NewsDigests.Select(d => d with { ArticleFacts = null })] })] },
     }, AmlJson.Options);

@@ -76,10 +76,12 @@ The rules find most events of an article but seldom say whose they are; the mode
 
 - Suggested is the Profile person, for an event `UNRESOLVED` by the rules, when the model lists **the same type and the same certainty** for that person and its quote is the event's sentence: one of the two quotes holds the other.
 - A suggestion is never told as the person's: the lines on the person, the offences and the dates read as they do without the model. It stands first in the gist (P12), beside the up to three other events to be checked and not counted among them, and with a sum to be checked (P13).
-- No suggestion when the rules give the person the same step themselves, when the sentence speaks of another case (`CorrectionText.OtherCase`), when the model takes the Profile person for anything but a suspect or the rules give that person another role, or when the sentence names another person, found by either reader, officials apart.
+- No suggestion when the rules give the person the same step themselves, when the sentence speaks of another case (`CorrectionText.OtherCase`), when the model takes the Profile person for anything but a suspect or the rules give that person another role, or when the sentence names another party: another person, found by either reader, officials apart, or a firm named after the Profile person (王大明公司遭搜索，王大明被判罰金: the search stays to be checked, without a suggestion).
 - It can still be wrong: the person meant may be named in the sentence before, or found by neither reader.
 - Left out, because measured too often wrong: a model event in another state than the rules', and one the rules do not read at all. The second is told only where the rules read no event in the article, as the model's addition.
 - No model, no answer or no name of the Profile person in the text: no suggestion. Unsetting `NewsModels:Directory` turns it off with the other news models.
+
+**Firms named after people.** Compared with `241012bd`, allowing a space before the firm suffix and withholding suggestions in a sentence naming that firm removed the last wrong personal conviction and one wrong search suggestion in 20 invented Cases. All five supported convictions remained. Review passages rose from 12 to 13. On 13 pseudonymised excerpts from nine domains, both versions kept 11 of 13 agreed Profile links (seven of eight convictions and four of five criminal fines), no wrong links for these two steps and five review passages. Case decisions held across both sets. The sentence guard can withhold a useful suggestion for another step. Neither set measures prevalence or time saved.
 
 ## Article facts
 

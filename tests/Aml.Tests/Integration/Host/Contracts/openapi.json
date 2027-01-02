@@ -2300,86 +2300,6 @@
           }
         }
       },
-      "AnalysisQuality": {
-        "required": [
-          "alerts",
-          "comparisonCells",
-          "missingCells",
-          "uncertainCells",
-          "conflictCells",
-          "notEvaluatedProfiles",
-          "findingCounts"
-        ],
-        "type": "object",
-        "properties": {
-          "alerts": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
-            "description": "警示數",
-            "format": "int32"
-          },
-          "comparisonCells": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
-            "description": "比對格數（每個警示 9 格）",
-            "format": "int32"
-          },
-          "missingCells": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
-            "description": "無資料（SUBJECT_MISSING、PROFILE_MISSING）的格數",
-            "format": "int32"
-          },
-          "uncertainCells": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
-            "description": "無法判定（UNCERTAIN）的格數",
-            "format": "int32"
-          },
-          "conflictCells": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
-            "description": "不一致（CONFLICT）的格數",
-            "format": "int32"
-          },
-          "notEvaluatedProfiles": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
-            "description": "無法評估的名單數",
-            "format": "int32"
-          },
-          "findingCounts": {
-            "type": "object",
-            "additionalProperties": {
-              "pattern": "^-?(?:0|[1-9]\\d*)$",
-              "type": [
-                "integer",
-                "string"
-              ],
-              "format": "int32"
-            },
-            "description": "資料品質 finding 依代碼計數（每個警示計一次）"
-          }
-        }
-      },
       "AnalysisRecord": {
         "required": [
           "caseId",
@@ -2387,7 +2307,6 @@
           "result",
           "explanation",
           "lineage",
-          "quality",
           "createdAt"
         ],
         "type": "object",
@@ -2416,10 +2335,6 @@
           "lineage": {
             "description": "沿革：輸入檔、名單版本與規則版本",
             "$ref": "#/components/schemas/AnalysisLineage"
-          },
-          "quality": {
-            "description": "資料品質指標",
-            "$ref": "#/components/schemas/AnalysisQuality"
           },
           "createdAt": {
             "type": "string",

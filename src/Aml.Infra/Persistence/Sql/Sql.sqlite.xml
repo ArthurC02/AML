@@ -159,23 +159,6 @@
       ]]></sql>
     </statement>
 
-    <statement id="Case.InsertQuality" kind="Insert">
-      <description>Data quality of one revision.</description>
-      <sql><![CDATA[
-        INSERT INTO analysis_quality (case_id, revision, alerts, comparison_cells, missing_cells, uncertain_cells, conflict_cells, not_evaluated, findings_json)
-        VALUES (@caseId, @revision, @alerts, @comparisonCells, @missingCells, @uncertainCells, @conflictCells, @notEvaluated, @findingsJson)
-      ]]></sql>
-    </statement>
-
-    <statement id="Case.GetQuality" kind="Select">
-      <description>Data quality of one revision.</description>
-      <sql><![CDATA[
-        SELECT q.alerts, q.comparison_cells, q.missing_cells, q.uncertain_cells, q.conflict_cells, q.not_evaluated, q.findings_json
-        FROM analysis_quality q
-        WHERE q.case_id = @caseId AND q.revision = @revision
-      ]]></sql>
-    </statement>
-
     <statement id="Case.InsertInput" kind="Insert">
       <description>Store the input files of one analysis revision.</description>
       <sql><![CDATA[

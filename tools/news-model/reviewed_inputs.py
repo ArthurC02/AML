@@ -1,4 +1,3 @@
-import hashlib
 import json
 from collections import Counter
 from pathlib import Path
@@ -6,11 +5,7 @@ from pathlib import Path
 import torch
 import train_ev as ev
 from event_supervision import inspect_supervision
-
-
-def sha(path):
-    with Path(path).open("rb") as source:
-        return hashlib.file_digest(source, "sha256").hexdigest()
+from file_sha import sha
 
 
 def training_loss(logits, targets, case_only, case_heads, unknown=None):

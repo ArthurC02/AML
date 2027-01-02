@@ -24,7 +24,7 @@ public class SeveralNewsItemsTests
     private const string NoStage = "張文華出席公司活動。";
 
     private static SourceCondition Adverse(string[] news, params IStageReader[] readers) =>
-        Assert.Single(SourceConditions.Determine(new(Profile, false, ListFlags.None), NewsStageReading.Read(news, Profile.Names, readers), TestDates.AsOf), c => c.Type == ListType.AdverseMedia);
+        Assert.Single(SourceConditions.Determine(new(Profile, ListFlags.None), NewsStageReading.Read(news, Profile.Names, readers), TestDates.AsOf), c => c.Type == ListType.AdverseMedia);
 
     [Theory]
     [InlineData(new[] { Indicts, Indicts }, LegalStage.Indicted, new string[0])]

@@ -41,7 +41,7 @@ internal sealed class AnswerCoverage(INewsModel inner) : INewsModel
     private static Dictionary<string, Support> Classify(NewsModelReadout readout,
         List<(string Form, string Sentence, string Label)> rows, out Support fallback)
     {
-        var forms = readout.Entities.SelectMany(e => e.OtherForms.Append(e.Name).Distinct()
+        var forms = readout.Entities.SelectMany(e => NewsGate.Forms(e)
             .Select(f => (Form: f, Owner: e))).ToLookup(x => x.Form, x => x.Owner);
         var result = new Dictionary<string, Support>();
         fallback = readout.Entities.Any(e => e.ProfileName) ? Support.NoStrong : Support.NoProfile;

@@ -60,6 +60,27 @@ public class EventOwnerTests
         Assert.All(NewsDigests.ReadDigest(new(news), ["王大明"]).Events, e => Assert.Null(e.Actor));
 
     [Theory]
+    [InlineData("王大明公司被判罰金一萬元。", "")]
+    [InlineData("王大明有限公司被判罰金一萬元。", "")]
+    [InlineData("王大明股份有限公司遭起訴。", "")]
+    [InlineData("王大明有限责任公司遭起诉。", "")]
+    [InlineData("王大明 公司被判罰金一萬元。", "")]
+    [InlineData("王大明　有限公司被判罚金一万元。", "")]
+    [InlineData("王大明公司負責人王大明被判罰金一萬元。", "王大明")]
+    [InlineData("王大明律師事務所遭起訴。", "")]
+    [InlineData("王大明公司涉嫌逃稅，一審遭判處罰金一萬元。", "|")]
+    [InlineData("檢方起訴王大明公司。", "")]
+    [InlineData("法院判處王大明公司罰金一萬元。", "|")]
+    [InlineData("王大明公司負責人被判處有期徒刑三年。", "")]
+    [InlineData("王大明公司負責人李小文被判罰金一萬元。", "李小文")]
+    [InlineData("王大明公司負責人王大明遭起訴。", "王大明")]
+    [InlineData("王大明公司遭搜索，王大明遭起訴。", "|王大明")]
+    [InlineData("王大明被判罰金一萬元。", "王大明")]
+    [InlineData("王大明、李小文被判罰金一萬元。", "王大明|李小文")]
+    public void A_firm_named_after_a_person_is_not_the_person(string news, string actors) =>
+        Assert.Equal(actors, string.Join("|", NewsDigests.ReadDigest(new(news), ["王大明"]).Events.Select(e => e.Actor ?? "")));
+
+    [Theory]
     [InlineData("王大明昨到法院替兒子繳納十萬元交保金。")]
     [InlineData("王大明昨到法院替儿子缴纳十万元交保金。")]
     [InlineData("王大明幫朋友繳納五萬元保釋金。")]

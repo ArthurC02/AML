@@ -59,7 +59,7 @@ internal sealed class PersonRecordDecision
         string[] death = NameBirth is not null && pair.Candidate.Kept.DiedBeforeAccountOpening() ? [ReasonCodes.DeathBeforeAccountOpening] : [];
         List<string> reasons = [.. Stage3Table.Reasons(pair, outcome).Union([.. DirectDocumentMatch.HeldBackBy(pair), .. NotesBirthCode(), .. death])];
         if (!pair.Candidate.Kept.HasDirectIdentifierOnBothSides()) reasons.Add(ReasonCodes.NoBilateralDirectIdentifier);
-        if (NameBirth is { Verdict: DirectNameBirthMatch.Verdict.Common }) reasons.Add(DirectNameBirthMatch.CommonName);
+        if (NameBirth is { Verdict: DirectNameBirthMatch.Verdict.Common }) reasons.Add(ReasonCodes.CommonNameNoDirectMatch);
         var stage3 = IdentityResult.AtStage3(Shown, outcome.Row, reasons);
         return pair.BlocksMatch() ? stage3 : stage3.WithNothingAgainst();
     }
@@ -72,7 +72,7 @@ internal sealed class PersonRecordDecision
         var reached = weighed.MatchHolds();
         if (reached && NameBirth is null && !onFirstOfJanuary) return stage3.MatchedByWeight(weighed.Weight);
         var refused = reached && (onFirstOfJanuary || NameBirth is { Verdict: DirectNameBirthMatch.Verdict.Declined });
-        var noted = stage3.Noting([.. refused ? [DirectNameBirthMatch.NotMet] : Array.Empty<string>(), .. pair.NotesGaps]);
+        var noted = stage3.Noting([.. refused ? [ReasonCodes.DirectNameBirthNotMet] : Array.Empty<string>(), .. pair.NotesGaps]);
         return weighed.NoMatchHolds() ? noted.ExcludedByWeight(weighed.Weight) : Undecided(noted, weighed);
     }
 

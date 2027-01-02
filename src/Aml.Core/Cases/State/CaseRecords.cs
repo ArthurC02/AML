@@ -69,7 +69,6 @@ public sealed record AnalysisRecord(
     [property: Description("分析結果")] CaseAnalysis Result,
     [property: Description("解釋")] CaseExplanation Explanation,
     [property: Description("沿革：輸入檔、名單版本與規則版本")] AnalysisLineage Lineage,
-    [property: Description("資料品質指標")] AnalysisQuality Quality,
     [property: Description("分析時間")] DateTimeOffset CreatedAt)
 {
     [Description("案件層級結果")]

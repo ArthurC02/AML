@@ -57,14 +57,4 @@ public class OrganisationNamesTests
         var compared = OrganisationNames.Compare(subject.Split('|'), firm.Split('|'));
         Assert.Equal((Enum.Parse<OrganisationNameLevel>(level), stemLength), (compared.Level, compared.StemLength));
     }
-
-    [Theory]
-    [InlineData("宏遠投資公司|鼎盛資產管理股份有限公司", "鼎盛資產管理股份有限公司|鼎盛公司", "鼎盛資產管理股份有限公司", "鼎盛資產管理股份有限公司")]
-    [InlineData("鼎盛公司|鼎盛華興公司", "宏遠投資公司|鼎盛有限公司|鼎盛華興有限公司", "鼎盛華興公司", "鼎盛華興有限公司")]
-    [InlineData("鼎盛資產管理股份有限公司", "宏遠投資股份有限公司", null, null)]
-    public void An_agreement_names_the_forms_it_rests_on(string subject, string firm, string? subjectForm, string? firmForm)
-    {
-        var compared = OrganisationNames.Compare(subject.Split('|'), firm.Split('|'));
-        Assert.Equal((subjectForm, firmForm), (compared.SubjectForm, compared.ProfileForm));
-    }
 }

@@ -2,7 +2,6 @@ using Aml.Core.Cases;
 using Aml.Core.Cases.Assessment;
 using Aml.Core.Cases.State;
 using Aml.Core.IdentityAdjudication;
-using Aml.Core.IdentityAdjudication.DirectMatches;
 using Aml.Core.PartiesAndLists.Retrieval;
 using Aml.Core.SharedKernel;
 using Aml.Infra.Cases.Txt;
@@ -38,7 +37,7 @@ public sealed class ListSearchCaseTests : ServiceTestBase
         var a = await LatestAsync(c.CaseId);
         var alert = Assert.Single(a.Result.Alerts);
         Assert.Equal(("DJ:701", 0, IdentityDecision.Match), (alert.Profile.ProfileKey.ToString(), alert.CandidateRows, alert.Identity.Decision));
-        Assert.Contains(DirectDocumentMatch.Reason, alert.Identity.ReasonCodes);
+        Assert.Contains(ReasonCodes.DirectMatchOnDocument, alert.Identity.ReasonCodes);
         Assert.Equal([("DJ:701", ProfileIndex.Document)], a.Result.Retrieved!.Select(r => (r.ProfileKey.ToString(), r.Route)));
         Assert.Equal(ScreeningAssessment.Hit, a.CaseResult);
     }

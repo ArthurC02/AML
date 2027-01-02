@@ -29,7 +29,7 @@ internal static partial class IdentifiersBeforeName
         return WithoutPossessive(text.Part(0, m.Index));
     }
 
-    private static WrittenText WithoutPossessive(WrittenText run) => run.Part(0, run.Read.TrimEnd(IdentifierWords.Possessive).Length);
+    private static WrittenText WithoutPossessive(WrittenText run) => run.Part(0, run.Read.TrimEnd(Possessive[0]).Length);
 
     private static readonly SearchValues<char> ClauseBreaks = SearchValues.Create(TextCharacters.CjkSentenceOrLineEnds + "，,、「」『』（）()：:");
 

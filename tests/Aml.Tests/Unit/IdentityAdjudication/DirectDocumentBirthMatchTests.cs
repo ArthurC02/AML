@@ -16,8 +16,8 @@ namespace Aml.Tests.Unit.IdentityAdjudication;
 [Unit(typeof(DirectDocumentBirthMatch), Rule = "direct-matches.md#direct-identification-and-birth-match")]
 public class DirectDocumentBirthMatchTests
 {
-    private const string Rule = DirectDocumentBirthMatch.Reason;
-    private const string ByName = DirectDocumentMatch.Reason;
+    private const string Rule = ReasonCodes.DirectMatchOnDocumentAndBirth;
+    private const string ByName = ReasonCodes.DirectMatchOnDocument;
     private const string Roman = "Juan Yen-Cheng";
     private const int Row2 = Stage3Rows.UniqueIdentifier;
     private const int Row5 = Stage3Rows.PartialSupport;

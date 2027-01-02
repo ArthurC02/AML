@@ -12,10 +12,6 @@ namespace Aml.Tests.Unit.Cases;
 [Unit(typeof(AssessmentPolicy), typeof(ResultLabels), typeof(Alert), typeof(RevisionChanges))]
 public class ScreeningTests
 {
-    [Fact]
-    public void Combination_matrix() =>
-        Assert.All(CombinationMatrix.Table, cell => Assert.Equal(cell.Pair, AssessmentPolicy.Combine(cell.Condition, cell.Identity)));
-
     [Theory]
     [InlineData(ScreeningAssessment.Review, Leaning.TowardNoMatch, "不符合（待審核）")]
     [InlineData(ScreeningAssessment.Review, Leaning.TowardMatch, "符合（待審核）")]

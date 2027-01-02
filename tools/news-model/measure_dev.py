@@ -24,15 +24,11 @@ sys.path.insert(0, str(Path(__file__).parent))
 
 
 from ner_metrics import decode_bio, metrics, ner
+from file_sha import sha as sha256
 
 
 def passes_target(score):
     return 2 * score["tp"] > 9 * (score["fp"] + score["fn"])
-
-
-def sha256(path):
-    with path.open("rb") as source:
-        return hashlib.file_digest(source, "sha256").hexdigest()
 
 
 def check_event_config(directory):

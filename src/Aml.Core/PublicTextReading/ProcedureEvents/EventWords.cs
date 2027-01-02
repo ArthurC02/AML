@@ -21,7 +21,6 @@ internal static class EventWords
     public const string DetentionRequest = "聲押";
     public const string Request = "聲請";
     public const string RequestWords = $"{Request}|{DetentionRequest}|提請|報請|呈請";
-    public const string Pronounced = "宣判";
     public const string Whether = "是否";
     public const string NotNecessarily = "未必";
     public const string NotRuledOut = "不排除";

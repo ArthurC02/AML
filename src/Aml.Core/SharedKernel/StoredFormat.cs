@@ -2,5 +2,5 @@ namespace Aml.Core.SharedKernel;
 
 public static class StoredFormat
 {
-    public const int Version = 31;
+    public const int Version = 32;
 }

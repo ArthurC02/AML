@@ -9,7 +9,7 @@ It depends on [case and explanation](../../domain/case-and-explanation.md); the 
 - Block A's rows are the alert's `comparison` rows, nine in the same order.
 - In block C a list source and the page read from the same address are one block that cites both.
 - It holds names, dates of birth, masked document numbers, compared values and source titles, in one form only.
-- **Not in it**, but in the full JSON of the revision: the codes, the evidence score, every news event and model reading, the changes from the previous revision, lineage and quality.
+- **Not in it**, but in the full JSON of the revision: the codes, the evidence score, every news event and model reading, the changes from the previous revision and lineage.
 
 ## Answers
 

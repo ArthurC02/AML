@@ -14,9 +14,7 @@ public enum OrganisationNameLevel { Full, Stem, ShortStem, Different, CrossScrip
 
 public sealed record OrganisationNameComparison(
     [property: Description("比對層級")] OrganisationNameLevel Level,
-    [property: Description("相同名稱主體的字數（STEM、SHORT_STEM）")] int? StemLength = null,
-    [property: Description("受檢對象相符的名稱寫法")][property: Sensitivity(Sensitivity.Personal)] string? SubjectForm = null,
-    [property: Description("名單相符的名稱寫法")][property: Sensitivity(Sensitivity.Personal)] string? ProfileForm = null)
+    [property: Description("相同名稱主體的字數（STEM、SHORT_STEM）")] int? StemLength = null)
 {
     public bool Agrees => Level is OrganisationNameLevel.Full or OrganisationNameLevel.Stem or OrganisationNameLevel.ShortStem;
 

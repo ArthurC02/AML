@@ -22,7 +22,7 @@ internal static class CaseRevisions
 
     public static AnalysisRecord First(CaseAnalysis analysis, CaseExplanation explanation) => new(new("c1"), 1, analysis, explanation,
         new AnalysisLineage([], [], "policy", "codes", StoredFormat.Version, "app", new DateOnly(2026, 12, 1), [], "weights", "score"),
-        new AnalysisQuality(0, 0, 0, 0, 0, 0, new Dictionary<string, int>()), T0);
+        T0);
 
     public static Task<bool> AcceptAsync(this ICaseStore store, CaseRecord basis, AnalysisRecord analysis, CancellationToken ct, IReadOnlyDictionary<string, string>? files = null) =>
         store.AcceptAnalysisAsync(basis.Accept(analysis), analysis, new(files ?? new Dictionary<string, string>()), ct);

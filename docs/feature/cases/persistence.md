@@ -21,7 +21,6 @@ The platform in the cloud stores elsewhere: [the fact store](../platform/fact-st
 - `document.job_id` is the `FETCH_PAGE` job the page is queued under; an outcome of any other job is not stored.
 - `document.last_requested_at` is a transient page's latest request, null on a kept page. `ix_document_last_request` holds the transient pages alone and `ix_document_pending` every column the job worker's upkeep reads, because both are read in every round of the worker.
 - The status, problem and `completed_at` of `search_run` and `judgment_lookup_run` are columns beside the JSON, so that the job store fails a run in the transaction that dead-letters its job. A search's queries hold the subject's name forms, a lookup's run no name.
-- `analysis_quality` stores counts, no rate.
 
 ## Writing rules
 
@@ -38,7 +37,7 @@ The platform in the cloud stores elsewhere: [the fact store](../platform/fact-st
 What commits together, where the method's name does not say it:
 
 - `CaseStore.CreateAsync`: the Case and its first `ANALYZE_CASE`; when the Case exists, neither.
-- `CaseStore.AcceptAnalysisAsync`: the revision with its lineage and quality, its input files, the move of the Case to it and its next job; of an `ANALYZE_CASE`, also the job's completion and the Case's finish.
+- `CaseStore.AcceptAnalysisAsync`: the revision with its lineage, its input files, the move of the Case to it and its next job; of an `ANALYZE_CASE`, also the job's completion and the Case's finish.
 - `JobStore.EnqueueAsync`: the job; of a re-analysis, also the end of the analyses it replaces.
 - `ListStore.CaptureAsync`: a new Profile version, read against the current one, so that two imports of one Profile cannot both take the same version.
 - Every write that ends a job: its new state, the owners' sweeps after a dead letter and the Case's finish.

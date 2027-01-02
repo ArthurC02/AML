@@ -64,7 +64,7 @@ Labels, texts, measured sets, rows, cached answers and models are outside the re
 
 - **Colab**, through `tools/colab` (skill `colab-job`): the small models (classifier, NER, event) on a T4, Gemma 4 on an L4.
 - A job is built by `build_job.py` of `tools/news-model` or `tools/llm-stage`, or by the steps of [tools/stage-model](../../tools/stage-model/README.md). It stages only permitted inputs and no test-split input, and pins its environment in `run.sh`. Derive a job from an old one by deliberate, diffed edits. An interrupted job never passes as a completed result.
-- **A local language model:** the product posts `chat/completions` below `StageModels:LlmUrl`; for Ollama that is `http://<host>:11434/v1`, with `OLLAMA_CONTEXT_LENGTH=24576` and `StageModels:LlmReasoningEffort=none`. `tools/llm-stage/infer.py` speaks Ollama's `/api/chat` instead, and the stage figures were taken through it: parity of the two endpoints is not shown.
+- **A local language model:** the product posts `chat/completions` below `StageModels:LlmUrl`; for Ollama that is `http://<host>:11434/v1`, with `OLLAMA_CONTEXT_LENGTH=24576` and `StageModels:LlmReasoningEffort=none`. `tools/llm-stage/jobs/infer/infer.py` speaks Ollama's `/api/chat` instead, and the stage figures were taken through it: parity of the two endpoints is not shown.
 
 ## Licences
 

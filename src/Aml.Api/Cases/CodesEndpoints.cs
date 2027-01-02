@@ -12,14 +12,14 @@ internal static class CodesEndpoints
     public static void MapCodes(this IEndpointRouteBuilder app)
     {
         app.MapGet("/codes", ListCodes)
-            .WithSummary("Every code the system emits: kind, Chinese name, meaning, the rule that emits it and its document section")
-            .WithDescription("Filter with kind (IDENTITY_REASON, EVIDENCE_DETAIL, DATA_QUALITY, PROBLEM, …). A value with detail attached (SOFT_DIFFERENCE（…）, ENCODING_FALLBACK:<file>) is listed under its key. HIT and UNKNOWN serve several kinds and are listed once, under CONDITION_STATUS; another code may be listed under several kinds, once a kind.")
+            .WithSummary(CodesEndpointWords.ListCodesSummary)
+            .WithDescription(CodesEndpointWords.ListCodesDescription)
             .WithName("listCodes")
             .WithTags(Tags.ReferenceData);
 
         app.MapGet("/codes/{code}", GetCode)
-            .WithSummary("One code; a value with detail attached is looked up by its key")
-            .WithDescription("The meaning of a code found in a response: its kind, Chinese name, meaning, the rule that emits it and the document section that defines the rule in full. A code that exists under several kinds (an evidence strength's HIGH and a review priority's, say) needs kind; without it the answer is an INVALID_REQUEST problem naming the kinds.")
+            .WithSummary(CodesEndpointWords.GetCodeSummary)
+            .WithDescription(CodesEndpointWords.GetCodeDescription)
             .WithName("getCode")
             .WithTags(Tags.ReferenceData)
             .ProducesProblems(400, 404);
@@ -30,14 +30,14 @@ internal static class CodesEndpoints
     private static void MapSchemas(this IEndpointRouteBuilder app)
     {
         app.MapGet("/schemas", ListSchemas)
-            .WithSummary("Names of the published JSON Schemas and the schema version")
-            .WithDescription("The schema names of the stored records and views, and the current schemaVersion.")
+            .WithSummary(CodesEndpointWords.ListSchemasSummary)
+            .WithDescription(CodesEndpointWords.ListSchemasDescription)
             .WithName("listSchemas")
             .WithTags(Tags.ReferenceData);
 
         app.MapGet("/schemas/{name}", GetSchema)
-            .WithSummary("JSON Schema of a stored record: field descriptions, and x-sensitivity (PERSONAL, IDENTIFIER) on personal data")
-            .WithDescription("Validates or interprets a stored record or a view. x-sensitivity (personal data) is published only here, for the schemas GET /api/v1/schemas names.")
+            .WithSummary(CodesEndpointWords.GetSchemaSummary)
+            .WithDescription(CodesEndpointWords.GetSchemaDescription)
             .WithName("getSchema")
             .WithTags(Tags.ReferenceData)
             .ProducesProblems(404);

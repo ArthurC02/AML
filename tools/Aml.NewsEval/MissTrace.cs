@@ -113,7 +113,7 @@ internal sealed class MissTrace
     internal void Record(int document, NewsModelReadout result, FirstBatch batch,
         IEnumerable<(string Label, bool Historical, IEnumerable<string> Sentences)> missing)
     {
-        var forms = result.Entities.SelectMany(e => e.OtherForms.Append(e.Name).Distinct().Select(f => (Form: f, e.ProfileName)))
+        var forms = result.Entities.SelectMany(e => NewsGate.Forms(e).Select(f => (Form: f, e.ProfileName)))
             .GroupBy(x => x.Form).Where(g => g.Count() == 1 && g.First().ProfileName).Select(g => g.Key).ToHashSet();
         var rows = (batch.Rows ?? []).Where(r => forms.Contains(r.Form)).ToList();
         foreach (var (label, historical, sentences) in missing)

@@ -33,7 +33,7 @@ public class ListConditionTests
     public void Source_conditions_decision_table(FlagValue pep, FlagValue blacklist, bool isRca, string category, string? sub, string? list, string expected)
     {
         var entry = list is null ? null : new OfficialListEntry("UN", list, "Active", null);
-        var conditions = SourceConditions.Determine(Profile(category, sub, entry), isRca, null, TestDates.AsOf, Flags(pep, blacklist));
+        var conditions = SourceConditions.Determine(Profile(category, sub, entry), null, TestDates.AsOf, Flags(pep, blacklist) with { Rca = isRca ? FlagValue.Yes : FlagValue.Missing });
         Assert.Equal(expected, string.Join(",", conditions.Select(c => $"{c.Type}:{c.Status}")));
     }
 
@@ -58,12 +58,12 @@ public class ListConditionTests
     [InlineData("Relative or Close Associate (RCA)", "Spouse", "PEP_FAMILY")]
     [InlineData("Relative or Close Associate (RCA)", null, "RCA_UNCONFIRMED")]
     public void Pep_subtype_comes_from_the_subcategory(string category, string? sub, string? expected) =>
-        Assert.Equal(expected, Assert.Single(SourceConditions.Determine(Profile(category, sub), false, null, TestDates.AsOf)).PepType);
+        Assert.Equal(expected, Assert.Single(SourceConditions.Determine(Profile(category, sub), null, TestDates.AsOf)).PepType);
 
     [Fact]
     public void An_active_wanted_list_entry_does_not_confirm_a_sanction_measure()
     {
-        var wanted = SourceConditions.Determine(Profile("Sanctions Lists", list: new OfficialListEntry("MJIB", "Wanted List", "Active", null)), false, null, TestDates.AsOf)
+        var wanted = SourceConditions.Determine(Profile("Sanctions Lists", list: new OfficialListEntry("MJIB", "Wanted List", "Active", null)), null, TestDates.AsOf)
             .Single(c => c.Type == ListType.Sanction);
         Assert.Equal(ConditionStatus.Unknown, wanted.Status);
         Assert.Contains(SourceConditions.SanctionMeasureNotConfirmed, wanted.ReasonCodes);

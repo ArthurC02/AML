@@ -35,18 +35,13 @@ internal sealed class KycScore(double threshold)
 
     public void Run(List<Doc> docs, Func<Doc, INewsModel> modelFor, string split, string labelRoot, string? countsFile)
     {
-        string[] directories = split switch
-        {
-            "dev" => ["v6/ver", "v6/npa/fin", "v7/ver", "review-current/fix"],
-            "dev2" => ["v10/ver"],
-            _ => throw new ArgumentException("Choose dev or dev2")
-        };
+        var directories = NewsGate.Sources(split);
         Validate(docs, threshold);
         List<string>? documentCounts = countsFile is null ? null : [];
         foreach (var doc in docs)
         {
             var model = modelFor(doc);
-            var file = directories.Select(dir => Path.Combine(labelRoot, dir, doc.Name + ".json")).Last(File.Exists);
+            var file = directories.Select(dir => Path.Combine(labelRoot, dir, doc.Name + ".json")).First(File.Exists);
             using var json = JsonDocument.Parse(File.ReadAllText(file));
             var labels = json.RootElement;
             Score(doc, model, labels, documentCounts);
@@ -80,7 +75,7 @@ internal sealed class KycScore(double threshold)
     private void Score(Doc doc, INewsModel model, JsonElement labels, List<string>? documentCounts)
     {
         var owners = new Dictionary<string, Owner>();
-        foreach (var party in Both(labels)) Merge(owners, party);
+        foreach (var party in NewsGate.Parties(labels)) Merge(owners, party);
         var gold = new HashSet<Fact>();
         var undetermined = new HashSet<Fact>();
         var pred = new HashSet<Fact>();
@@ -95,8 +90,6 @@ internal sealed class KycScore(double threshold)
         foreach (var fact in gold.Union(pred))
             Add(fact, gold.Contains(fact), pred.Contains(fact));
     }
-    private static IEnumerable<JsonElement> Both(JsonElement row) =>
-        row.GetProperty("persons").EnumerateArray().Concat(row.GetProperty("orgs").EnumerateArray());
     private static void Merge(Dictionary<string, Owner> owners, JsonElement party)
     {
         var id = party.GetProperty("id").GetString()!;
@@ -115,7 +108,7 @@ internal sealed class KycScore(double threshold)
         var certainty = ev.GetProperty("certainty").GetString()!;
         var target = ev.TryGetProperty("undetermined", out var uncertain) && uncertain.GetBoolean()
             ? undetermined : gold;
-        foreach (var who in Both(ev))
+        foreach (var who in NewsGate.Parties(ev))
             target.Add(Event(owners[who.GetString()!].Id, type, certainty));
     }
     private void ReadProfile(Doc doc, INewsModel model, Owner owner, HashSet<Fact> gold, HashSet<Fact> pred)

@@ -8,6 +8,7 @@ using Aml.Core.SharedKernel.Ids;
 using Aml.Core.SharedKernel.TextCleaning;
 using Aml.Hosting.Host;
 using Aml.Hosting.PublicTextReading;
+using Aml.Infra.PublicTextReading.Platform;
 using Aml.Platform.Host;
 using Aml.Services.Jobs;
 using Aml.Services.PublicTextReading.Documents;
@@ -40,7 +41,7 @@ internal static partial class ReadingsEndpoints
         .WithSummary("Read the stage and the digests of the news attached to list Profiles and received-page persons, streamed an item a line as it is read")
         .WithDescription(Description)
         .ProducesBodyProblems()
-        .WithName("readText")
+        .WithName(PlatformNewsStageReadings.ReadText)
         .WithTags(Tag);
 
     private static readonly string Description = "Use it to read texts already in hand, as of a list Profile's news, for the persons named; readUrls takes a page by its URL. Each item is one Profile's news texts, in file order, the Profile's names, optionally each text's publication date (publishedOn, null where "

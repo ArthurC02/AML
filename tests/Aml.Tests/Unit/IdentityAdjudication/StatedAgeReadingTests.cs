@@ -35,7 +35,6 @@ public class StatedAgeReadingTests
         var news = News("張文華（30歲）涉嫌詐欺。", On);
         var r = IdentityDecisionPolicy.Decide(Customer(), p, news);
         Assert.Equal((null, 1, AgeDifferenceAtReport), (r.HardConflict, r.Stage3Row, r.Evidence[EvidenceGroup.StatedAge].Detail));
-        Assert.False(StatedAgeCheck.Concludes(Customer(), p, PairTexts.Items(Customer(), p, [news])));
     }
 
     [Theory]

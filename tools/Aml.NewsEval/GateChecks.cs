@@ -8,9 +8,6 @@ internal static partial class NewsGate
         FamilyComparison.SelfTest();
         DiversitySelfTest();
         FreshAnswers.SelfTest();
-        ContextProbe.SelfTest();
-        EvidenceOrderCheck.Run();
-        EvidenceProbe.SelfTest();
         AnswerCoverage.SelfTest();
         MissTrace.SelfTest();
         CheckMissingKeys();

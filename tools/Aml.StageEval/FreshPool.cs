@@ -124,7 +124,7 @@ internal static class FreshPool
         {
             var profile = MeasurementProfile.For(person.Forms);
             var reading = replay.Read(stage, (doc.Doc, person.Id), new([doc.Text], profile.Names));
-            var readers = SourceConditions.Determine(new(profile, false, ListFlags.None), reading, DateOnly.FromDateTime(DateTime.UtcNow)).Single().StageReaders;
+            var readers = SourceConditions.Determine(new(profile, ListFlags.None), reading, DateOnly.FromDateTime(DateTime.UtcNow)).Single().StageReaders;
             string Of(string name) => readers?.FirstOrDefault(r => r.Reader == name)?.Stage?.ToString() ?? "MISSING";
             rows.Add(string.Join('\t', doc.Doc, person.Id, Of("rules"), Of("classifier"), Of("llm")));
         }

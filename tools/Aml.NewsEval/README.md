@@ -37,20 +37,10 @@ Pass `wi07` after the project separator. Keep held-back data closed. Invalid opt
 | selftest | Invented cases without a model |
 | bare wi07 / live | Cached readings / fresh ONNX readings on the same development sets |
 | parity | Compare live readings with cached outputs |
-| compare | Compare production readings with the reuse control |
 | families | Compare by case family using `wi07-465/fam.json` under measurements |
 | diversity | Use the same family assignment to examine ownership, wording or missing evidence |
 | trace | Locate missed Profile events |
 | coverage | Check development coverage |
-| evidence | Check procedure evidence |
-| order | Rank existing quotes from a local UTF-8 JSON Lines file. No event decision changes. |
-
 Keep exported diversity manifests private. Never send them to blind readers. Shared rows can support several keys, so review them together and do not add family counts across views. Cite the original sentence, never a joined query.
 
 Agreement on reused development sets cannot establish generalisation. Confirm rights for the full training corpus before release.
-
-Example input for `wi07 order <file>`
-
-```json
-{"Route":"profile","Input":{"Text":"甲聲請。法院駁回。","Name":"甲","Terms":["羈押","聲押","駁回"]},"Start":4,"End":9}
-```

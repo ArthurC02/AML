@@ -2,6 +2,7 @@ using Aml.Contracts.PublicTextReading;
 using Aml.Core.PublicTextReading.Lookups;
 using Aml.Core.SharedKernel.Ids;
 using Aml.Hosting.Host;
+using Aml.Infra.PublicTextReading.Platform;
 using Aml.Platform.Host;
 using Aml.Services.Ports;
 using Aml.Services.PublicTextReading.Lookups;
@@ -55,7 +56,7 @@ public static class LookupsEndpoints
         .WithSummary("Look up the persons of the public documents the platform holds by name; nothing of the request kept")
         .WithDescription(Description)
         .ProducesBodyProblems(StatusCodes.Status422UnprocessableEntity, StatusCodes.Status503ServiceUnavailable)
-        .WithName("lookupPersons")
+        .WithName(PlatformJudgmentLookup.LookupPersons)
         .WithTags(Tag)
         .WithMetadata(new RequestSizeLimitAttribute(LookupPersonsRequest.MaxBytes));
 

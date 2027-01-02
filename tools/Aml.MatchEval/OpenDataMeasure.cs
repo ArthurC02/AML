@@ -39,7 +39,7 @@ internal static partial class OpenData
             !p.Profile.Names.Intersect(profile.Names, StringComparer.OrdinalIgnoreCase).Any());
         if (profile.Names.Count > 1)
             yield return new("alias-held-out", profile, Subject(profile, profile.Names[0]), true, true);
-        foreach (var (kind, query, _) in SearchMeasure.Perturbations(profile.Names, random))
+        foreach (var (kind, query, _) in SearchVariants.Perturbations(profile.Names, random))
             yield return new(kind, profile, Subject(profile, query), true);
         if (donor is not null)
         {

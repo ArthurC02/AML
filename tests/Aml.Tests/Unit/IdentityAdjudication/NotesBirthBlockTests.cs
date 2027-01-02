@@ -1,6 +1,5 @@
 using Aml.Core.IdentityAdjudication;
 using Aml.Core.IdentityAdjudication.DecisionOrder;
-using Aml.Core.IdentityAdjudication.DirectMatches;
 using Aml.Core.IdentityAdjudication.PairEvidence;
 using Aml.Core.IdentityAdjudication.PairEvidence.Notes;
 using Aml.Core.PartiesAndLists.Parties;
@@ -68,7 +67,7 @@ public class NotesBirthBlockTests
         var p = Held(notes) with { Findings = Found.Of(findings), DatesOfBirth = profileBirth ? [Born] : [] };
         var r = IdentityDecisionPolicy.Decide(Holder, p);
         Assert.Equal(by is null ? (Match, null) : (ProbableMatch, Row2), (r.Decision, r.Stage3Row));
-        Assert.Equal(by is null ? [DirectDocumentMatch.Reason, UniqueIdentifierAgreement] : [UniqueIdentifierAgreement, by], r.ReasonCodes);
+        Assert.Equal(by is null ? [ReasonCodes.DirectMatchOnDocument, UniqueIdentifierAgreement] : [UniqueIdentifierAgreement, by], r.ReasonCodes);
         Assert.Equal(by == Findings.NotesUnparseable, r.Findings?.Contains(Findings.NotesUnparseable) == true);
 
         var without = p with { Identifications = [], DatesOfBirth = [] };

@@ -17,7 +17,7 @@ public class StageVoteConditionTests
     private static readonly SourceProfile Person = PairInputs.Listed() with { Gender = null, Citizenship = [] };
 
     private static SourceCondition Adverse(string? news, params IStageReader[] readers) =>
-        Assert.Single(SourceConditions.Determine(Person, false, news, TestDates.AsOf, stageReaders: readers), c => c.Type == ListType.AdverseMedia);
+        Assert.Single(SourceConditions.Determine(Person, news, TestDates.AsOf, stageReaders: readers), c => c.Type == ListType.AdverseMedia);
 
     [Fact]
     public void Without_stage_models_the_condition_is_the_rules_alone()

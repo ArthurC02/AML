@@ -2,6 +2,8 @@ using Aml.Core.PublicTextReading.NamedPersons;
 using Aml.Core.PublicTextReading.NewsModels;
 using Aml.Core.PublicTextReading.NewsModels.Corrections;
 using Aml.Core.PublicTextReading.ProcedureEvents;
+using Aml.Core.PublicTextReading.Sentences;
+using Aml.Core.SharedKernel.TextCleaning;
 
 namespace Aml.Core.PublicTextReading.Digest.Statements;
 
@@ -16,9 +18,13 @@ internal static class OwnerSuggestions
         var own = read.FindAll(e => e is { ProfileName: true, Party: NewsPartyRole.Suspect });
         var byTheRules = digest.Events.Where(e => e.IsOfThePerson).Select(e => (e.Type, e.Certainty)).ToHashSet();
         bool MayBeThePersons(NewsEvent told) => told.ActorBlank == NewsActorBlank.Unresolved && !byTheRules.Contains((told.Type, told.Certainty))
-            && own.Exists(e => Tells(e, told)) && !CorrectionText.OtherCase.IsMatch(told.Quote) && !NamesAnotherParty(told.Quote, digest.People, read);
+            && own.Exists(e => Tells(e, told)) && !CorrectionText.OtherCase.IsMatch(told.Quote) && !NamesAnotherParty(told.Quote, digest.People, read)
+            && !NamesFirmOf(WrittenText.ForCues(person.Name), WrittenText.ForCues(told.Quote));
         return [.. digest.Events.Select(e => MayBeThePersons(e) ? e with { SuggestedOwner = person.Name } : e)];
     }
+
+    private static bool NamesFirmOf(string person, string quote) =>
+        WordPlaces.Apart(quote, person, StringComparison.Ordinal).Any(at => OwnerForms.NamesFirm().IsMatch(quote, at + person.Length));
 
     private static bool NamesAnotherParty(string quote, IReadOnlyList<NewsPerson> people, List<NewsModelEntity> read) =>
         people.Where(p => p.Match != NewsMatch.ProfileName && p.Party != NewsPartyRole.Official).Select(p => p.Name)

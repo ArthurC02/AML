@@ -4,6 +4,12 @@ using Aml.Core.PublicTextReading.ProcedureEvents;
 
 internal static partial class NewsGate
 {
+    internal static IEnumerable<JsonElement> Parties(JsonElement row) =>
+        row.GetProperty("persons").EnumerateArray().Concat(row.GetProperty("orgs").EnumerateArray());
+
+    internal static IEnumerable<string> Forms(Aml.Core.PublicTextReading.NewsModels.NewsModelEntity entity) =>
+        entity.OtherForms.Append(entity.Name).Distinct();
+
     internal static string EventLabel(NewsModelEvent e) => e switch
     {
         { Type: NewsEventType.PriorRecord } => "prior",
@@ -90,7 +96,7 @@ internal static partial class NewsGate
             bool prior = e.TryGetProperty("prior", out var p) && p.GetBoolean();
             var sentence = unknown ? null : index?.Locate(e.GetProperty("sentence").GetString() ?? "", Text(e, "trigger"));
             var site = Review && sentence is null && index is not null ? index.Review(Text(e, "sentence"), Text(e, "trigger")) : default;
-            var facts = e.GetProperty("persons").EnumerateArray().Concat(e.GetProperty("orgs").EnumerateArray())
+            var facts = Parties(e)
                 .Select(o => o.GetString()!).Select(id => new Fact(id, roles[id], label));
             foreach (var fact in facts) Save(fact);
             void Save(Fact fact)
@@ -111,12 +117,14 @@ internal static partial class NewsGate
             var (type, certainty) = (e.GetProperty("type").GetString()!, e.GetProperty("certainty").GetString()!);
             return certainty == "Stated" ? type : $"{type}-{certainty}";
         }
+        public HashSet<string> Expected(HashSet<string> ids) => Labels(ids, Gold);
+        private static HashSet<string> Labels(HashSet<string> ids, HashSet<Fact> facts) =>
+            facts.Where(f => ids.Contains(f.Id)).Select(f => f.Label).ToHashSet();
         public Counts Profile(HashSet<string> ids, HashSet<string> predictions)
         {
             if (!ids.IsSubsetOf(roles.Keys)) throw new InvalidDataException();
-            HashSet<string> Labels(HashSet<Fact> facts) => facts.Where(f => ids.Contains(f.Id)).Select(f => f.Label).ToHashSet();
-            var expected = Labels(Gold);
-            predictions.ExceptWith(Labels(Unknown).Except(expected));
+            var expected = Expected(ids);
+            predictions.ExceptWith(Labels(ids, Unknown).Except(expected));
             return Count(expected, predictions);
         }
     }

@@ -108,7 +108,7 @@ static async Task<object> EvaluateArmAsync(CaseItem item, string arm, RunContext
     var news = new PersonNews([item.Item.Text], item.Profile.Names);
     var classified = await ctx.Classifier!.ReadAsync(news.Texts[0], news.Names, TimeSpan.MaxValue, CancellationToken.None);
     var reading = NewsStageReading.Read(news with { Answers = [[new("classifier", classified?.Stage), new("llm", answer.Stage)]] });
-    var condition = SourceConditions.Determine(new ListedProfile(item.Profile, false, ListFlags.None), reading, DateOnly.FromDateTime(DateTime.UtcNow)).Single(r => r.Type == ListType.AdverseMedia);
+    var condition = SourceConditions.Determine(new ListedProfile(item.Profile, ListFlags.None), reading, DateOnly.FromDateTime(DateTime.UtcNow)).Single(r => r.Type == ListType.AdverseMedia);
     var readers = condition.StageReaders!;
     if (readers.Count != 3 || readers.Any(r => r.Stage == null)) throw new InvalidOperationException("Missing reader");
     var decided = condition.LegalStageBasis == "STAGE_VOTE_UNANIMOUS";

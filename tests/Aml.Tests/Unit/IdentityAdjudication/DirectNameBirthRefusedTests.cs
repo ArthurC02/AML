@@ -16,9 +16,9 @@ namespace Aml.Tests.Unit.IdentityAdjudication;
 [Unit(typeof(DirectNameBirthMatch), typeof(DecisionContrast), Rule = "match-weight-rules.md#match-by-the-weight")]
 public class DirectNameBirthRefusedTests
 {
-    private const string Rule = DirectNameBirthMatch.Reason;
-    private const string NotMet = DirectNameBirthMatch.NotMet;
-    private const string Common = DirectNameBirthMatch.CommonName;
+    private const string Rule = ReasonCodes.DirectMatchOnNameAndBirth;
+    private const string NotMet = ReasonCodes.DirectNameBirthNotMet;
+    private const string Common = ReasonCodes.CommonNameNoDirectMatch;
     private static readonly IdentityRules NoWeight = IdentityRules.Weighing(NoThresholds);
     private static readonly NameFrequencyPolicy Stricter = NameFrequencyPolicy.Default.With(CountryCode.Taiwan, new NameFrequencySettings(5, 40));
 

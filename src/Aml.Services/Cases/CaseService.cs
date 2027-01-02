@@ -28,7 +28,7 @@ public sealed class CaseService(ICaseStore store, TimeProvider clock, TimeZoneIn
         var lineage = await profiles.OfAsync(gathered, analysed, ct).ConfigureAwait(false);
         explanation = explanation with { ChangesFromPreviousRevision = await ChangesSinceEffectiveRevisionAsync(basis, analysed.Analysis, ct).ConfigureAwait(false) };
         var record = new AnalysisRecord(basis.CaseId, basis.NextRevision(), analysed.Analysis, explanation,
-            lineage with { NewsModelVersion = NewsModelVersion(explanation) }, QualityOf(analysed, explanation), clock.GetUtcNow());
+            lineage with { NewsModelVersion = NewsModelVersion(explanation) }, clock.GetUtcNow());
         var accepted = await WriteAsync(basis, record, new(files, CaseWorkflowJob.After(record, workflow), write.Ends), write.BeforeWrite, ct).ConfigureAwait(false);
         Observe(record, started, activity);
         return accepted;
@@ -46,9 +46,6 @@ public sealed class CaseService(ICaseStore store, TimeProvider clock, TimeZoneIn
 
     private static string? NewsModelVersion(CaseExplanation explanation) =>
         explanation.Alerts.SelectMany(alert => alert.NewsDigests).Select(digest => digest.Model?.Version).FirstOrDefault(v => v is not null);
-
-    private static AnalysisQuality QualityOf(AnalysedCase analysed, CaseExplanation explanation) =>
-        AnalysisQuality.Of(explanation.Alerts, analysed.Input.Subject.Findings, analysed.Analysis.NotEvaluatedProfiles.Count);
 
     private static void Observe(AnalysisRecord record, long started, Activity? activity)
     {

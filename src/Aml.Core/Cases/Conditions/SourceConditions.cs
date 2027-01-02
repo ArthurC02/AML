@@ -92,7 +92,7 @@ public static class SourceConditions
     {
         if (mapped.Contains(ListType.Rca) && listed.Flags.Rca == FlagValue.No)
             decided.Add(new(ListType.Rca, ConditionStatus.Unknown, ConditionBasis.Flag, FlagCategoryConflict));
-        if (listed.IsRca && !decided.Any(d => d.Type == ListType.Rca)) decided.Add(new(ListType.Rca, ConditionStatus.Hit, ConditionBasis.Flag, FlagIsRca));
+        if (listed.Flags.Rca == FlagValue.Yes && !decided.Any(d => d.Type == ListType.Rca)) decided.Add(new(ListType.Rca, ConditionStatus.Hit, ConditionBasis.Flag, FlagIsRca));
     }
 
     private static SourceCondition AsDecided(SourceCondition condition, Decision d) => condition with

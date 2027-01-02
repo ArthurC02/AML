@@ -105,7 +105,7 @@ public class FlagAndCategoryTests
     [Fact]
     public void Is_rca_alone_adds_an_rca_condition()
     {
-        var c = Assert.Single(Determine(Profile(), isRca: true));
+        var c = Assert.Single(Determine(Profile(), ListFlags.None with { Rca = FlagValue.Yes }));
         Assert.Equal((ListType.Rca, Hit), (c.Type, c.Status));
         Assert.Equal([SourceConditions.FlagIsRca], c.ReasonCodes);
     }
@@ -185,6 +185,6 @@ public class FlagAndCategoryTests
 
     private static SourceProfile Profile(params SourceCategory[] categories) => ForeignProfile(categories);
 
-    private static IReadOnlyList<SourceCondition> Determine(SourceProfile p, ListFlags? flags = null, bool isRca = false) =>
-        SourceConditions.Determine(p, isRca, null, TestDates.AsOf, flags);
+    private static IReadOnlyList<SourceCondition> Determine(SourceProfile p, ListFlags? flags = null) =>
+        SourceConditions.Determine(p, null, TestDates.AsOf, flags);
 }

@@ -25,7 +25,7 @@ $xml = Join-Path ([IO.Path]::GetTempPath()) "aml-test-$([guid]::NewGuid().ToStri
 & dotnet $dll -filter $filter -noLogo -result-xml $xml
 $rc = $LASTEXITCODE
 if (-not (Test-Path $xml)) { Write-Host "FAILED: no report (exit $rc)."; exit 1 }
-$ran = @(([xml](Get-Content -Raw -Encoding UTF8 $xml)).assemblies.assembly.collection.test | Where-Object { $_ })
+$ran = @(Read-TestCases $xml)
 $fast = Test-UnitTime @($xml) $dll ([IO.Path]::GetTempPath())
 Remove-Item $xml
 

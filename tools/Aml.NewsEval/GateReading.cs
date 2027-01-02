@@ -24,40 +24,18 @@ internal static partial class NewsGate
                 this.saved = saved;
                 this.fresh = fresh;
                 baseline = fresh ?? saved ?? throw new InvalidOperationException();
-                if ((counts.evidence || counts.trace != null) && doc.TableRows is { Count: > 0 }) throw new InvalidDataException();
-                reader = counts.evidence ? new EvidenceProbe(baseline) : baseline;
-                if (counts.coverage) reader = new Original(baseline);
+                if (counts.trace != null && doc.TableRows is { Count: > 0 }) throw new InvalidDataException();
+                reader = counts.coverage ? new Original(baseline) : baseline;
             }
-            private NewsModelReadout Compare(IReadOnlyList<string> forms, NewsModelReadout actual)
+            private void Compare(IReadOnlyList<string> forms, NewsModelReadout actual)
             {
                 if (fresh is null || saved is null || doc.TableRows is { Count: > 0 }) throw new InvalidOperationException();
                 var fromCache = NewsModelReading.Read(doc.Text, forms, saved);
-                var candidate = NewsModelReading.Read(doc.Text, forms, new EvidenceProbe(fresh));
-                var cachedCandidate = NewsModelReading.Read(doc.Text, forms, new EvidenceProbe(saved));
                 if (!Same(actual, fromCache)) counts.different++;
-                if (!Same(candidate, cachedCandidate)) counts.different++;
-                counts.compared += 2;
-                return candidate;
+                counts.compared++;
             }
-            private NewsModelReadout Read(IReadOnlyList<string> names, INewsModel source)
-            {
-                var tokenizer = counts.tokenizer;
-                if (tokenizer is null) return NewsModelReading.Read(doc.Document, names, source);
-                var shared = counts.compare || counts.mode == Mode.Reuse ? new FreshAnswers(baseline, doc.Text) : null;
-                var probe = new ContextProbe(shared is null ? source : new EvidenceProbe(shared), shared ?? baseline, tokenizer);
-                var reading = NewsModelReading.Read(doc.Document, names, probe);
-                var candidate = probe.Apply(doc.Text, reading, counts.mode != Mode.Context, counts.local, shared is not null);
-                if (shared?.Unique > 1200) throw new InvalidDataException();
-                counts.cued += probe.Cued;
-                counts.exhausted += probe.Exhausted;
-                counts.tested += probe.Tested;
-                counts.positive += probe.Positive;
-                counts.localAdded += probe.Added;
-                if (!counts.compare) return candidate;
-                var current = NewsModelReading.Read(doc.Document, names, baseline);
-                counts.Changed(current, candidate);
-                return current;
-            }
+            private NewsModelReadout Read(IReadOnlyList<string> names, INewsModel source) =>
+                NewsModelReading.Read(doc.Document, names, source);
             public void Score(Reference reference, int ordinal)
             {
                 foreach (var (_, forms, ids) in Profiles(doc)) ScoreProfile(reference, forms, ids, ordinal);
@@ -76,14 +54,14 @@ internal static partial class NewsGate
                 counts.profile += currentCounts;
                 if (observed is not null && !Same(result, Read(forms, reader))) throw new InvalidDataException();
                 if (observed is not null) counts.trace!.Record(ordinal, result, observed, reference.Missing(ids, labels));
-                if (counts.parity) counts.trial += reference.Profile(ids, Labels(Compare(forms, result)));
+                if (counts.parity) Compare(forms, result);
                 if (audit is not null) counts.Coverage(audit, result, reference, ids, labels);
-                if (counts.evidence || counts.families is not null) Changes(reference, forms, ids, labels, currentCounts);
+                if (counts.families is not null) Changes(reference, forms, ids, labels, currentCounts);
                 counts.people++;
             }
             private void Changes(Reference reference, List<string> forms, HashSet<string> ids, HashSet<string> labels, Counts currentCounts)
             {
-                var original = Labels(NewsModelReading.Read(doc.Document, forms, counts.paired && !counts.compare ? reader : new Original(baseline)));
+                var original = Labels(NewsModelReading.Read(doc.Document, forms, new Original(baseline)));
                 var control = reference.Profile(ids, original);
                 var removed = original.Except(labels).ToHashSet();
                 var added = labels.Except(original).ToHashSet();

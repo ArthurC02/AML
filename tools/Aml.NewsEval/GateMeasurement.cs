@@ -1,25 +1,17 @@
 using Aml.Core.PublicTextReading.NewsModels;
-using Aml.Infra.PublicTextReading.Onnx;
 using Aml.Infra.PublicTextReading.Onnx.NewsModels;
 
 internal static partial class NewsGate
 {
-    private sealed partial class Measurement(Mode selection, OnnxNewsModel model, BertWordPiece? tokens)
+    private sealed partial class Measurement(Mode selection, OnnxNewsModel model)
     {
         private readonly Mode mode = selection;
-        private readonly BertWordPiece? tokenizer = tokens;
         private bool parity => mode == Mode.Parity;
         private bool coverage => mode == Mode.Coverage;
         private bool live => parity || mode == Mode.Live;
-        private bool compare => mode == Mode.Compare;
-        private bool local => compare || mode is Mode.Local or Mode.Reuse;
-        private bool paired => tokenizer is not null;
-        private bool evidence => mode == Mode.Evidence || paired;
         private FamilyComparison? families;
         private MissTrace? trace;
-        private Counts profile, strict, trial;
-        private int cued, exhausted, tested, positive, localAdded;
-        private int changedKeys, changedValues;
+        private Counts profile, strict;
         private int done, requested, unique, compared, different;
         private readonly HashSet<string> changed = new HashSet<string>();
         private readonly Dictionary<AnswerCoverage.Support, (int Misses, int Extras)> omitted = [];
@@ -58,11 +50,8 @@ internal static partial class NewsGate
             Console.WriteLine($"{split.Name} docs={total} profiles={people} {profile} pass={profile.Pass}");
             Console.WriteLine($"{split.Name} strict {strict} typed={typed}/{typedGold} prior={markers}/{markerGold}");
             families?.Report(split.Name, profile);
-            if (evidence || families is not null)
+            if (families is not null)
                 Console.WriteLine($"{split.Name} changedDocs={changed.Count} removedTP={losses} removedFP={fixes} addedTP={gains} addedFP={addedFalse}");
-            if (compare) Console.WriteLine($"{split.Name} vs reuse compared={compared} different={different} changedValues={changedValues} changedKeys={changedKeys}");
-            if (local && !compare)
-                Console.WriteLine($"{split.Name} local cued={cued} budget={exhausted} tested={tested} positive={positive} added={localAdded}");
             if (parity) ReportParity(split);
             if (coverage) ReportCoverage(split);
             if (trace is not null)
@@ -74,7 +63,7 @@ internal static partial class NewsGate
         }
         private void ReportParity(Split split)
         {
-            Console.WriteLine($"{split.Name} live evidence {trial} compared={compared} different={different}");
+            Console.WriteLine($"{split.Name} live vs cache compared={compared} different={different}");
             if (different != 0) throw new InvalidDataException();
         }
         private void ReportCoverage(Split split)
@@ -85,17 +74,6 @@ internal static partial class NewsGate
                 var (misses, extras) = omitted.GetValueOrDefault(support);
                 Console.WriteLine($"{split.Name} {support} FN={misses} otherStrong={extras}");
             }
-        }
-        private void Changed(NewsModelReadout current, NewsModelReadout candidate)
-        {
-            compared++;
-            if (Same(current, candidate)) return;
-            different++;
-            var events = current.Entities.SelectMany((e, i) => e.Events.Select(v => (i, v))).ToHashSet();
-            var other = candidate.Entities.SelectMany((e, i) => e.Events.Select(v => (i, v))).ToHashSet();
-            if (!events.SetEquals(other)) changedValues++;
-            if (!events.Select(x => (x.i, x.v.Type, x.v.Certainty)).ToHashSet()
-                    .SetEquals(other.Select(x => (x.i, x.v.Type, x.v.Certainty)))) changedKeys++;
         }
         private void Strict(NewsModelReadout all, Doc doc, Reference reference)
         {
@@ -110,7 +88,7 @@ internal static partial class NewsGate
         private void Coverage(AnswerCoverage audit, NewsModelReadout result, Reference reference, HashSet<string> ids, HashSet<string> labels)
         {
             var candidates = audit.Candidates(result, out var fallback);
-            var expectedKeys = reference.Gold.Where(f => ids.Contains(f.Id)).Select(f => f.Label).ToHashSet();
+            var expectedKeys = reference.Expected(ids);
             var possible = candidates.Keys.ToHashSet();
             reference.Profile(ids, possible);
             foreach (var key in expectedKeys.Union(possible).Except(labels))

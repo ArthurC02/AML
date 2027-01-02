@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Threading.RateLimiting;
 using Aml.Api.Host;
 using Aml.Core.Cases.Report;
@@ -66,7 +65,6 @@ internal static partial class CaseReportEndpoints
             if (!sinks.TryGetValue(format ?? "xlsx", out var sink))
                 return ProblemResponses.Invalid($"Unknown format '{format}'.", $"Send format={string.Join(" or format=", sinks.Keys)}.", new { parameter = "format" });
             using var activity = AmlTelemetry.Source.StartActivity("BuildCaseReport");
-            var started = Stopwatch.GetTimestamp();
             if (await storedCases.GetDetailAsync(caseId, ct) is not { } detail
                 || (revision is { } asked ? await store.GetAnalysisAsync(caseId, asked, ct) : detail.Effective) is not { } analysis)
                 return TypedResults.NotFound();
@@ -74,16 +72,9 @@ internal static partial class CaseReportEndpoints
             using var bytes = new MemoryStream();
             sink.Emit(CaseReport.Of(detail.Case, analysis, detail.Progress), bytes);
             ReportIssued(caseId.Value, analysis.Revision);
-            Measure(started, bytes.Length);
+            CaseTelemetry.Reports.Add(1);
             activity?.SetTag("aml.revision", analysis.Revision);
             return TypedResults.File(bytes.ToArray(), sink.Format.MediaType, $"case-{caseId}-revision-{analysis.Revision}.{sink.Format.Extension}");
-        }
-
-        private static void Measure(long started, long size)
-        {
-            CaseTelemetry.Reports.Add(1);
-            CaseTelemetry.ReportDuration.Record(Stopwatch.GetElapsedTime(started).TotalMilliseconds);
-            CaseTelemetry.ReportSize.Record(size);
         }
 
         [LoggerMessage(Level = LogLevel.Information, Message = "Case report issued: case {CaseId}, revision {Revision}")]

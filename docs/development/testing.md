@@ -78,8 +78,12 @@ The purpose of a test is to find defects. Expected values come from the document
 | `EntityJurisdictionSweepTests` | a registration number is compared only in a known and equal jurisdiction |
 | `NotesBirthSweepTests` | a far birth date in the Profile notes blocks a MATCH and never gives NO_MATCH |
 | `EvidenceOrderTests` | a value that turns missing, or from missing to differing, never brings a MATCH nearer; a conflict is never a MATCH, nor are name, gender and nationality alone; nothing against a pair, or a differing name alone, is never NO_MATCH |
+| `LinkedAgeSweepTests` | numbers joined by link material alone are never a certain age |
+| `LookupNarrowingSweepTests` | a lookup leaves out nobody the bank would not conclude NO_MATCH on |
+| `EnumCodesSweepTests` | every Core enum member has the code the JSON naming policy gives |
+| `TextCleaningSweepTests` | reading folds text character by character and leaves the models' input unchanged |
 
-Known break of the last one: an age written after the birth date beside a name (`1950年3月4日生，69歲`) is not read, and the unread age keeps the stated birth date from concluding. It errs toward REVIEW and no collected text writes it, so it stays.
+Known break of `EvidenceOrderTests`: an age written after the birth date beside a name (`1950年3月4日生，69歲`) is not read, and the unread age keeps the stated birth date from concluding. It errs toward REVIEW and no collected text writes it, so it stays.
 
 ## Speed and determinism
 

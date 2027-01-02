@@ -6,8 +6,6 @@ namespace Aml.Core.IdentityAdjudication.DirectMatches;
 
 internal static class DirectDocumentBirthMatch
 {
-    public const string Reason = ReasonCodes.DirectMatchOnDocumentAndBirth;
-
     internal static bool Holds(ComparedPair pair) =>
         !pair.Subject.IsEntity && pair.Evidence.IdentificationAgrees() && NameRelates(pair.Evidence.Name)
         && pair.Evidence.DateOfBirth is { Direction: Direction.Support, Status: ComparisonStatus.Exact, Strength: Strength.High }

@@ -60,6 +60,7 @@ def main():
         "models/ev-start/model.safetensors",
         "train_ev_reviewed.py",
         "reviewed_inputs.py",
+        "file_sha.py",
     )
     sources = {name: sha(name) for name in names}
     ev.OUT = "models/ev-gpu-smoke"

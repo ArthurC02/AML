@@ -42,7 +42,7 @@ internal static partial class CaseLoad
                 p = p with { Categories = [new("Official List", null)], OfficialList = new("CEC", "Election candidates", "2022", null) };
             else p = WithNews(p, truth);
             var type = list switch { "PEP" => ListType.Pep, "RCA" => ListType.Rca, "Sanction" => ListType.Sanction, "Election" => ListType.OtherOfficialList, _ => ListType.AdverseMedia };
-            var conditions = SourceConditions.Determine(new(p, row?.IsRca ?? list == "RCA", row?.Flags ?? ListFlags.None),
+            var conditions = SourceConditions.Determine(new(p, row?.Flags ?? ListFlags.None),
                 news.GetValueOrDefault(key) is { Count: > 0 } items ? NewsStageReading.Read(new(items.Select(n => n.Text), p.Names)) : null, Date);
             var read = ReadCondition(conditions, type);
             var expected = SourceTruth(list, truth);

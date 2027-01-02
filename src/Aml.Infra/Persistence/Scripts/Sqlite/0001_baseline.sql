@@ -32,20 +32,6 @@ CREATE TABLE case_input (
     CONSTRAINT fk_input_case FOREIGN KEY (case_id) REFERENCES aml_case (case_id)
 );
 
-CREATE TABLE analysis_quality (
-    case_id          TEXT    NOT NULL,
-    revision         INTEGER NOT NULL,
-    alerts           INTEGER NOT NULL,
-    comparison_cells INTEGER NOT NULL,
-    missing_cells    INTEGER NOT NULL,
-    uncertain_cells  INTEGER NOT NULL,
-    conflict_cells   INTEGER NOT NULL,
-    not_evaluated    INTEGER NOT NULL,
-    findings_json    TEXT    NOT NULL,
-    CONSTRAINT pk_analysis_quality PRIMARY KEY (case_id, revision),
-    CONSTRAINT fk_quality_analysis FOREIGN KEY (case_id, revision) REFERENCES case_analysis (case_id, revision)
-);
-
 CREATE TABLE case_finish (
     finish_number INTEGER NOT NULL PRIMARY KEY,
     case_id       TEXT    NOT NULL,
@@ -147,4 +133,4 @@ CREATE TABLE judgment_lookup_run (
 CREATE INDEX ix_judgment_lookup_job ON judgment_lookup_run (job_id);
 CREATE INDEX ix_judgment_lookup_case ON judgment_lookup_run (case_id, requested_at, lookup_id);
 
-PRAGMA user_version = 31;
+PRAGMA user_version = 32;

@@ -1,6 +1,5 @@
 using Aml.Core.IdentityAdjudication;
 using Aml.Core.IdentityAdjudication.DecisionOrder;
-using Aml.Core.IdentityAdjudication.DirectMatches;
 using Aml.Core.PartiesAndLists;
 using Aml.Core.PartiesAndLists.Parties;
 using Aml.Core.PartiesAndLists.Profiles;
@@ -25,7 +24,7 @@ public class ContrastTests
         Assert.Equal(expected, DecisionContrast.Of(r, new(s, p, [], TestDates.AsOf)).Select(c => $"{c.Field}:{c.Assumption}→{c.Stage3Row}:{c.ReasonCode}"));
     }
 
-    private const string DocAgree = $"IdentityDocument:Agree→:{DirectDocumentMatch.Reason}";
+    private const string DocAgree = $"IdentityDocument:Agree→:{ReasonCodes.DirectMatchOnDocument}";
     private const string DocConflict = $"IdentityDocument:Conflict→1:{ReasonCodes.DocumentIdentityConflict}";
     private const string DobAgreeRow4 = $"DateOfBirth:Agree→4:{ReasonCodes.ConsistentAtAvailablePrecision}";
     private const string DobConflict = $"DateOfBirth:Conflict→:{ReasonCodes.FullDobConflict}";
@@ -36,7 +35,7 @@ public class ContrastTests
         Check(6, [DocAgree, DocConflict, DobAgreeRow4, DobConflict], Subject(), Profile());
         Assert.Equal(
             [
-                $"若同類證件相符：身分判斷為證件直接相符 {DirectDocumentMatch.Reason}（MATCH）",
+                $"若同類證件相符：身分判斷為證件直接相符 {ReasonCodes.DirectMatchOnDocument}（MATCH）",
                 $"若同類證件不符：身分判斷移至第三階段第 1 列 {ReasonCodes.DocumentIdentityConflict}",
                 $"若完整出生日期相符：身分判斷移至第三階段第 4 列 {ReasonCodes.ConsistentAtAvailablePrecision}",
                 $"若完整出生日期相差逾 2 年：身分判斷為第一階段硬衝突 {ReasonCodes.FullDobConflict}",

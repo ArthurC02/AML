@@ -20,8 +20,8 @@ internal static class ProfilesEndpoints
         var profiles = app.MapGroup("/profiles").DisableAntiforgery();
         profiles.MapImportProfiles();
         profiles.MapPost("/search", SearchProfilesAsync)
-        .WithSummary("Search the list database by name")
-        .WithDescription("Send JSON {name, top}: the name travels in the body because URLs are logged; top is 1 to 100, 10 when left out. Counted by Profile, not alias row; exact alias matches come first, then whole-name reading matches, and neither is cut. The score ranks candidates only; it is never an identity probability. A list still being imported answers 503 LIST_CHANGING with Retry-After.")
+        .WithSummary(ProfilesEndpointWords.SearchSummary)
+        .WithDescription(ProfilesEndpointWords.SearchDescription)
         .WithName("searchProfiles")
         .WithTags(Tags.Profiles)
         .ProducesProblems(400, 408, 413, 415, 503);
@@ -30,8 +30,8 @@ internal static class ProfilesEndpoints
 
     private static void MapImportProfiles(this RouteGroupBuilder profiles) =>
         profiles.MapPost("/import", ImportProfilesAsync)
-        .WithSummary("Capture Profiles into the list database")
-        .WithDescription("Upload 名單資料_<id>.txt (or .html). An unchanged file keeps its version; a changed one becomes a new version and the old one is kept. No existing Case changes. A file whose name and Profile_ID differ, or one Profile in two formats, is rejected. A Case's own files are sent with POST /api/v1/cases.")
+        .WithSummary(ProfilesEndpointWords.ImportSummary)
+        .WithDescription(ProfilesEndpointWords.ImportDescription)
         .WithName("importProfiles")
         .WithTags(Tags.Profiles)
         .AddOpenApiOperationTransformer((op, _, _) =>
@@ -45,8 +45,8 @@ internal static class ProfilesEndpoints
         profiles.MapGet("/{profileId}", GetProfileAsync)
         .Produces<ProfileSummary>()
         .WithOkOneOfProfileViews()
-        .WithSummary("One captured Profile:view=full (default) as read, view=summary without identifier values; the latest version, or ?version=; the ID may carry the DJ: prefix")
-        .WithDescription("view=full returns the Profile as read, with dates of birth, documents, addresses and sources. view=summary gives who a Profile is and why it is listed: names, gender, citizenship, categories, roles and the official-list entry. Both carry the version, latest version and content hash.")
+        .WithSummary(ProfilesEndpointWords.GetSummary)
+        .WithDescription(ProfilesEndpointWords.GetDescription)
         .WithName("getProfile")
         .WithTags(Tags.Profiles)
         .ProducesProblems(400, 404);

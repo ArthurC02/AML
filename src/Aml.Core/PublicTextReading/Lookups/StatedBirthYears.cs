@@ -2,7 +2,6 @@ using Aml.Core.PublicTextReading.Ages;
 using Aml.Core.PublicTextReading.Identifiers;
 using Aml.Core.PublicTextReading.Documents;
 using Aml.Core.SharedKernel.Dates;
-using Aml.Core.SharedKernel.TextCleaning;
 
 namespace Aml.Core.PublicTextReading.Lookups;
 
@@ -22,7 +21,7 @@ public readonly record struct StatedBirthYears(int Min, int Max)
     {
         var names = person.UnmaskedNames();
         if (document.Text is null || !StatedAges.SearchesEveryName(names)) return null;
-        var stated = NewsStated.Read(TextFolding.ForReading(document.Text), names);
+        var stated = NewsStated.Read(document.Text, names);
         if (!stated.ReadsCompletely) return null;
         var reported = document.ReportedOn() is { Precision: DatePrecision.Day } on && on.IsRealPublicationDate() ? on.LatestDay : (DateOnly?)null;
         var fullFormDates = Dates(stated.FullFormBirthDates).ToList();

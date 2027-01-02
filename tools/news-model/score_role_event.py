@@ -139,7 +139,7 @@ def dev_reference(split):
 
     if split == "dev":
         folder = Path(paths.round_dir(paths.ROUND))
-        sources = ["v6/ver", "v6/npa/fin", "v7/ver", "review-current/fix"]
+        sources = paths.DEV_LABELS
     else:
         folder = Path(paths.DEV2)
         sources = ["v10/ver"]

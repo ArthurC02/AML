@@ -1,6 +1,5 @@
 using System.Text.Json;
 using Aml.Core.PublicTextReading.NewsModels.Asking;
-using Aml.Infra.PublicTextReading.Onnx;
 using Aml.Infra.PublicTextReading.Onnx.NewsModels;
 
 internal static class TokenCheck
@@ -31,21 +30,6 @@ internal static class TokenCheck
         Console.WriteLine($"token ids identical: {same}/{docs.Count}");
         foreach (var f in firstDiff.Take(5)) Console.WriteLine("  " + f);
         File.WriteAllText("net-ids.json", JsonSerializer.Serialize(netIds));
-    }
-    internal static void EventIds(string directory)
-    {
-        var tokenizer = new BertWordPiece(Path.Combine(directory, "ner", "vocab.txt"));
-        int ok = 0, bad = 0;
-        foreach (var line in File.ReadLines("evids-dev.jsonl")) Compare(line);
-        void Compare(string line)
-        {
-            using var j = JsonDocument.Parse(line);
-            var want = j.RootElement.GetProperty("ids").EnumerateArray().Select(x => x.GetInt64()).ToArray();
-            var (ids, types) = EventQuery.Input(tokenizer, j.RootElement.GetProperty("mention").GetString()!, j.RootElement.GetProperty("sentence").GetString()!);
-            if (ids.SequenceEqual(want) && Array.IndexOf(types, 1L) == j.RootElement.GetProperty("seg").GetInt32()) ok++;
-            else if (bad++ < 3) Console.WriteLine($"  differs: len {ids.Length} vs {want.Length}, first diff at {Enumerable.Range(0, Math.Min(ids.Length, want.Length)).FirstOrDefault(i => ids[i] != want[i], -1)}");
-        }
-        Console.WriteLine($"event inputs identical: {ok}/{ok + bad}");
     }
     internal static void Dump(string rowdump, List<Doc> docs, Func<Doc, INewsModel> ModelFor)
     {

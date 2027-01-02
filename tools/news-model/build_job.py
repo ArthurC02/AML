@@ -1,5 +1,4 @@
 import argparse
-import hashlib
 import json
 import os
 import pathlib
@@ -13,9 +12,11 @@ from typing import NamedTuple
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from event_supervision import inspect_supervision
+from file_sha import sha
 
 CODE = {
     "ev": [
+        "file_sha.py",
         "train_ev.py",
         "train_ev_reviewed.py",
         "reviewed_inputs.py",
@@ -23,7 +24,7 @@ CODE = {
         "event_pooling.py",
         "gpu_smoke_reviewed.py",
     ],
-    "ner": ["train_ner.py", "ner_optimization.py", "train_ner_document.py", "ner_document.py"],
+    "ner": ["file_sha.py", "train_ner.py", "ner_optimization.py", "train_ner_document.py", "ner_document.py"],
 }
 MODEL_FILES = ("config.json", "vocab.txt", "tokenizer.json", "tokenizer_config.json", "special_tokens_map.json")
 REFERENCE_DEV_SHA256 = "37b73e56649118f0f3592cac97cc76885e3478af750875a7ca66fdaa3ae2e2c9"
@@ -31,11 +32,6 @@ REFERENCE_DEV_SHA256 = "37b73e56649118f0f3592cac97cc76885e3478af750875a7ca66fdaa
 
 def dump(row):
     return json.dumps(row, ensure_ascii=False) + "\n"
-
-
-def sha(path):
-    with open(path, "rb") as source:
-        return hashlib.file_digest(source, "sha256").hexdigest()
 
 
 class JobInfo(NamedTuple):

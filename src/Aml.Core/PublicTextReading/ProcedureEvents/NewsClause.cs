@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using Aml.Core.PublicTextReading.Sentences;
+using Aml.Core.PublicTextReading.Stages.Wording;
 
 namespace Aml.Core.PublicTextReading.ProcedureEvents;
 
@@ -30,7 +31,7 @@ internal sealed partial class NewsClause(NewsSentence sentence, int start, strin
         return opensWithRuling && Slots.Date is null && sentence.Clauses.Find(c => c.End + 1 == start) is { TellsPronouncement: true } before ? before.Slots : Slots;
     }
 
-    private bool TellsPronouncement => Slots.Date is { } date && blanked.TrimEnd().EndsWith(date + EventWords.Pronounced, StringComparison.Ordinal);
+    private bool TellsPronouncement => Slots.Date is { } date && blanked.TrimEnd().EndsWith(date + StageGlossary.Pronounced, StringComparison.Ordinal);
 
     private WrittenText Text => sentence.News.Text.Part(start, blanked.Length);
     private int ModalEnd => _modalEnd ??= SentenceText.FirstModalEnd(blanked);

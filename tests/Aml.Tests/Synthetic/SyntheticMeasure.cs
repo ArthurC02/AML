@@ -3,7 +3,6 @@ using Aml.Core.Cases;
 using Aml.Core.Cases.Assessment;
 using Aml.Core.Cases.Conditions;
 using Aml.Core.Cases.Scoring;
-using Aml.Core.Cases.State;
 using Aml.Core.IdentityAdjudication;
 using Aml.Core.SharedKernel;
 using Aml.Infra.Cases.Txt;
@@ -125,16 +124,5 @@ public static class SyntheticMeasure
         if (p.OfficialList?.Status != e.OfficialListStatus) errors.Add("profile:official-list");
         if (e.NewsPublished is { } published && (input.NewsByProfileId.GetValueOrDefault(new ProfileId(t.ProfileId)) is not [var first, ..] || first.PublishedOn != published)) errors.Add("news:published");
         return errors;
-    }
-
-    public static AnalysisQuality Quality(IReadOnlyList<SyntheticCase> cases, DateOnly asOf, params RecordKind[] kinds)
-    {
-        var alerts = new List<Core.Cases.Explanation.AlertExplanation>();
-        foreach (var c in cases.Where(c => kinds.Contains(c.Candidates[0].Kind)))
-        {
-            var input = TxtCaseReader.ReadFiles(c.Files);
-            alerts.AddRange(Core.Cases.Explanation.ExplanationBuilder.Build(input, CaseAnalyzer.Analyze(input, asOf: asOf), asOf: asOf).Alerts);
-        }
-        return AnalysisQuality.Of(alerts, [], 0);
     }
 }

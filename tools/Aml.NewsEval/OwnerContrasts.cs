@@ -16,7 +16,7 @@ internal static partial class NewsGate
         foreach (var e in root.GetProperty("events").EnumerateArray())
         {
             row++;
-            var ids = e.GetProperty("persons").EnumerateArray().Concat(e.GetProperty("orgs").EnumerateArray())
+            var ids = Parties(e)
                 .Select(id => id.GetString()!).ToHashSet();
             var owners = Enumerable.Range(0, profileIds.Count).Where(i => profileIds[i].Overlaps(ids)).ToHashSet();
             if (owners.Count == 0) continue;

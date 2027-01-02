@@ -98,4 +98,18 @@ public class OwnerSuggestionsTests
 
         Assert.Equal(suggested, gist.Contains(MayBe, StringComparison.Ordinal));
     }
+
+    [Theory]
+    [InlineData("張文華任職公司遭搜索", true)]
+    [InlineData("張文華公司遭搜索", false)]
+    [InlineData("張文華　有限公司遭搜索", false)]
+    [InlineData("張文華有限责任公司遭搜索", false)]
+    public void A_firm_named_after_the_person_keeps_the_suggestion_out_and_the_person_s_own_step_stays(string search, bool suggested)
+    {
+        var (rules, both) = Answered($"{search}，張文華被判罰金一萬元。", (Name, "搜索", "Search", 0.97f));
+
+        Assert.Equal(suggested, both["P12"]!.Contains(MayBe, StringComparison.Ordinal));
+        Assert.Contains("名單人物張文華：判決有罪", rules["P12"], StringComparison.Ordinal);
+        Assert.Contains("搜索", rules["P12"], StringComparison.Ordinal);
+    }
 }

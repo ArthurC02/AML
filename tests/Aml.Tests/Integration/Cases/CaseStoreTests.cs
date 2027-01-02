@@ -83,15 +83,14 @@ public sealed class CaseStoreTests : IDisposable
     }
 
     [Fact]
-    public async Task Lineage_quality_revisions_and_search_round_trip()
+    public async Task Lineage_revisions_and_search_round_trip()
     {
         var ct = TestContext.Current.CancellationToken;
         var c = await _store.CreateAsync(NewCase(), ct);
         var other = await _store.CreateAsync(NewCase("evt-2"), ct);
         var lineage = new AnalysisLineage([new InputFile("a.txt", "h1")], [new ProfileUse(new("1"), AnalysisLineage.ListDatabase, 2, "h2")],
             "policy", "codes", StoredFormat.Version, "app", new DateOnly(2026, 11, 4), [new NameFrequencyUse("TW", "s.txt", 5, 100)], "weights", "score-proposal-0.4");
-        var quality = new AnalysisQuality(1, 9, 3, 1, 0, 0, new Dictionary<string, int> { ["F"] = 2 });
-        var stored = c.Next(CaseRevisions.Complete) with { Lineage = lineage, Quality = quality };
+        var stored = c.Next(CaseRevisions.Complete) with { Lineage = lineage };
         var accepted = c.Accept(stored);
         Assert.True(await _store.AcceptAsync(c, stored, ct));
         Assert.True(await _store.AcceptAsync(accepted, accepted.Next(CaseRevisions.Incomplete), ct));

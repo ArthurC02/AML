@@ -40,6 +40,7 @@ public static class ReasonCodes
     public const string DirectMatchOnNameAndBirth = "DIRECT_NAME_BIRTH_MATCH";
     public const string DirectMatchOnDocumentAndBirth = "DIRECT_DOCUMENT_BIRTH_MATCH";
     public const string CommonNameNoDirectMatch = "COMMON_NAME_NO_DIRECT_MATCH";
+    public const string DirectNameBirthNotMet = "DIRECT_NAME_BIRTH_NOT_MET";
     public const string DirectEntityIdentifierMatch = "DIRECT_ENTITY_IDENTIFIER_MATCH";
     public const string EntityIdentifierAgreement = "ENTITY_IDENTIFIER_AGREEMENT";
     public const string EntityIdentifierConflict = "ENTITY_IDENTIFIER_CONFLICT";

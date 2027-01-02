@@ -29,7 +29,6 @@ public sealed class AnalysisDataTests : ServiceTestBase
         var lineage = first.Lineage!;
         AssertFromTheCaseFilesAlone(files, lineage);
         Assert.Equal((new DateOnly(2026, 12, 8), at), (lineage.AsOf, first.CreatedAt));
-        Assert.Equal(9, first.Quality!.ComparisonCells);
 
         var changed = files[profile].Replace("\n", "\r\n", StringComparison.Ordinal) + "\r\n補充:\t新版本";
         var report = await _listService.ImportAsync(new Dictionary<string, string> { [profile] = changed }, ct);

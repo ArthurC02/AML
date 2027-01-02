@@ -42,6 +42,7 @@ Then:
 - In a list joined by 、, 及, 與, 和 or 以及 every person who can be read gets the step, and a shared sum goes to none. A fine added to the sentence of several is each one's only where it says 各, 均 or 皆 (各併科罰金), else nobody's. Added to anything but a sentence (遭起訴，依法並處罰金) it is nobody's.
 - A person introduced as a prosecutor, judge, clerk, lawyer, police officer, witness or victim is never an event's person, nor is one who speaks in that place (表示, 指出 …). A former official can be.
 - Somebody without a name (友人, 嫌犯, 男子, 3人, a pronoun) is another person, and no form reaches over one: 王大明目睹友人遭逮捕 gives 王大明 nothing. Between two clauses a number of people counts only where it opens a clause; a pronoun always does.
+- A name followed by a firm's form, with or without a space between (`NamesFirm`: 公司, 有限公司, 事務所, 診所 …) is the firm, not the person: 王大明公司被判罰金 and 王大明公司負責人被判處有期徒刑 give 王大明 nothing, 王大明公司負責人李小文遭起訴 gives it to 李小文. The name elsewhere in the text is still the person.
 - What belongs to a person is not the person (王大明的帳戶, 王大明之妻, 王大明任職公司遭搜索). A search, a seizure and an appeal take no person from the object after the verb.
 - A three-character name is an event's person only where it surely ends: at a mark, before 及, 與 or 和, or on a character that ends one of the published given names (`EndsGivenName`). Else it stays a person of the page, so that no candidate is lost, and its events are unresolved.
 - **A bail that names nobody** has no person after the steps of two persons in its sentence, nor after a step done to somebody unknown, nor unless everything between the person's last step or naming and the bail is surely the same matter: the closed word list `OwnerForms.SameMatter`. A clause that list does not hold leaves the bail blank, though it is often the same person's. Of the steps of two persons only a detention refused just before keeps it (陳小華不予羈押，以10萬元交保).
@@ -54,6 +55,8 @@ Known limits:
 - A name that only describes who follows gets the step (逮捕冒用王大明身分的李小文, 冒用王大明身分的李小文遭逮捕).
 - A person named beside another whom the reader does not find takes the next step alone (王大明與余采潔合夥，一審遭判刑).
 - Two people sentenced in one sentence share its penalties, and several cases in one article are not told apart.
+- A firm with a word between the name and its form (王大明建設公司) is not told from the person, since 王大明任職公司 and 王大明掏空公司 are written the same way.
+- The [legal stage](legal-stage-reading.md) the rules read does not tell a firm from the person it is named after.
 - So a link these forms give alone neither clears nor implicates a person.
 
 ## The state of custody

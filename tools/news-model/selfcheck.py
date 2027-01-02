@@ -46,6 +46,7 @@ def _run_builder(scratch, start, ref, name, options=()):
 
 def _check_built(root, name, digest, different):
     manifest = json.loads((root / ("job" + name) / "job.json").read_bytes())
+    assert manifest["sha256"]["file_sha.py"] == hashlib.sha256(Path(__file__).with_name("file_sha.py").read_bytes()).hexdigest()
     assert manifest["sha256"]["data/ev-dev.jsonl"] == digest and manifest["dev_rows_differ_from_reference"] is different
 
 

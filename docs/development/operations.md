@@ -41,7 +41,7 @@ Set `OTEL_EXPORTER_OTLP_ENDPOINT` to export. The instruments are in the `*Teleme
 
 ## Audit
 
-- Every revision is kept in `case_analysis` with its result, explanation, lineage and data quality. Nothing is overwritten, and a late revision never replaces a newer effective one.
+- Every revision is kept in `case_analysis` with its result, explanation and lineage. Nothing is overwritten, and a late revision never replaces a newer effective one.
 - Identification and reference numbers are masked in the explanation. **`case_input` and the payload of an unfinished or dead-lettered `ANALYZE_CASE` hold unmasked personal data**, so access to the database is restricted accordingly.
 - Every Profile version is kept with the hash of its normalized export text (`list_profile`), so an HTML page and its `.txt` export are one version. A changed Profile changes no Case.
 - A re-analysis after a grounding search runs on the stored decoded text, so an `ENCODING_FALLBACK` finding of the upload is not repeated in its revision.

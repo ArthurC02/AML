@@ -135,7 +135,7 @@ internal static class BankCaseCounts
             return false;
         if (flag == FlagValue.No && mergedFlags is not null && FlagFor(condition, mergedFlags) != FlagValue.No)
             return true;
-        categoryTypes ??= SourceConditions.Determine(new(alert.Profile, false, ListFlags.None), null, DateOnly.FromDateTime(DateTime.UtcNow))
+        categoryTypes ??= SourceConditions.Determine(new(alert.Profile, ListFlags.None), null, DateOnly.FromDateTime(DateTime.UtcNow))
             .Select(c => c.Type).ToHashSet();
         return !categoryTypes.Contains(condition.Type) &&
             !(flag == FlagValue.No && condition.Type == ListType.Sanction && condition.Status == ConditionStatus.Unknown);

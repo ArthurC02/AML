@@ -31,7 +31,7 @@ public sealed record CaseInput(
     public ListedProfile Listed(ProfileId id)
     {
         var rows = Rows.Where(row => row.ProfileId == id).ToList();
-        return new(Profiles[id], rows.Exists(r => r.IsRca), ListFlags.Merge(rows.Select(r => r.Flags ?? ListFlags.None)));
+        return new(Profiles[id], ListFlags.Merge(rows.Select(r => r.Flags ?? ListFlags.None)));
     }
 
     public IReadOnlyList<string> ProfileNewsUrls() => [.. Profiles.Keys.SelectMany(NewsUrlsOf).Distinct(StringComparer.Ordinal)];

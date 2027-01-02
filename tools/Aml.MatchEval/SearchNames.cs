@@ -44,7 +44,7 @@ internal static class SearchNameTables
         new("鴻","鸿","HUNG","HONG"),new("立","立","LI","LI"),new("安","安","AN","AN"),new("平","平","PING","PING"),new("仁","仁","JEN","REN"),new("孝","孝","HSIAO","XIAO")];
 }
 
-internal enum GivenFormat { Hyphen, Joined, Spaced }
+internal enum GivenFormat { Hyphen, Joined }
 internal static class SearchNameText { public static string ToTitle(this string s) => s[..1] + s[1..].ToLowerInvariant(); }
 internal sealed record ProbeName(NameCharacter Surname, NameCharacter[] Given)
 {
@@ -60,17 +60,9 @@ internal sealed record ProbeName(NameCharacter Surname, NameCharacter[] Given)
         var formatted = style switch
         {
             GivenFormat.Hyphen => string.Join("-", given),
-            GivenFormat.Spaced => string.Join(" ", given),
             _ => given[0] + string.Concat(given.Skip(1).Select(x => x.ToLowerInvariant())),
         };
         return surname + " " + formatted;
-    }
-
-    public string LatinGivenFirst(int system)
-    {
-        var name = Latin(system, GivenFormat.Hyphen);
-        var separator = name.IndexOf(' ', StringComparison.Ordinal);
-        return name[(separator + 1)..] + " " + name[..separator];
     }
 
     public static NameCharacter[] GivenPair(NameCharacter[] pool, Random random)
@@ -79,11 +71,5 @@ internal sealed record ProbeName(NameCharacter Surname, NameCharacter[] Given)
         NameCharacter second;
         do second = pool[random.Next(pool.Length)]; while (first == second);
         return [first, second];
-    }
-
-    public ProbeName Other(Random random)
-    {
-        var pool = random.Next(2) == 0 ? SearchNameTables.MaleA : SearchNameTables.FemaleA;
-        return new(Surname, GivenPair(pool, random));
     }
 }

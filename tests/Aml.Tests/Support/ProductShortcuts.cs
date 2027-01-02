@@ -40,9 +40,9 @@ internal static class ProductShortcuts
 
     extension(SourceConditions)
     {
-        public static IReadOnlyList<SourceCondition> Determine(SourceProfile profile, bool isRca, string? news, DateOnly asOf, ListFlags? flags = null,
+        public static IReadOnlyList<SourceCondition> Determine(SourceProfile profile, string? news, DateOnly asOf, ListFlags? flags = null,
             IReadOnlyList<IStageReader>? stageReaders = null) =>
-            SourceConditions.Determine(new(profile, isRca, flags ?? ListFlags.None), news is null ? null : NewsStageReading.Read([news], profile.Names, stageReaders ?? []), asOf);
+            SourceConditions.Determine(new(profile, flags ?? ListFlags.None), news is null ? null : NewsStageReading.Read([news], profile.Names, stageReaders ?? []), asOf);
     }
 
     extension(CaseNews)

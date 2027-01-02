@@ -1,3 +1,4 @@
+using Aml.Core.PublicTextReading.Stages.Wording;
 using Aml.Core.SharedKernel.TextCleaning;
 
 namespace Aml.Core.PublicTextReading.NewsModels.Asking.Questions;
@@ -5,7 +6,7 @@ namespace Aml.Core.PublicTextReading.NewsModels.Asking.Questions;
 internal static class CourtOrder
 {
     internal static int Heading(List<string> sentences) =>
-        sentences.FindIndex(s => TextSpacing.RemoveWhiteSpace(s) == CourtOrderWords.Heading);
+        sentences.FindIndex(s => TextSpacing.RemoveWhiteSpace(s) == StageGlossary.OrderHeadingWord);
 
     internal static List<int> Defendants(List<string> sentences, IReadOnlyList<TaggedEntity> entities, bool release)
     {
@@ -17,7 +18,7 @@ internal static class CourtOrder
     }
 
     private static bool AsDefendant(string s, string form) =>
-        WordPlaces.Every(s, CourtOrderWords.Defendant + form, StringComparison.Ordinal).Any(at => !TriedElsewhere(s, at));
+        WordPlaces.Every(s, StageGlossary.Defendant + form, StringComparison.Ordinal).Any(at => !TriedElsewhere(s, at));
 
     private static bool TriedElsewhere(string s, int at) => at >= 2 && s.AsSpan(at - 2, 2) is CourtOrderWords.SameCase or CourtOrderWords.OtherCase;
 }

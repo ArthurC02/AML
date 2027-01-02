@@ -73,7 +73,7 @@ Why the sources are read, the platform is asked and the bank's API is shaped as 
 
 ## Records and codes
 
-- **The stored JSON is for use by others**: typed records with published schemas; `case_analysis` holds every alert with its evidence and reason codes, `analysis_quality` the counts of each revision. Fact tables that repeated the JSON were deleted (user) and are not to come back.
+- **The stored JSON is for use by others**: typed records with published schemas; `case_analysis` holds every alert with its evidence and reason codes. Tables that repeated the JSON were deleted (user) and are not to come back.
 - **A revision's lineage names only what ran.** The news models record a version, the language model its name and prompt with each reading; the stage classifier and the embedding model record none.
 - **One source of meaning, no old formats.** The code catalog and the schema descriptions are the one source of meaning. A record or schema change raises `StoredFormat.Version` and the PoC database is rebuilt: no code reads what an earlier version stored (user). From the first production database on, every change is an add-only script.
 - **The catalog is keyed by kind and code together**; keyed by code alone, one spelling could mean only one thing. A lookup by a code of several kinds is refused without the kind.

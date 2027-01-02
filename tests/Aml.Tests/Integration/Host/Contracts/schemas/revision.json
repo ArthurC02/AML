@@ -1,5 +1,5 @@
 {
-  "$id": "aml:AnalysisRecord:v31",
+  "$id": "aml:AnalysisRecord:v32",
   "type": [
     "object",
     "null"
@@ -3898,80 +3898,6 @@
         "scorePolicyVersion"
       ]
     },
-    "quality": {
-      "description": "資料品質指標",
-      "type": "object",
-      "properties": {
-        "alerts": {
-          "description": "警示數",
-          "type": [
-            "string",
-            "integer"
-          ],
-          "pattern": "^-?(?:0|[1-9]\\d*)$"
-        },
-        "comparisonCells": {
-          "description": "比對格數（每個警示 9 格）",
-          "type": [
-            "string",
-            "integer"
-          ],
-          "pattern": "^-?(?:0|[1-9]\\d*)$"
-        },
-        "missingCells": {
-          "description": "無資料（SUBJECT_MISSING、PROFILE_MISSING）的格數",
-          "type": [
-            "string",
-            "integer"
-          ],
-          "pattern": "^-?(?:0|[1-9]\\d*)$"
-        },
-        "uncertainCells": {
-          "description": "無法判定（UNCERTAIN）的格數",
-          "type": [
-            "string",
-            "integer"
-          ],
-          "pattern": "^-?(?:0|[1-9]\\d*)$"
-        },
-        "conflictCells": {
-          "description": "不一致（CONFLICT）的格數",
-          "type": [
-            "string",
-            "integer"
-          ],
-          "pattern": "^-?(?:0|[1-9]\\d*)$"
-        },
-        "notEvaluatedProfiles": {
-          "description": "無法評估的名單數",
-          "type": [
-            "string",
-            "integer"
-          ],
-          "pattern": "^-?(?:0|[1-9]\\d*)$"
-        },
-        "findingCounts": {
-          "description": "資料品質 finding 依代碼計數（每個警示計一次）",
-          "type": "object",
-          "additionalProperties": {
-            "type": [
-              "string",
-              "integer"
-            ],
-            "pattern": "^-?(?:0|[1-9]\\d*)$"
-          }
-        }
-      },
-      "required": [
-        "alerts",
-        "comparisonCells",
-        "missingCells",
-        "uncertainCells",
-        "conflictCells",
-        "notEvaluatedProfiles",
-        "findingCounts"
-      ]
-    },
     "createdAt": {
       "description": "分析時間",
       "type": "string",
@@ -3994,7 +3920,6 @@
     "result",
     "explanation",
     "lineage",
-    "quality",
     "createdAt"
   ]
 }

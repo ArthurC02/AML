@@ -43,7 +43,7 @@ internal static partial class CaseLoad
     {
         var profile = new SourceProfile(ProfileKey.Of("DJ:1"), null, [], [], [], [], [], [], [], [], null, [], []);
         var row = new CandidateRow("", new("1"), null, ListFlags.None with { Rca = FlagValue.No });
-        var conditions = SourceConditions.Determine(new(profile, row.IsRca, row.Flags ?? ListFlags.None), null, new DateOnly(2026, 11, 26));
+        var conditions = SourceConditions.Determine(new(profile, row.Flags ?? ListFlags.None), null, new DateOnly(2026, 11, 26));
         var unmapped = ReadCondition(conditions, ListType.Rca);
         if (unmapped != ConditionStatus.Unknown || Result(unmapped, IdentityDecision.Review) != Verdict.Review ||
             Result(unmapped, IdentityDecision.NoMatch) != Verdict.NoHit)

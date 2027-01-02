@@ -8,8 +8,6 @@ From the repo root, run `dotnet run -c Release --project tools/Aml.MatchEval -- 
 | Command | Inputs and interpretation | Options beyond `out=` |
 |---|---|---|
 | `decide` | Existing test generators and product readers. The synthetic generator defaults to its regression seed; the other two sets are fixed. | `[set=synthetic\|adversarial\|realshape\|all] [seed=N]` |
-| `search` | Compare top-N Search recall with the exact and reading routes used to admit a candidate to a Case. Each row identifies its perturbation and namesake density. | `[profiles=20000] [targets=400] [top=10] [seed=20261202]` |
-| `fuzzy` | In each set, compare today's candidate routes with the union that also admits top-N fused search results. Report candidate counts and added pairs with their actual product decisions. | `[set=all] [top=5,10,20] [seed=N]` |
 | `case` | Supply a product text export folder, or a directory whose children are separate exports. For each export an optional truth.json contains an object mapping each evaluated Profile key to true (same) or false (different). Missing truth permits decision counts only. The default date is the synthetic reference date. | `dir=<folder> [asOf=yyyy-MM-dd]` |
 | `news-urls` | Count URLs in attached news across Case exports. | `dir=<folder> [out=<directory>]` |
 | `bank-agreement` | Compare the product with the bank's imported candidate decisions. See the offline instructions below. | `dir=<folder> out=<directory> [asOf=yyyy-MM-dd] [nameFrequency=<JSON>] [parameters=<JSON>]` |

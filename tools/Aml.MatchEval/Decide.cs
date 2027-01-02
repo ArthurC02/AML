@@ -4,10 +4,7 @@ using Aml.Core.Cases;
 using Aml.Core.Cases.Scoring;
 using Aml.Core.IdentityAdjudication;
 using Aml.Core.IdentityAdjudication.MatchWeights;
-using Aml.Core.PartiesAndLists.Profiles;
-using Aml.Core.PartiesAndLists.Retrieval;
 using Aml.Core.SharedKernel;
-using Aml.Core.SharedKernel.Ids;
 using Aml.Infra.Cases.Txt;
 using Aml.Tests.Synthetic;
 
@@ -16,19 +13,6 @@ namespace Aml.MatchEval;
 internal static class Decide
 {
     private static readonly DateOnly AsOf = SyntheticAssumptions.Default.AsOf;
-
-    private sealed class FuzzyState(int[] tops, Dictionary<ProfileId, SourceProfile> profiles,
-        Dictionary<ProfileId, IReadOnlyList<NewsItem>> news, Dictionary<string, CandidateTruth> truthByKey)
-    {
-        internal ProfileIndex Index { get; } = new(profiles.Values);
-        internal Dictionary<ProfileId, SourceProfile> Profiles { get; } = profiles;
-        internal Dictionary<ProfileId, IReadOnlyList<NewsItem>> News { get; } = news;
-        internal Dictionary<string, CandidateTruth> TruthByKey { get; } = truthByKey;
-        internal List<Observation> Baseline { get; } = [];
-        internal Dictionary<int, List<Observation>> Added { get; } = tops.ToDictionary(n => n, _ => new List<Observation>());
-        internal Dictionary<int, List<int>> Sizes { get; } = tops.ToDictionary(n => n, _ => new List<int>());
-        internal Dictionary<int, int> Capped { get; } = tops.ToDictionary(n => n, _ => 0);
-    }
 
     public static object Run(string command, IReadOnlyDictionary<string, string> options)
     {
@@ -39,7 +23,7 @@ internal static class Decide
         return sets.Select(set =>
         {
             var cases = Cases(set, seed);
-            return new { set, cases = cases.Count, result = command == "fuzzy" ? Fuzzy(cases, options) : Metrics.Summarize(Measure(cases)) };
+            return new { set, cases = cases.Count, result = Metrics.Summarize(Measure(cases)) };
         }).ToArray();
     }
 
@@ -71,81 +55,6 @@ internal static class Decide
             observations.Any(x => x.Same == true && x.Decision == "NO_MATCH" || x.Same == false && x.Decision == "MATCH"))
             throw new InvalidDataException("The synthetic identity baseline has changed.");
     }
-
-    private static object Fuzzy(IReadOnlyList<SyntheticCase> cases, IReadOnlyDictionary<string, string> options)
-    {
-        var tops = options.GetValueOrDefault("top", "5,10,20").Split(',')
-            .Select(t => int.Parse(t, CultureInfo.InvariantCulture)).Distinct().Order().ToArray();
-        if (tops.Any(t => t < 1)) throw new ArgumentException("Top must be positive.");
-        var inputs = cases.Select(c => TxtCaseReader.ReadFiles(c.Files)).ToArray();
-        var state = new FuzzyState(tops, inputs.SelectMany(c => c.Profiles).ToDictionary(),
-            inputs.SelectMany(c => c.NewsByProfileId).ToDictionary(),
-            cases.SelectMany(c => c.Candidates).ToDictionary(t => t.ProfileKey, StringComparer.Ordinal));
-        for (int i = 0; i < cases.Count; i++)
-            EvaluateFuzzyCase(state, tops, inputs[i], cases[i]);
-        return FormatFuzzy(tops, state);
-    }
-
-    private sealed record FuzzyCase(CaseInput Input, IReadOnlyList<RetrievedProfile> Original,
-        HashSet<string> OriginalKeys, HashSet<string> SameKeys, Dictionary<string, Observation> Evaluated);
-
-    private static void EvaluateFuzzyCase(FuzzyState state, int[] tops, CaseInput input, SyntheticCase syntheticCase)
-    {
-        var sameKeys = syntheticCase.Candidates.Where(t => t.SamePerson).Select(t => t.ProfileKey).ToHashSet(StringComparer.Ordinal);
-        var original = state.Index.Candidates(input.Subject.Names, input.Subject.AllIdentifications(), organisations: input.Subject.IsEntity);
-        var originalKeys = original.Select(c => c.ProfileKey.ToString()).ToHashSet(StringComparer.Ordinal);
-        var fuzzyCase = new FuzzyCase(input, original, originalKeys, sameKeys, new Dictionary<string, Observation>(StringComparer.Ordinal));
-        foreach (var n in tops)
-            EvaluateFuzzyTop(state, fuzzyCase, n);
-        state.Baseline.AddRange(original.Take(ProfileIndex.MaxCandidates).Select(c => fuzzyCase.Evaluated[c.ProfileKey.ToString()]));
-    }
-
-    private static void EvaluateFuzzyTop(FuzzyState state, FuzzyCase c, int n)
-    {
-        var hits = c.Input.Subject.Names.SelectMany(name => state.Index.Search(name, n)).OrderByDescending(x => x.Score ?? double.MaxValue).DistinctBy(x => x.ProfileKey).ToArray();
-        var searched = hits.Take(Math.Max(n, hits.Count(x => x.Score is null)));
-        var combined = c.Original.Concat(searched.Where(x => !c.OriginalKeys.Contains(x.ProfileKey.ToString()))).ToArray();
-        var admitted = combined.Take(ProfileIndex.MaxCandidates).ToArray();
-        state.Sizes[n].Add(admitted.Length);
-        state.Capped[n] += combined.Length - admitted.Length;
-        var unseen = admitted.Where(x => !c.Evaluated.ContainsKey(x.ProfileKey.ToString())).ToArray();
-        if (unseen.Length > 0)
-            EvaluateUnseen(state, c, unseen);
-        state.Added[n].AddRange(admitted.Where(x => !c.OriginalKeys.Contains(x.ProfileKey.ToString())).Select(x => c.Evaluated[x.ProfileKey.ToString()]));
-    }
-
-    private static void EvaluateUnseen(FuzzyState state, FuzzyCase c, RetrievedProfile[] unseen)
-    {
-        var searched = c.Input with
-        {
-            Rows = [],
-            Profiles = state.Profiles,
-            NewsByProfileId = state.News,
-            Retrieved = new(1, unseen)
-        };
-        var analysis = CaseAnalyzer.Analyze(searched, AsOf, CaseLoad.Stages(searched), IdentityRules.Default);
-        foreach (var alert in analysis.Alerts)
-        {
-            var key = alert.Profile.ProfileKey.ToString();
-            c.Evaluated.Add(key, Observe(alert, c.SameKeys.Contains(key), SyntheticMeasure.Score(state.TruthByKey[key], alert.Identity).Total));
-        }
-    }
-
-    private static object FormatFuzzy(int[] tops, FuzzyState state) => new
-    {
-        baseline = Metrics.Summarize(state.Baseline),
-        byTop = tops.Select(top => new
-        {
-            top,
-            meanCandidates = Math.Round(state.Sizes[top].Average(), 4),
-            maxCandidates = state.Sizes[top].Max(),
-            cappedPairs = state.Capped[top],
-            addedSame = state.Added[top].Count(x => x.Same == true),
-            addedDifferent = state.Added[top].Count(x => x.Same == false),
-            added = Metrics.Summarize(state.Added[top]),
-            combined = Metrics.Summarize(state.Baseline.Concat(state.Added[top]))
-        }).ToArray()
-    };
 
     private static object FromFolders(IReadOnlyDictionary<string, string> options)
     {

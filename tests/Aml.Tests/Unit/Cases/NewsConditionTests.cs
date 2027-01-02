@@ -11,7 +11,7 @@ public class NewsConditionTests
 {
     private static readonly SourceProfile ForeignInTheNews = ForeignProfile(new SourceCategory("Adverse Media", null));
 
-    private static SourceCondition Determined(SourceProfile profile, string news) => Assert.Single(SourceConditions.Determine(profile, false, news, TestDates.AsOf));
+    private static SourceCondition Determined(SourceProfile profile, string news) => Assert.Single(SourceConditions.Determine(profile, news, TestDates.AsOf));
 
     [Theory]
     [InlineData("張文華酒駕。", "TW", AmlRelevance.Unrelated)]
@@ -110,7 +110,7 @@ public class NewsConditionTests
     [InlineData("台灣高等法院113年度上訴字第5號審理，今日宣判。\n被告張文華遭檢方起訴，檢察官請求處有期徒刑五年，法院尚在審理。", LegalStage.Indicted)]
     public void Legal_stage_from_news(string news, LegalStage expected)
     {
-        var c = Assert.Single(SourceConditions.Determine(Profile("Adverse Media"), false, news, TestDates.AsOf));
+        var c = Assert.Single(SourceConditions.Determine(Profile("Adverse Media"), news, TestDates.AsOf));
         Assert.Equal(expected, c.LegalStage);
         Assert.Equal(c.LegalStage == LegalStage.Unknown, c.LegalStageBasis is null);
     }
@@ -121,7 +121,7 @@ public class NewsConditionTests
     [InlineData("檢方偵辦後，張文華涉嫌詐欺。", LegalStage.Alleged, StageBasis.UnderInvestigation)]
     public void Legal_stage_basis_from_news(string news, LegalStage expectedStage, string expectedBasis)
     {
-        var c = Assert.Single(SourceConditions.Determine(Profile("Adverse Media"), false, news, TestDates.AsOf));
+        var c = Assert.Single(SourceConditions.Determine(Profile("Adverse Media"), news, TestDates.AsOf));
         Assert.Equal((expectedStage, expectedBasis), (c.LegalStage, c.LegalStageBasis));
     }
 
@@ -141,6 +141,6 @@ public class NewsConditionTests
     [InlineData("〔記者丙／台北報導〕張文華 drunk driving, later kidnapped a pedestrian.", AmlRelevance.Uncertain)]
     [InlineData("〔記者丙／台北報導〕張文華drunk driving, Killed a pedestrian.", AmlRelevance.Uncertain)]
     public void Relevance_from_news(string news, AmlRelevance expected) =>
-        Assert.Equal(expected, Assert.Single(SourceConditions.Determine(Profile("Adverse Media"), false, news, TestDates.AsOf)).AmlRelevance);
+        Assert.Equal(expected, Assert.Single(SourceConditions.Determine(Profile("Adverse Media"), news, TestDates.AsOf)).AmlRelevance);
 
 }

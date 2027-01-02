@@ -1,7 +1,6 @@
 using Aml.Core.Cases.Codes;
 using Aml.Core.Cases.Scoring;
 using Aml.Core.IdentityAdjudication;
-using Aml.Core.IdentityAdjudication.DirectMatches;
 using Aml.Core.SharedKernel;
 using static Aml.Core.SharedKernel.ComparisonStatus;
 using static Aml.Tests.Unit.Cases.ScoredPair;
@@ -68,7 +67,7 @@ public class ScoringRuleTests
         Assert.Equal(new[] { ("NAME", (string?)null, 0m), ("GENDER", null, 0m), ("NATIONALITY", null, 0m), ("DATE_OF_BIRTH", "SCORE_DOB_DAY", 25m),
             ("IDENTITY_DOCUMENT", "UNIQUE_IDENTIFIER_AGREEMENT", 40m), ("EMPLOYMENT", "SCORE_ASSOCIATION", 15m) }, s.Items.Select(i => (i.Of, i.Code, i.Points)));
         Assert.Equal((80m, 80m), (s.Total, s.Items.Sum(i => i.Points)));
-        Assert.Equal([DirectDocumentMatch.Reason], s.Applied);
+        Assert.Equal([ReasonCodes.DirectMatchOnDocument], s.Applied);
     }
 
     [Theory]

@@ -18,7 +18,7 @@ def _load_config(options):
     if options.split == "dev":
         with open(paths.round_dir(paths.ROUND) + "split.json", encoding="utf-8") as f:
             split = json.load(f)
-        dirs = [paths.LABELS + d for d in ("v6/ver/", "v6/npa/fin/", "v7/ver/")]
+        dirs = [paths.LABELS + d + "/" for d in paths.DEV_LABELS[:-1]]
         return split, dirs + ([options.fixdir] if options.fixdir else [])
     with open(paths.DEV2 + "split.json", encoding="utf-8") as f:
         return {"dev": json.load(f)["dev"]}, [paths.LABELS + "v10/ver/"]

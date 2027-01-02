@@ -58,7 +58,7 @@ public sealed class NameFrequencyLineageTests : ServiceTestBase
 
         var alert = Assert.Single((await _cases.GetAnalysisAsync(c.CaseId, 1, ct))!.Explanation!.Alerts);
         Assert.Equal(wouldMatch, alert.WouldChangeIf.Any(w => w is { Field: EvidenceGroup.DateOfBirth, Assumption: Assumption.Agree, Decision: IdentityDecision.Match }
-            && w.ReasonCode == DirectNameBirthMatch.Reason));
+            && w.ReasonCode == ReasonCodes.DirectMatchOnNameAndBirth));
     }
 
     private CaseRuns Service(int? limit)

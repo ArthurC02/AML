@@ -2,7 +2,6 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using Aml.Core.PublicTextReading.NewsModels;
 using Aml.Core.PublicTextReading.NewsModels.Asking;
-using Aml.Infra.PublicTextReading.Onnx;
 using Aml.Infra.PublicTextReading.Onnx.NewsModels;
 
 internal static partial class NewsGate
@@ -21,6 +20,13 @@ internal static partial class NewsGate
         "288ebb6808afef17f4a48f56d4c2f00659b857255819515db645560bae85b5ee",
         "aa07f8d16f6da082397001f70251d18ebd18ae22efa3c8a9457141a9bd6b585e",
         "33ade5e69815060a20ce692917ef481feadc75d5ca25e539ae0024e2ff65b7d3");
+
+    internal static string[] Sources(string split) => split switch
+    {
+        "dev" => Dev.Sources,
+        "dev2" => Dev2.Sources,
+        _ => throw new ArgumentException("Choose dev or dev2")
+    };
 
     private static string Check(string path, string digest)
     {
@@ -74,22 +80,17 @@ internal static partial class NewsGate
             => model.Events(pairs);
     }
 
-    internal enum Mode { Standard, Compare, Families, Live, Parity, Coverage, Trace, Evidence, Context, Scope, Local, Reuse }
+    internal enum Mode { Standard, Families, Live, Parity, Coverage, Trace }
 
     internal static void Run(Mode mode)
     {
         var train = Environment.GetEnvironmentVariable("AML_TRAIN") ?? throw new InvalidOperationException();
         var data = Environment.GetEnvironmentVariable("AML_DATA") ?? throw new InvalidOperationException();
         var pair = Path.Combine(train, "measurements", "aml43-pair");
-        if (mode is Mode.Evidence or Mode.Context or Mode.Scope or Mode.Local or Mode.Reuse)
-            Console.WriteLine("Historical tool-only word filter (EvidenceProbe)");
         VerifyModels(pair);
         using var model = new OnnxNewsModel(pair);
-        var paired = mode is Mode.Compare or Mode.Context or Mode.Scope or Mode.Local or Mode.Reuse;
-        var tokenizer = paired ? new BertWordPiece(Path.Combine(pair, "ner/vocab.txt")) : null;
-        if (paired && mode != Mode.Compare) Console.WriteLine($"Historical tool-only ContextProbe mode={mode}");
-        var first = new Measurement(mode, model, tokenizer).Measure(Dev, train, data, pair);
-        var second = new Measurement(mode, model, tokenizer).Measure(Dev2, train, data, pair);
+        var first = new Measurement(mode, model).Measure(Dev, train, data, pair);
+        var second = new Measurement(mode, model).Measure(Dev2, train, data, pair);
         Console.WriteLine($"pooled {first + second} bothPass={first.Pass && second.Pass}");
     }
     private static void VerifyModels(string pair)

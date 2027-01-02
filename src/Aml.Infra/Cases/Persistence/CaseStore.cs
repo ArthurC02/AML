@@ -33,8 +33,6 @@ public sealed class CaseStore(SqliteDatabase db) : ICaseStore, IJobOwner
         public long? Changes { get; set; }
     }
 
-    private sealed record QualityRow(long Alerts, long ComparisonCells, long MissingCells, long UncertainCells, long ConflictCells, long NotEvaluated, string FindingsJson);
-
     private sealed class WorkRow
     {
         public bool HasOpenWork { get; set; }
@@ -88,7 +86,6 @@ public sealed class CaseStore(SqliteDatabase db) : ICaseStore, IJobOwner
         return await db.WriteAsync(async tx =>
         {
             if (!await tx.InsertsAsync(db.Sql["Case.InsertAnalysis"], AnalysisArgs(analysis), ct).ConfigureAwait(false)) return false;
-            await tx.ExecuteAsync(db.Sql["Case.InsertQuality"], QualityArgs(analysis), ct).ConfigureAwait(false);
             await tx.ExecuteAsync(db.Sql["Case.InsertInput"],
                 new { caseId = analysis.CaseId.ToString(), revision = analysis.Revision, filesJson = JsonSerializer.Serialize(input.Files), now = FormatTime(analysis.CreatedAt) }, ct).ConfigureAwait(false);
             if (await tx.ExecuteAsync(db.Sql["Case.AcceptAnalysis"], Args(accepted), ct).ConfigureAwait(false) != 1)
@@ -135,14 +132,9 @@ public sealed class CaseStore(SqliteDatabase db) : ICaseStore, IJobOwner
         var args = new { caseId = caseId.ToString(), revision };
         var row = await c.QuerySingleOrDefaultAsync<AnalysisRow>(new CommandDefinition(db.Sql["Case.GetAnalysis"], args, cancellationToken: ct)).ConfigureAwait(false);
         if (row is null) return null;
-        var quality = await c.QuerySingleAsync<QualityRow>(new CommandDefinition(db.Sql["Case.GetQuality"], args, cancellationToken: ct)).ConfigureAwait(false);
         return new AnalysisRecord(caseId, revision, Read<CaseAnalysis>(row.ResultJson), Read<CaseExplanation>(row.ExplanationJson), Read<AnalysisLineage>(row.LineageJson),
-            ToQuality(quality), ParseTime(row.CreatedAt));
+            ParseTime(row.CreatedAt));
     }
-
-    private static AnalysisQuality ToQuality(QualityRow quality) =>
-        new((int)quality.Alerts, (int)quality.ComparisonCells, (int)quality.MissingCells, (int)quality.UncertainCells, (int)quality.ConflictCells,
-            (int)quality.NotEvaluated, Read<Dictionary<string, int>>(quality.FindingsJson));
 
     public async Task<IReadOnlyList<RevisionLine>> RevisionsAsync(CaseId caseId, NumberedPage page, CancellationToken ct)
     {
@@ -160,19 +152,6 @@ public sealed class CaseStore(SqliteDatabase db) : ICaseStore, IJobOwner
 
     private static T Read<T>(string json) => JsonSerializer.Deserialize<T>(json, AmlJson.Options)
         ?? throw new InvalidOperationException($"Stored {typeof(T).Name} is empty");
-
-    private static object QualityArgs(AnalysisRecord analysis) => new
-    {
-        caseId = analysis.CaseId.ToString(),
-        revision = analysis.Revision,
-        alerts = analysis.Quality.Alerts,
-        comparisonCells = analysis.Quality.ComparisonCells,
-        missingCells = analysis.Quality.MissingCells,
-        uncertainCells = analysis.Quality.UncertainCells,
-        conflictCells = analysis.Quality.ConflictCells,
-        notEvaluated = analysis.Quality.NotEvaluatedProfiles,
-        findingsJson = JsonSerializer.Serialize(analysis.Quality.FindingCounts, AmlJson.Options),
-    };
 
     public async Task<IReadOnlyDictionary<string, string>?> LatestInputAsync(CaseId caseId, CancellationToken ct) =>
         await db.OneAsync<string>("Case.LatestInput", new { caseId = caseId.ToString() }, ct).ConfigureAwait(false) is { } json

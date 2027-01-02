@@ -1,7 +1,6 @@
 using Aml.Core.Cases;
 using Aml.Core.Cases.Assessment;
 using Aml.Core.IdentityAdjudication;
-using Aml.Core.IdentityAdjudication.DirectMatches;
 using Aml.Core.PartiesAndLists.Parties;
 using Aml.Core.SharedKernel;
 using Aml.Infra.Cases.Txt;
@@ -80,8 +79,8 @@ public class AdversarialSetTests
         [("NUMBER_TRANSPOSED", NoMatch, ReasonCodes.NationalIdConflict)] = 15,
         [("RECYCLED_WITH_DOB_GENDER", Review, Downgraded)] = 9,
         [("RECYCLED_WITH_DOB_GENDER", Review, ReasonCodes.GenderConflict + "+" + ReasonCodes.SourceQualityDowngrade)] = 1,
-        [("RECYCLED_BARE", Match, DirectDocumentMatch.Reason)] = 10,
-        [("RECYCLED_SAME_YEAR", Match, DirectDocumentMatch.Reason)] = 10,
+        [("RECYCLED_BARE", Match, ReasonCodes.DirectMatchOnDocument)] = 10,
+        [("RECYCLED_SAME_YEAR", Match, ReasonCodes.DirectMatchOnDocument)] = 10,
         [("RELATIVE_FAR", NoMatch, ReasonCodes.FullDobConflict)] = 10,
         [("RELATIVE_NEAR", Review, Partial)] = 10,
         [("TWIN", Review, Partial)] = 15,
@@ -89,11 +88,11 @@ public class AdversarialSetTests
         [("SAME_NAME_ADDRESS", Review, None)] = 10,
         [("NUMBER_NO_COUNTRY", Review, None)] = 10,
         [("C_NUMBER_TYPO", ProbableMatch, Consistent)] = 15,
-        [("C_NAME_FORM", Match, DirectDocumentMatch.Reason)] = 15,
-        [("C_NO_LIST_DOB", Match, DirectDocumentMatch.Reason)] = 15,
-        [("C_LIST_DOB_YEAR", Match, DirectDocumentMatch.Reason)] = 15,
+        [("C_NAME_FORM", Match, ReasonCodes.DirectMatchOnDocument)] = 15,
+        [("C_NO_LIST_DOB", Match, ReasonCodes.DirectMatchOnDocument)] = 15,
+        [("C_LIST_DOB_YEAR", Match, ReasonCodes.DirectMatchOnDocument)] = 15,
         [("C_PASSPORT_RENEWED", Review, DocConflict)] = 15,
-        [("C_DOB_WITHIN_TWO", Match, DirectDocumentMatch.Reason)] = 15,
+        [("C_DOB_WITHIN_TWO", Match, ReasonCodes.DirectMatchOnDocument)] = 15,
         [("C_DOB_BEYOND_TWO", Review, Downgraded)] = 15,
         [("C_NUMBER_NO_COUNTRY", ProbableMatch, Consistent)] = 10,
     };

@@ -58,6 +58,9 @@ internal static partial class OwnerForms
     [GeneratedRegex($"(?:求[刑處]|{NewsClause.ProposalWords}[^，,]{{0,30}}處(?![理分置]))[^，,]*[，,]\\s*$")]
     public static partial Regex Demanded();
 
+    [GeneratedRegex(@"\G[^\S\r\n]*(?:(?:股份|無限|兩合)?(?:有限)?(?:責任)?公司|企業社|商行|工作室|診所|(?:律師|會計師|建築師)?事務所)")]
+    public static partial Regex NamesFirm();
+
     [GeneratedRegex($"{Person}{Joined}|{Joined}\uE000")]
     public static partial Regex Several();
 

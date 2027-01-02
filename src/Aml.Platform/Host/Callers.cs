@@ -23,7 +23,7 @@ public sealed partial class Callers
     public const string Section = "Callers";
 
     public static readonly IReadOnlyList<string> Operations =
-        [PlatformSubmission.ReadUrls, PlatformDocuments.GetDocument, PlatformDocuments.GetDocuments, PlatformSearch.SearchWeb, "readText", "lookupPersons"];
+        [PlatformSubmission.ReadUrls, PlatformDocuments.GetDocument, PlatformDocuments.GetDocuments, PlatformSearch.SearchWeb, PlatformNewsStageReadings.ReadText, PlatformJudgmentLookup.LookupPersons];
 
     private readonly Dictionary<string, Caller> byAccount;
 

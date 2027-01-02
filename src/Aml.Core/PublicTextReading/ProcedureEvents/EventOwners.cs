@@ -161,7 +161,7 @@ internal sealed class EventOwners(NewsText news, List<Mention> mentions)
         var marked = text.ToCharArray();
         var sure = mentions.Where(m => m.Anonymous || m.Match != NewsMatch.OtherPerson || NameCandidates.SurelyEnds(text, m.At, m.At + m.Length))
             .Select(m => m.Key).ToHashSet(StringComparer.Ordinal);
-        foreach (var m in mentions) Mark(marked, m, sure.Contains(m.Key) ? OwnerForms.Named : OwnerForms.Unsettled);
+        foreach (var m in mentions) Mark(marked, m, sure.Contains(m.Key) && !OwnerForms.NamesFirm().IsMatch(text, m.At + m.Length) ? OwnerForms.Named : OwnerForms.Unsettled);
         var read = OwnerForms.Unread().Replace(new string(marked), m => new string(OwnerForms.Unsettled, m.Length));
         return OwnerForms.Speaker().Replace(read, m => new string(OwnerForms.Bystander, m.Length));
     }

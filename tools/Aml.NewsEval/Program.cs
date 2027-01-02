@@ -1,11 +1,10 @@
 using System.Text.Json;
-using Aml.Core.PublicTextReading.NewsModels;
 using Aml.Core.PublicTextReading.NewsModels.Asking;
 using Aml.Infra.PublicTextReading.Onnx.NewsModels;
 
 Console.OutputEncoding = System.Text.Encoding.UTF8;
 if (args is ["wi07", ..]) { NewsGate.Wi07(args); return; }
-const string usage = "Aml.NewsEval wi07 [diversity [review|contrasts|links|wording|gaps|priorities|questions|routes|sentences|rosters|boundaries] [export]|compare|families|live|parity|context|scope|local|reuse|order <file>|selftest|evidence|coverage|trace]\nAml.NewsEval <models dir> [dev|train|test] [e2e|profile|stage|idents|stated|frag|tagcache|ids|evids|bench|read|tagger] [key=value ...]";
+const string usage = "Aml.NewsEval wi07 [diversity [review|contrasts|links|wording|gaps|priorities|questions|routes|sentences|rosters|boundaries] [export]|families|live|parity|selftest|coverage|trace]\nAml.NewsEval <models dir> [dev|train|test] [e2e|profile|stage|idents|tagcache|ids|tagger] [key=value ...]";
 if (args is ["--help"] or ["-h"])
 {
     Console.WriteLine(usage);
@@ -14,7 +13,7 @@ if (args is ["--help"] or ["-h"])
 if (args.Length == 0 || args.Skip(1).Any(a => a.Split('=', 2) switch
     {
         [var flag] => flag is not ("dev" or "train" or "test" or "unwrap" or "cached" or "e2e" or "profile"
-            or "stage" or "idents" or "stated" or "frag" or "tagcache" or "ids" or "evids" or "bench" or "read" or "tagger" or "perlabel"
+            or "stage" or "idents" or "tagcache" or "ids" or "tagger" or "perlabel"
             or "profile-members"),
         [var key, _] => key is not ("out" or "cache" or "docs" or "rawpages" or "idsref" or "stageout" or "fpout" or "fnout"
             or "rowdump" or "kyc" or "labels" or "min" or "kyc-counts" or "dump" or "identities" or "prior"),
@@ -45,7 +44,7 @@ var idsReference = idsReferenceFile is null ? null : File.ReadLines(idsReference
 }).ToDictionary(value => value.Doc, value => value.Ids);
 if (idsReference is not null && (idsReference.Count != docs.Count || docs.Any(doc => !idsReference.ContainsKey(doc.Name))))
     throw new InvalidDataException("Token-reference documents differ from the selected split");
-if (args.Contains("stated")) { TextReview.Stated(docs); return; }
+
 if (args.Contains("stage")) { new StageReview().Run(docs, args); return; }
 if (args.Contains("idents"))
 {
@@ -53,7 +52,7 @@ if (args.Contains("idents"))
     Identifiers.Measure(docs, args, "Suspect");
     return;
 }
-if (args.Contains("frag")) { TextReview.Fragments(docs, cacheRoot, split); return; }
+
 using var model = new OnnxNewsModel(args[0]);
 CachedOutputs? cached = null;
 if (args.Contains("cached"))
@@ -65,7 +64,7 @@ if (args.Contains("tagcache")) { TokenCheck.Tags(docs, model, cacheRoot, split);
 Console.WriteLine($"{docs.Count} documents, model {model.Version}");
 TokenCheck.Tokens(docs, model, idsReference);
 if (args.Contains("ids")) return;
-if (args.Contains("evids")) { TokenCheck.EventIds(args[0]); return; }
+
 if (args.FirstOrDefault(a => a.StartsWith("rowdump=")) is { } rowdump) { TokenCheck.Dump(rowdump, docs, ModelFor); return; }
 if (args.FirstOrDefault(a => a.StartsWith("kyc=")) is { } kyc)
 {
@@ -84,37 +83,6 @@ if (args.FirstOrDefault(a => a.StartsWith("kyc=")) is { } kyc)
 }
 if (args.Contains("profile")) { new ProfileEvaluation().Run(docs, ModelFor, args); return; }
 if (args.Contains("e2e")) { new EventEvaluation(args, ModelFor).Run(docs); return; }
-if (args.Contains("bench")) { Bench(docs, model); return; }
-if (args.Contains("read")) { Read(docs, model); return; }
-
-static void Bench(List<Doc> docs, OnnxNewsModel model)
-{
-    var pairs = docs.Take(3).SelectMany(d => d.Events.Select(e => (e.Form, e.Sentence))).Take(64).ToList();
-    model.Events(pairs.Take(2).ToList());
-    for (var round = 0; round < 3; round++) Measure();
-
-    void Measure()
-    {
-        var sw = System.Diagnostics.Stopwatch.StartNew();
-        foreach (var q in pairs) model.Events([q]);
-        var one = sw.ElapsedMilliseconds; sw.Restart();
-        model.Events(pairs);
-        Console.WriteLine($"{pairs.Count} pairs: one at a time {one} ms, batched {sw.ElapsedMilliseconds} ms");
-    }
-}
-
-static void Read(List<Doc> docs, OnnxNewsModel model)
-{
-    foreach (var d in docs.Take(5))
-    {
-        var sw = System.Diagnostics.Stopwatch.StartNew();
-        model.Tag(d.Text); var tagMs = sw.ElapsedMilliseconds; sw.Restart();
-        var r = NewsModelReading.Read(d.Document, [], model);
-        Console.Write($"tag {tagMs} ms; ");
-        Console.WriteLine($"{d.Text.Length} chars: {r.Entities.Count} entities, {r.Entities.Sum(e => e.Events.Count)} events, {sw.ElapsedMilliseconds} ms");
-    }
-}
-
 NameEvaluation.Run(docs, ModelFor, args);
 if (!args.Contains("tagger")) EventEvaluation.ScoreRows(docs, model, args);
 

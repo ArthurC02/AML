@@ -19,7 +19,6 @@ public static class CaseSchemas
         ["case-analysis"] = typeof(CaseAnalysis),
         ["case-explanation"] = typeof(CaseExplanation),
         ["analysis-lineage"] = typeof(AnalysisLineage),
-        ["analysis-quality"] = typeof(AnalysisQuality),
         ["revision"] = typeof(AnalysisRecord),
         ["revision-line"] = typeof(RevisionLine),
         ["case-detail"] = typeof(CaseDetail),

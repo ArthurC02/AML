@@ -70,7 +70,7 @@ internal sealed class HardConflictGate(ComparedPair pair)
         if (!StatedAges.SearchesEveryName(p.Names) || !news.All(n => n.Stated.ReadsCompletely)) return null;
 
         if (StatedAgeCheck.HoldsOpen(s, news)) return null;
-        return StatedAgeCheck.Concludes(s, p, news) || FarDates(NewsStatedCheck.FullFormBirthDates(news, pair.Candidate.Kept.AsOf))
+        return StatedAgeCheck.Concludes(s, news) || FarDates(NewsStatedCheck.FullFormBirthDates(news, pair.Candidate.Kept.AsOf))
             ? ReasonCodes.StatedDobConflict : null;
     }
 }

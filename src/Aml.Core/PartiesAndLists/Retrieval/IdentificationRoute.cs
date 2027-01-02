@@ -11,9 +11,9 @@ internal sealed class IdentificationRoute
     public IdentificationRoute(IEnumerable<SourceProfile> profiles) =>
         _profilesByIdentificationKey = profiles
             .SelectMany(p => (p.Identifications ?? []).Select(d => (Key: d.IdentificationKey(), p.ProfileKey, Name: p.Names.Count > 0 ? p.Names[0] : "")))
-            .Where(x => x.Key is not null).Distinct()
+            .Where(x => x.Key is not null)
             .GroupBy(x => x.Key!, StringComparer.Ordinal)
-            .ToFrozenDictionary(g => g.Key, g => g.Select(x => (x.ProfileKey, x.Name)).OrderBy(x => x.ProfileKey).ToArray(), StringComparer.Ordinal);
+            .ToFrozenDictionary(g => g.Key, g => g.Select(x => (x.ProfileKey, x.Name)).ToArray(), StringComparer.Ordinal);
 
     public IReadOnlyList<RetrievedProfile> Holders(PartyIdentification identification) =>
         identification.IdentificationKey() is { } key && _profilesByIdentificationKey.TryGetValue(key, out var holders)

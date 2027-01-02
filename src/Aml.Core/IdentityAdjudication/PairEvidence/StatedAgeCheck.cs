@@ -26,9 +26,8 @@ public static class StatedAgeCheck
     internal static bool HoldsOpen(ScreenedSubject s, IReadOnlyList<ReadItem> news) =>
         Compared(s, news, fullFormsOnly: false).Any(a => a.Evidence.Status == ComparisonStatus.Exact);
 
-    internal static bool Concludes(ScreenedSubject s, SourceProfile p, IReadOnlyList<ReadItem> news) =>
-        StatedAges.SearchesEveryName(p.Names) && !HoldsOpen(s, news)
-        && Compared(s, news, fullFormsOnly: true).Any(a => !a.Age.Uncertain && a.Evidence.Status == ComparisonStatus.Conflict);
+    internal static bool Concludes(ScreenedSubject s, IReadOnlyList<ReadItem> news) =>
+        Compared(s, news, fullFormsOnly: true).Any(a => !a.Age.Uncertain && a.Evidence.Status == ComparisonStatus.Conflict);
 
     private static IEnumerable<(Evidence Evidence, StatedAge Age, string SourceId)> Compared(ScreenedSubject s, IReadOnlyList<ReadItem> news, bool fullFormsOnly) =>
         news.SelectMany(n => (fullFormsOnly ? n.Stated.FullFormAges : n.Stated.Ages).Select(a => (Compare(s, n.Item, a), a, n.SourceId)));

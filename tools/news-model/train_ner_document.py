@@ -1,4 +1,3 @@
-import hashlib
 import json
 import random
 import shutil
@@ -14,10 +13,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 import ner_document as document
 import train_ner as ner
 from ner_optimization import progress
-
-
-def digest(path):
-    return hashlib.file_digest(Path(path).open("rb"), "sha256").hexdigest()
+from file_sha import sha as digest
 
 
 def extract(model, split, start, config):

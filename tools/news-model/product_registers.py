@@ -13,6 +13,8 @@ from pathlib import Path
 from urllib.parse import quote, urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from reading_fold import for_reading
 from product_counts import GLOSSARY, ISIN, valid_isin
 
 COMPANY = ("EQUITY", "公司名稱 公司簡稱 英文簡稱", "公司代號")
@@ -52,12 +54,6 @@ LIMIT = 32 * 1024 * 1024
 PROVIDERS = {
     "3bdc8b3d0e5b7df87f070d1f971638d1792e74c78985b98473a1e92bdd22fa7d": "金融監督管理委員會證券期貨局",
     "c78cb16c2af0daa3c22bdb16f481aeabe316cac4fe301c8a8927fe29ec3a3dca": "臺灣土地銀行股份有限公司",
-}
-FOLD = {
-    point: normalized
-    for start, end in (("０", "９"), ("Ａ", "Ｚ"), ("ａ", "ｚ"), ("\uf900", "\ufaff"))
-    for point in range(ord(start), ord(end) + 1)
-    if len(normalized := unicodedata.normalize("NFKC", chr(point))) == 1 and ord(normalized) <= 0xFFFF
 }
 UPPER = str.maketrans("abcdefghijklmnopqrstuvwxyz", "ABCDEFGHIJKLMNOPQRSTUVWXYZ")
 
@@ -166,7 +162,7 @@ def download(directory, resume=False):
 
 def fold(text):
     chars, offsets = [], []
-    for index, char in enumerate(text.translate(FOLD).translate(UPPER)):
+    for index, char in enumerate(for_reading(text).translate(UPPER)):
         if char.isspace() and (not chars or chars[-1] == " "):
             continue
         chars.append(" " if char.isspace() else char)

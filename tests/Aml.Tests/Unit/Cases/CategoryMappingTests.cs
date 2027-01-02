@@ -38,5 +38,5 @@ public class CategoryMappingTests
 
     private static SourceProfile Profile(params SourceCategory[] categories) => ForeignProfile(categories);
 
-    private static IReadOnlyList<SourceCondition> Determine(SourceProfile p) => SourceConditions.Determine(p, false, null, TestDates.AsOf);
+    private static IReadOnlyList<SourceCondition> Determine(SourceProfile p) => SourceConditions.Determine(p, null, TestDates.AsOf);
 }

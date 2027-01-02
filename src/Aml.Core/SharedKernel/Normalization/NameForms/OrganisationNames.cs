@@ -76,16 +76,13 @@ public static class OrganisationNames
         if (s.Count == 0) return new(OrganisationNameLevel.SubjectUnnamed);
         if (p.Count == 0) return new(OrganisationNameLevel.ProfileUnnamed);
         if (pairs.Count == 0) return new(OrganisationNameLevel.CrossScript);
-        return pairs.Find(x => Key(x.Subject) == Key(x.Profile)) is { Subject: not null } full
-            ? new(OrganisationNameLevel.Full, null, full.Subject, full.Profile) : CompareStems(pairs);
+        return pairs.Exists(x => Key(x.Subject) == Key(x.Profile)) ? new(OrganisationNameLevel.Full) : CompareStems(pairs);
     }
 
     private static OrganisationNameComparison CompareStems(List<(string Subject, string Profile)> pairs)
     {
-        var (stem, subject, profile) = pairs.Select(x => (Stem: Stem(x.Subject), x.Subject, x.Profile))
-            .Where(x => x.Stem is { Length: >= OrganisationNameWords.MinStem } && x.Stem == Stem(x.Profile))
-            .OrderByDescending(x => x.Stem!.Length).FirstOrDefault();
-        if (stem is null) return new(OrganisationNameLevel.Different);
-        return new(stem.Length < OrganisationNameWords.ShortStemBelow ? OrganisationNameLevel.ShortStem : OrganisationNameLevel.Stem, stem.Length, subject, profile);
+        var agreed = pairs.Select(x => (Subject: Stem(x.Subject), Profile: Stem(x.Profile))).Where(x => x.Subject == x.Profile).Max(x => x.Subject?.Length) ?? 0;
+        if (agreed < OrganisationNameWords.MinStem) return new(OrganisationNameLevel.Different);
+        return new(agreed < OrganisationNameWords.ShortStemBelow ? OrganisationNameLevel.ShortStem : OrganisationNameLevel.Stem, agreed);
     }
 }

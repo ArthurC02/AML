@@ -2,7 +2,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from aml_paths import env_dir
+from aml_paths import R12_LABELS, env_dir
 
 DATA = env_dir("AML_DATA", "aml-data")
 TRAIN = env_dir("AML_TRAIN", "aml-train")
@@ -25,7 +25,4 @@ DOWNLOADS = TRAIN + "downloads/"
 BERT = TRAIN + "models/bert-base-chinese"
 LABELS = DATA + "labels/"
 COURT_RAW = DATA + "court/raw/"
-LABEL_DIRS = [
-    LABELS + d
-    for d in ("v6/ver/", "v6/npa/fin/", "v7/ver/", "v8/ver/", "v9/ver/", "v11/ver/", "v12/ver/", "review-current/fix/")
-]
+LABEL_DIRS = [LABELS + d + "/" for d in R12_LABELS]

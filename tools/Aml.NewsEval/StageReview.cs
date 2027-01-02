@@ -13,6 +13,8 @@ internal sealed class StageReview
     private readonly List<string> readerOrder = [];
     private readonly Dictionary<(string, string, string, string), int> conflicts = [];
     private int conflictPersons;
+    private static IEnumerable<(Doc, Person)> Suspects(List<Doc> docs) =>
+        docs.SelectMany(d => d.People.Where(p => p.Role.StartsWith("PER-") && p.Party == "Suspect"), (d, p) => (d, p));
     static string Diag(string text, IEnumerable<string> ms)
     {
         var lines = text.Split((char)10); var o = Array.FindIndex(lines, l => string.Concat(l.Where(ch => !char.IsWhiteSpace(ch))) == "主文");
@@ -27,7 +29,7 @@ internal sealed class StageReview
     {
         var outFile = args.FirstOrDefault(a => a.StartsWith("stageout="))?[9..];
         if (outFile is not null) File.WriteAllText(outFile, "");
-        foreach (var (d, p) in TextReview.Suspects(docs)) Inspect(d, p, outFile);
+        foreach (var (d, p) in Suspects(docs)) Inspect(d, p, outFile);
         var total = c.Values.Sum(); var agree = c.Where(k => k.Key.Item1 == k.Key.Item2).Sum(k => k.Value);
         Console.WriteLine($"STAGE suspects {total}, same {agree} ({agree / (double)Math.Max(1, total):F3})");
         foreach (var ((g, r), n) in c) Console.WriteLine($"    gold {g,-10} rule {r,-10} {n}");
@@ -45,7 +47,7 @@ internal sealed class StageReview
         var mine = d.Events.Where(e => p.Mentions.Contains(e.Mention)).ToList();
         var gold = ReferenceStage.Of(mine.Where(e => !e.Labels.Contains("prior")).SelectMany(e => e.Labels));
         var profile = new SourceProfile(ProfileKey.Of("DJ:1"), null, p.Forms.ToList(), [], ["TW"], [], [new SourceCategory("Adverse Media", null)], [], [], [], null, [], []);
-        var condition = Aml.Core.Cases.Conditions.SourceConditions.Determine(new(profile, false, ListFlags.None), NewsStageReading.Read(new([d.Text], profile.Names)), DateOnly.FromDateTime(DateTime.UtcNow)).Single();
+        var condition = Aml.Core.Cases.Conditions.SourceConditions.Determine(new(profile, ListFlags.None), NewsStageReading.Read(new([d.Text], profile.Names)), DateOnly.FromDateTime(DateTime.UtcNow)).Single();
         var rule = condition.LegalStage.ToString(); var basis = condition.LegalStageBasis ?? "(none)";
         c[(gold, rule)] = c.GetValueOrDefault((gold, rule)) + 1;
         var bc = basisCounts.GetValueOrDefault(basis); basisCounts[basis] = (bc.N + 1, bc.Correct + (gold == rule ? 1 : 0));

@@ -2,7 +2,6 @@ using Aml.Core.Cases;
 using Aml.Core.PartiesAndLists.Parties;
 using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.PublicTextReading;
-using Aml.Core.PublicTextReading.NewsModels.Asking;
 using Aml.Core.PublicTextReading.Stages;
 using Aml.Core.SharedKernel.Dates;
 using Aml.Infra.Cases.Txt;
@@ -53,19 +52,6 @@ public sealed class StageReadingsPortTests : ServiceTestBase
         Assert.Contains(inProcess.Result.Alerts, h => h.Conditions.Any(c => c.StageReaders is { Count: > 0 }));
     }
 
-    private sealed class CountingNewsModel : INewsModel
-    {
-        public System.Collections.Concurrent.ConcurrentDictionary<string, int> Tagged { get; } = new(StringComparer.Ordinal);
-        public string Version => "test";
-        public IReadOnlyList<TaggedSpan> Tag(string text)
-        {
-            Tagged.AddOrUpdate(text, 1, (_, n) => n + 1);
-            return [];
-        }
-        public bool EventInputFits(string form, string sentence) => true;
-        public IReadOnlyList<IReadOnlyDictionary<string, float>> Events(IReadOnlyList<(string Mention, string Sentence)> pairs) => [];
-    }
-
     private static CaseInput SanctionOnly()
     {
         static NewsItem Item(string text) => new(null, "標題", "某報", new PartialDate(2026, 5, 20), text);
@@ -82,15 +68,14 @@ public sealed class StageReadingsPortTests : ServiceTestBase
     public async Task Each_attached_text_is_given_to_the_news_model_once_per_analysis_and_to_no_stage_reader_without_an_adverse_media_condition()
     {
         var ct = TestContext.Current.CancellationToken;
-        var news = new CountingNewsModel();
+        var news = new FakeNewsModel(new Dictionary<string, string>());
         var llm = new FakeStageReader(StageReaderNames.LanguageModel, LegalStage.Indicted);
         var clock = new ManualTimeProvider(T0);
 
         await TestCases.Service(_cases, clock, TestCases.Reading(clock, news, llm))
             .CreateAsync("s-news", new TriggerEventId("e-news"), SanctionOnly(), ct, caseId: new CaseId("c-news"));
 
-        Assert.Equal(2, news.Tagged.Count);
-        Assert.All(news.Tagged.Values, n => Assert.Equal(1, n));
+        Assert.Equal(["張文華遭列入制裁名單。", "檢方今日起訴張文華。"], news.Tagged);
         Assert.Empty(llm.Calls);
     }
 

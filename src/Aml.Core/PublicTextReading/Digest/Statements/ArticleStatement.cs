@@ -78,7 +78,7 @@ internal sealed partial class ArticleStatement(NewsDigest digest)
     }
 
     private bool IsBesideThePerson(NewsEvent told, string title) => told.ActorBlank == NewsActorBlank.Unresolved
-        && (told.SuggestedOwner is not null || !_events.OfThePerson.Exists(own => own.Quote == told.Quote || (told.Quote == title && (own.Type, own.Certainty) == (told.Type, told.Certainty))));
+        && (told.SuggestedOwner is not null || told.Type == NewsEventType.Acquittal || !_events.OfThePerson.Exists(own => own.Quote == told.Quote || (told.Quote == title && (own.Type, own.Certainty) == (told.Type, told.Certainty))));
 
     private string? Lead(string title) =>
         digest.Events.Where(e => e.Quote.TrimEnd('。') != title).GroupBy(e => e.Quote, StringComparer.Ordinal)

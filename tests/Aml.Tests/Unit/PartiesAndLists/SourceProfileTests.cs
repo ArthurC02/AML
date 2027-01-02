@@ -1,16 +1,11 @@
 using Aml.Core.PartiesAndLists.Profiles;
+using static Aml.Tests.EntityInputs;
 
 namespace Aml.Tests.Unit.PartiesAndLists;
 
 [Unit(typeof(SourceProfile))]
 public class SourceProfileTests
 {
-    private const string Firm = "鼎盛資產管理股份有限公司";
-
-    private static SourceProfile Entity() =>
-        new(ProfileKey.Of("DJ:9"), null, [Firm], [], ["TW"], [], [new SourceCategory("Special Interest Person (SIP)", "Fraud")], [], [], [], null, [], [],
-            RecordType: "Entity");
-
     [Theory]
     [InlineData("Person", true)]
     [InlineData("   ", false)]

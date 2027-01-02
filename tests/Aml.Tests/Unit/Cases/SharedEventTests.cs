@@ -75,7 +75,7 @@ public sealed class SharedEventTests
 
     private static CaseInput TwoJudgments(string text)
     {
-        DocumentRecord Court(string number) => Page($"https://judgment.example.test/{number}", text, JudgmentId.Parse($"TPDM,115,金訴,{number},20260305,1"));
+        DocumentRecord Court(string number) => NamedOnDocument.Page($"https://judgment.example.test/{number}", text, JudgmentId.Parse($"TPDM,115,金訴,{number},20260305,1"));
         return ReviewedCase.Input(ReviewedCase.Customer()) with { Documents = [Court("101"), Court("102")] };
     }
 
@@ -132,28 +132,19 @@ public sealed class SharedEventTests
     [InlineData("a judgment beside a page a search found", "3 2")]
     public void The_sources_stand_in_the_order_of_their_reliability(string other, string alerts)
     {
-        var page = Page(PageUrl, Indicted, null);
+        var page = NamedOnDocument.Page(PageUrl, Indicted);
         var judgment = JudgmentId.Parse("TPDM,115,金訴,101,20260305,1");
         var input = other switch
         {
             "a page received by its URL" => Two(Indicted, "") with { Documents = [page], NewsByProfileId = OfFirst() },
             "a page a search found" => Two(Indicted, "") with { Documents = [page], NewsByProfileId = OfFirst(), FoundPageIds = [page.DocumentId] },
-            _ => ReviewedCase.Input(ReviewedCase.Customer(), ReviewedCase.Listed(1)) with { Documents = [page, Page("https://judgment.example.test/1", Indicted, judgment)], FoundPageIds = [page.DocumentId] },
+            _ => ReviewedCase.Input(ReviewedCase.Customer(), ReviewedCase.Listed(1)) with { Documents = [page, NamedOnDocument.Page("https://judgment.example.test/1", Indicted, judgment)], FoundPageIds = [page.DocumentId] },
         };
 
         Assert.Equal(alerts, string.Join(' ', Assert.Single(Explained(input).SharedEvents!).Reports.Select(r => r.AlertNumber)));
     }
 
     private static Dictionary<ProfileId, IReadOnlyList<NewsItem>> OfFirst() => new() { [new("1")] = [News("N1", Indicted)] };
-
-    private static DocumentRecord Page(string url, string text, JudgmentId? judgment) => NamedOnDocument.Document(text) with
-    {
-        DocumentId = DocumentId.Of(url),
-        Url = url,
-        FinalUrl = url,
-        JudgmentId = judgment,
-        Persons = DocumentReadings.Read(new(DocumentId.Of(url), text, JudgmentId: judgment), null).Persons,
-    };
 
     [Theory]
     [InlineData(Indicted, Indicted, "張文華 2026-03-05 起訴（原句相同，應為轉載），同句罪名：詐欺")]

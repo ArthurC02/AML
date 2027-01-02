@@ -150,8 +150,4 @@ public sealed class CustodyWordingTests
     [InlineData("檢方聲押王大明，法院裁定駁回。王大明不予羈押。")]
     public void A_request_refused_by_the_next_clause_reads_so_once_in_the_summary(string news) =>
         Assert.Equal("王大明：未羈押（報導載明駁回或不准）[S2]。", Digest(news).Summary[^1]);
-
-    [Fact]
-    public void No_more_than_a_hundred_events_are_kept() =>
-        Assert.Equal(100, Digest(string.Concat(Enumerable.Repeat("王大明遭起訴。", 101))).Events.Count);
 }

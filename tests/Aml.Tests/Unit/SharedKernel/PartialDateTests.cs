@@ -42,6 +42,7 @@ public class PartialDateTests
     [InlineData("069/05")]
     [InlineData("069-05-20")]
     [InlineData("105/05/20")]
+    [InlineData("106.05.09")]
     [InlineData("民國69")]
     [InlineData("民國69年5")]
     [InlineData("民國69年5月20")]
@@ -142,4 +143,18 @@ public class PartialDateTests
     [InlineData(2014, 5, 20, 14)]
     public void Max_age_at_counts_the_birthday_only_when_it_can_have_passed(int y, int? m, int? d, int age) =>
         Assert.Equal(age, D(2000, 5, 20).MaxAgeAt(D(y, m, d)));
+
+    [Theory]
+    [InlineData("1989", "1990", true)]
+    [InlineData("1991", "1990", false)]
+    [InlineData("1990-04", "1990-05", true)]
+    [InlineData("1990-06", "1990-05", false)]
+    [InlineData("1990", "1990-06", false)]
+    [InlineData("1990-05-01", "1990-05-02", true)]
+    [InlineData("1990-05-02", "1990-05-01", false)]
+    [InlineData("1990-05-01", "1990-05-01", false)]
+    [InlineData("1990-05", "1990-05-03", false)]
+    [InlineData("1990-05-01", "1990-05", false)]
+    public void Before_holds_only_when_every_date_one_can_be_precedes_every_date_the_other_can(string one, string other, bool before) =>
+        Assert.Equal(before, PartialDate.Parse(one)!.Value.IsBefore(PartialDate.Parse(other)!.Value));
 }

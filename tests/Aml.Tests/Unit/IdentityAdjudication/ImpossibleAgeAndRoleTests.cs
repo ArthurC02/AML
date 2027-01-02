@@ -28,7 +28,6 @@ public class ImpossibleAgeAndRoleTests
         Assert.Equal(impossible ? (NoMatch, ImpossibleAgeAtReportedEvent, null) : (Review, null, Stage3Rows.NoSupport), (r.Decision, r.HardConflict, r.Stage3Row));
         if (impossible) Assert.Equal([ImpossibleAgeAtReportedEvent], r.ReasonCodes);
         if (day == 15) Assert.Equal(TemporallyPlausible, r.Evidence[EvidenceGroup.TemporalRole].Detail);
-        Assert.Equal(day == 14 ? 13 : 14, new PartialDate(2000, 3, 15).MaxAgeAt(new(2014, 3, day)));
     }
 
     [Theory]

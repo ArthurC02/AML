@@ -3,12 +3,9 @@ using Aml.Core.Cases;
 using Aml.Core.Cases.Explanation;
 using Aml.Core.Cases.Report;
 using Aml.Core.IdentityAdjudication.MatchWeights;
-using Aml.Core.PartiesAndLists.Parties;
 using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.PublicTextReading;
 using Aml.Core.PublicTextReading.Digest;
-using Aml.Core.PublicTextReading.NewsModels.Asking;
-using Aml.Core.PublicTextReading.Documents;
 using Aml.Core.PublicTextReading.ProcedureEvents;
 using Aml.Core.PublicTextReading.Stages;
 
@@ -42,13 +39,13 @@ public sealed class CaseNewsTests
     public void The_model_reads_each_item_once_in_alert_order_and_the_builder_uses_its_digests()
     {
         var (input, analysis) = CaseWithNews(includeDocument: true);
-        var model = new CountingModel();
+        var model = new FakeNewsModel(new Dictionary<string, string>());
 
         var digests = CaseNews.Digests(input, model);
         var explanation = ExplanationBuilder.Build(input, analysis, digests: digests);
 
-        Assert.Equal([First, Second, Third], model.Texts);
-        Assert.Equal([("DJ:9", 2), ("DJ:1", 0), ($"WEB:{new string('7', 64)}-1", 1)], explanation.Alerts.Select(h => (h.ProfileKey.ToString(), h.NewsDigests.Count)));
+        Assert.Equal([First, Second, Third], model.Tagged);
+        Assert.Equal([("DJ:9", 2), ("DJ:1", 0), ($"WEB:{NamedOnDocument.Id}-1", 1)], explanation.Alerts.Select(h => (h.ProfileKey.ToString(), h.NewsDigests.Count)));
         Assert.All(explanation.Alerts.SelectMany(h => h.NewsDigests), d => Assert.Equal(model.Version, d.Model?.Version));
     }
 
@@ -91,38 +88,20 @@ public sealed class CaseNewsTests
 
     private static (CaseInput Input, CaseAnalysis Analysis) CaseWithNews(bool includeDocument = false)
     {
-        var subject = new ScreenedSubject(SubjectRole.Customer, null, [Name], null, null, [], null, null, null, null, [], []);
-        var profile = new SourceProfile(ProfileKey.Of("DJ:9"), null, [Name], [], [], [], [], [], [], [], null, [],
-            [new("P1", "Profile source 1", null, null, null), new("P2", "Profile source 2", null, null, null)],
-            Notes: new("No additional facts.", "profile:1", []));
+        var profile = PairInputs.Listed(Name) with
+        {
+            ProfileKey = ProfileKey.Of("DJ:9"),
+            Categories = [],
+            Sources = [new("P1", "Profile source 1", null, null, null), new("P2", "Profile source 2", null, null, null)],
+            Notes = new("No additional facts.", "profile:1", []),
+        };
         var news = new Dictionary<ProfileId, IReadOnlyList<NewsItem>>
         {
             [new("9")] = [new("N1", "First", "Test publisher", null, First), new("N2", "Second", "Test publisher", null, Second)]
         };
-        var input = new CaseInput(subject, [new(Name, new("9"), null), new(Name, new("1"), null)],
+        var input = new CaseInput(PairInputs.Customer(Name), [new(Name, new("9"), null), new(Name, new("1"), null)],
             new Dictionary<ProfileId, SourceProfile> { [new("1")] = profile with { ProfileKey = ProfileKey.Of("DJ:1"), Sources = [], Notes = null }, [new("9")] = profile },
-            news, [], Documents: includeDocument ? [Document()] : null);
+            news, [], Documents: includeDocument ? [NamedOnDocument.Document(Third) with { Persons = [NamedOnDocument.Person(Name, LegalStage.Unknown)] }] : null);
         return (input, CaseAnalyzer.Analyze(input, asOf: new DateOnly(2026, 11, 27)));
-    }
-
-    private static DocumentRecord Document() =>
-        new(DocumentId.Parse(new string('7', 64)), "https://example.test/article", DocumentStatus.Read, DateTimeOffset.UnixEpoch, null, null, Text: Third,
-            Persons: [new(ProfileKey.Of($"WEB:{new string('7', 64)}-1"), Name, [Name], [], null, [], [], null, [], null, LegalStage.Unknown, null, [], PersonReadBy.RuleRead)]);
-
-    private sealed class CountingModel : INewsModel
-    {
-        public string Version => "counting";
-
-        public List<string> Texts { get; } = [];
-
-        public IReadOnlyList<TaggedSpan> Tag(string text)
-        {
-            Texts.Add(text);
-            return [];
-        }
-
-        public bool EventInputFits(string form, string sentence) => true;
-
-        public IReadOnlyList<IReadOnlyDictionary<string, float>> Events(IReadOnlyList<(string Mention, string Sentence)> pairs) => [];
     }
 }

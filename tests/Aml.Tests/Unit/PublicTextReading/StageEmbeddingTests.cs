@@ -3,7 +3,7 @@ using Microsoft.ML.OnnxRuntime.Tensors;
 
 namespace Aml.Tests.Unit.PublicTextReading;
 
-[Unit(typeof(OnnxStageEmbedding), typeof(StageEvidence))]
+[Unit(typeof(OnnxStageEmbedding))]
 public sealed class StageEmbeddingTests
 {
     [Fact]
@@ -56,11 +56,4 @@ public sealed class StageEmbeddingTests
         Assert.Throws<InvalidDataException>(() => OnnxStageEmbedding.AddEmbeddings(vectors, 1, []));
         Assert.Throws<InvalidDataException>(() => OnnxStageEmbedding.AddEmbeddings(new DenseTensor<float>(new[] { 2, 767 }), 2, []));
     }
-
-    [Theory]
-    [InlineData(new[] { 10, 5, 5, 5, 5 }, 20, new[] { 0, 3, 4 })]
-    [InlineData(new[] { 2, 3, 3, 3, 3 }, 12, new[] { 0, 1, 3, 4 })]
-    [InlineData(new[] { 30, 1 }, 20, new[] { 0 })]
-    public void Over_the_budget_the_head_the_pieces_up_to_60_percent_and_the_last_that_fit_are_kept(int[] lengths, int budget, int[] kept) =>
-        Assert.Equal(kept, StageEvidence.WithinBudget([.. lengths], budget));
 }

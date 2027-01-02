@@ -1,6 +1,7 @@
 using Aml.Core.Cases;
 using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.PublicTextReading.Documents;
+using Aml.Infra.GoogleCloud;
 using Aml.Services.Ports;
 
 namespace Aml.Tests;
@@ -27,6 +28,13 @@ public sealed class FakeProfileExports(Func<string, SourceProfile> read) : IProf
     public ProfileKey? KeyIfReadable(string export) => read(export).ProfileKey;
 
     public string ExportText(string content) => content;
+}
+
+public sealed class FakeGoogleTokens(string access) : IGoogleTokens
+{
+    public Task<string> AccessAsync(CancellationToken ct) => Task.FromResult(access);
+
+    public Task<string> IdentityAsync(string audience, CancellationToken ct) => throw new NotSupportedException();
 }
 
 public sealed class FakeWebPages(Func<Uri, CancellationToken, Task<PageFetch>> fetch) : IWebPages

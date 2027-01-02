@@ -21,28 +21,14 @@ public class ProfileNewsPagesTests
 {
     private const string Name = "張文華", Host = "https://news.example.test", Indicted = "被告張文華涉嫌詐欺，遭臺北地檢署提起公訴。";
 
-    private static readonly SourceProfile Fraud =
-        new(ProfileKey.Of("DJ:1"), null, [Name], [], ["TW"], [], [new SourceCategory("Special Interest Person (SIP)", "Fraud")], [], [], [], null, [], []);
-
     private static SourceProfile Profile(string id, params string?[] urls) =>
-        Fraud with { ProfileKey = ProfileKey.Of("DJ:" + id), Sources = [.. urls.Select((url, i) => new SourceReference($"DJ:{id}#source-{i + 1}", "某報", url, null, null))] };
+        PairInputs.Listed(Name) with { Gender = null, ProfileKey = ProfileKey.Of("DJ:" + id), Sources = [.. urls.Select((url, i) => new SourceReference($"DJ:{id}#source-{i + 1}", "某報", url, null, null))] };
 
     private static CaseInput Input(params SourceProfile[] profiles) =>
         new(NamedOnDocument.Subject(Name), [.. profiles.Select(p => new CandidateRow(Name, p.ProfileKey.Id, null))], profiles.ToDictionary(p => p.ProfileKey.Id), new Dictionary<ProfileId, IReadOnlyList<NewsItem>>(), []);
 
-    private static DocumentRecord Page(string url, string text, string? landed = null)
-    {
-        var id = DocumentId.Of(url);
-        return NamedOnDocument.Document(text) with
-        {
-            DocumentId = id,
-            Url = url,
-            FinalUrl = landed ?? url,
-            PublishedOn = new PartialDate(2026, 11, 19),
-            PublishedOnSource = PublicationSource.Metadata,
-            Persons = DocumentReadings.Read(new(id, text), null).Persons,
-        };
-    }
+    private static DocumentRecord Page(string url, string text, string? landed = null) =>
+        NamedOnDocument.Page(url, text) with { FinalUrl = landed ?? url, PublishedOn = new PartialDate(2026, 11, 19), PublishedOnSource = PublicationSource.Metadata };
 
     [Fact]
     public void The_news_urls_of_a_case_are_those_of_its_adverse_media_profiles_canonical_and_once()

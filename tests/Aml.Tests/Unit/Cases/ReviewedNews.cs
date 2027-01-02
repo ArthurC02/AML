@@ -12,13 +12,10 @@ internal static class ReviewedNews
 {
     public const string Name = "張文華";
 
-    private static readonly SourceProfile Listed =
-        new(ProfileKey.Of("DJ:1"), null, [Name], [], ["TW"], [], [new SourceCategory("Special Interest Person (SIP)", "Fraud")], [], [], [], null, [], []);
-
     public static NewsItem Article(string text) => new("N1", "投資詐欺案", "某報", new PartialDate(2026, 5, 20), text);
 
     public static CaseInput Input(IReadOnlyList<SourceReference> sources, params NewsItem[] news) =>
-        new(NamedOnDocument.Subject(Name), [new CandidateRow(Name, new("1"), null)], new Dictionary<ProfileId, SourceProfile> { [new("1")] = Listed with { Sources = sources } },
+        new(NamedOnDocument.Subject(Name), [new CandidateRow(Name, new("1"), null)], new Dictionary<ProfileId, SourceProfile> { [new("1")] = PairInputs.Listed(Name) with { Gender = null, Sources = sources } },
             new Dictionary<ProfileId, IReadOnlyList<NewsItem>> { [new("1")] = news }, []);
 
     public static CaseReport Report(params NewsItem[] news) => Report(Input([], news));

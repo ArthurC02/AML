@@ -21,8 +21,6 @@ public class EvidenceAgainstWithoutSupportTests
     private static readonly SourceProfile OtherName = Person with { Names = ["張文懷"] };
     private static readonly SourceProfile SuspectIds = Person with { Identifications = [NationalId with { Number = "A123456798" }, NationalId with { Number = "A124556788" }] };
 
-    private static NewsItem Item(string text) => News(text, new(2026, 11, 20)) with { ItemId = null };
-
     private static SourceProfile Births(params PartialDate[] births) => Person with { DatesOfBirth = births };
 
     public static TheoryData<string, ScreenedSubject, SourceProfile, string?, IdentityDecision, bool> Pairs() => new()

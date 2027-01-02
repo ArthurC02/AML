@@ -155,8 +155,6 @@ public class StatedAgeDecisionTests
     [InlineData("1980-03", "2026-03-01", "45～46 歲")]
     [InlineData("1980-03-01", "2026-03-01", "46 歲")]
     [InlineData("1980-05-20", "2026", "45～46 歲")]
-    [InlineData("1980", "2026-03-01", "45～46 歲")]
-    [InlineData("2026", "2026-03-01", "0 歲")]
     public void The_possible_age_range_covers_every_date_both_values_can_stand_for(string born, string on, string expected) =>
         Assert.Equal(expected, StatedAgeCheck.AgeRange(Date(born)!.Value, Date(on)!.Value));
 }

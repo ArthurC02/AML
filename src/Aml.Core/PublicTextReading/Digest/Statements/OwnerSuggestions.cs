@@ -12,14 +12,15 @@ internal static class OwnerSuggestions
 
     public static IReadOnlyList<NewsEvent> EventsWithOwnersSuggested(this NewsDigest digest)
     {
-        if (digest.People.FirstOrDefault(p => p.Match == NewsMatch.ProfileName) is not { Party: null or NewsPartyRole.Suspect } person) return digest.Events;
+        var events = digest.Events.WithOverturned();
+        if (digest.People.FirstOrDefault(p => p.Match == NewsMatch.ProfileName) is not { Party: null or NewsPartyRole.Suspect } person) return events;
         var read = (digest.Model?.Entities ?? []).Where(e => !e.Organisation).ToList();
         var own = read.FindAll(e => e is { ProfileName: true, Party: NewsPartyRole.Suspect });
         var byTheRules = digest.Events.Where(e => e.IsOfThePerson).Select(e => (e.Type, e.Certainty)).ToHashSet();
         bool MayBeThePersons(NewsEvent told) => told.ActorBlank == NewsActorBlank.Unresolved && !byTheRules.Contains((told.Type, told.Certainty))
             && own.Exists(e => Tells(e, told)) && !OwnerForms.OtherCase().IsMatch(told.Quote) && !NamesAnotherParty(told.Quote, digest.People, read)
             && !NamesFirmOf(WrittenText.ForCues(person.Name), WrittenText.ForCues(told.Quote));
-        return [.. digest.Events.Select(e => MayBeThePersons(e) ? e with { SuggestedOwner = person.Name } : e)];
+        return [.. events.Select(e => MayBeThePersons(e) ? e with { SuggestedOwner = person.Name } : e)];
     }
 
     private static bool NamesFirmOf(string person, string quote) =>

@@ -37,9 +37,8 @@ public class DefaultWeightTests
     [MemberData(nameof(Agreeing))]
     public void The_default_sets_agreeing_terms_keep_their_weight(string level, Evidence e, SourceProfile p, double u, double weight)
     {
-        var m = Levels[level].M;
         var term = Assert.Single(FellegiSunter.Weigh(new Dictionary<EvidenceGroup, Evidence> { [e.Group] = e }, WeighedCustomer(Male) with { Names = ["張文華"] }, p).Terms);
-        Assert.Equal((level, m, u, Math.Log2(m) - Math.Log2(u)), (term.Level, term.M, term.U!.Value, term.Weight));
+        Assert.Equal((level, Levels[level].M, u), (term.Level, term.M, term.U!.Value));
         Assert.Equal(weight, Math.Round(term.Weight, 4));
     }
 

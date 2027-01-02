@@ -53,12 +53,5 @@ public class FoundPageCaseTests
         Assert.Contains(analysis.Alerts, h => h.Profile.ProfileKey.ToString() == $"WEB:{document.DocumentId}-F1");
     }
 
-    private static DocumentRecord Document(string text)
-    {
-        const string url = "https://news.example.com/a";
-        var id = DocumentId.Of(url);
-        var reading = DocumentReadings.Read(new(id, text), null);
-        return new DocumentRecord(id, url, DocumentStatus.Read, DateTimeOffset.UnixEpoch, FinalUrl: url, MediaType: "text/html",
-            FetchedAt: DateTimeOffset.UnixEpoch, ContentHash: DocumentRecord.TextHash(text), Text: text, Persons: reading.Persons, OtherEvents: reading.OtherEvents);
-    }
+    private static DocumentRecord Document(string text) => NamedOnDocument.Page("https://news.example.com/a", text) with { ContentHash = DocumentRecord.TextHash(text) };
 }

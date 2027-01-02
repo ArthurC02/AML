@@ -154,6 +154,7 @@ internal static class NewsSummaryWords
     public static string RequestedPenalty(string asked) => "求刑" + asked;
 
     public const string Final = "判決確定";
+    public const string Overturned = "報導載明其後改判無罪";
 
     public static string Phrase(NewsEvent e, List<string> extra) =>
         $"{((e.DateValue?.ToString() ?? e.Date) is { } date ? date + " " : "")}{e.Agency}{Step(e)}{(extra.Count > 0 ? $"（{string.Join("；", extra)}）" : "")}";

@@ -60,5 +60,5 @@ internal static partial class NameCandidates
 
     internal static readonly SearchValues<char> AfterNameChars = SearchValues.Create(AfterName);
 
-    internal const string BeforeAnonymisedName = "與和及將由對向讓名的";
+    internal const string BeforeAnonymisedName = "與和及將由對向讓名的夥伙";
 }

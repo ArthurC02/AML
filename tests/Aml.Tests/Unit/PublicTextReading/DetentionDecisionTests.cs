@@ -55,11 +55,7 @@ public class DetentionDecisionTests
     [InlineData("被告A遭裁定羈押，後以十萬元交保。", "A Detention Stated |A Bail Stated 十萬元")]
     [InlineData("法院裁定羈押被告A。被告A已送往看守所執行羈押。", "A Detention Stated |A Detention Stated ")]
     [InlineData("法院裁定羈押被告A。另案被告A以十萬元交保。", "A Detention Stated |A Bail Stated 十萬元")]
-    public void Each_procedure_and_amount_stays_with_the_person_of_its_clause(string news, string expected)
-    {
-        foreach (var named in Named([("王大明", "李小文"), ("陳小華", "王大明")], news, expected))
-            Assert.Equal(named.Expected, string.Join("|", Ruled(named.News, named.Profile)));
-    }
+    public void Each_procedure_and_amount_stays_with_the_person_of_its_clause(string news, string expected) => AssertForBoth(news, expected);
 
     [Theory]
     [InlineData("📄被告王大明以十万元交保。", "被告李小文以十萬元交保。", "十万元|十萬元")]

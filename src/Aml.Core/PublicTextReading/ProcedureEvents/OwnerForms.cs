@@ -1,6 +1,7 @@
 using System.Text.RegularExpressions;
 using Aml.Core.PublicTextReading.Identifiers;
 using Aml.Core.PublicTextReading.Sentences;
+using Aml.Core.SharedKernel.Normalization;
 
 namespace Aml.Core.PublicTextReading.ProcedureEvents;
 
@@ -24,19 +25,32 @@ internal static partial class OwnerForms
     private const string NobodyNamed = $"(?:$|[^\\p{{L}}\\p{{Co}}]|禁見|[有無]期徒刑|拘役|死刑|求刑|在案|確定|獲准|法辦|偵辦|地檢|{Authority})";
     private const string Pronoun = "(?<!其)他(?![們人])|她(?!們)|該男|該女|渠(?!道)|(?<![尤極])其(?![他中餘實後次])";
 
-    private const string Unnamed = $"共同被告|被告(?!知)|(?<!涉)嫌犯|犯嫌|嫌疑人|主嫌|{NewsClause.AnotherPersonWords}|{SentenceWords.RelationWords}";
+    private const string TheirFirm = "[甲乙丙丁戊](?:公司|工?廠|商?行|商?店|集團|企業社?|診所|事務所)(?:前|副|實際|登記|名義|現任){0,2}(?:廠長|店長|老闆|股東|員工|職員)?\uE000";
+
+    private const string Unnamed = $"共同被告|被告(?!知)|(?<!涉)嫌犯|犯嫌|嫌疑人|主嫌|(?![甲乙丙丁戊]案|{TheirFirm})(?:{NewsClause.AnotherPersonWords})|{SentenceWords.RelationWords}";
 
     private const string UnreadName = "[\\p{IsCJKUnifiedIdeographs}-[的之]]{2,3}?";
-    private static readonly string Title = $"(?:{IdentifierItem.OccupationAlternatives})[-—－:：]{{0,3}}";
+    private static readonly string Title = $"(?:{IdentifierItem.OccupationAlternatives}|同[夥伙]|共犯)[-—－:：]{{0,3}}";
 
-    public static readonly Regex Jointly = new($"^(?:[^\uE000-\uE003]*[，,])?(?:(?:{Title})?{Person}|{Title}{UnreadName})(?:[，,]?(?:{Joined}|跟)(?:{Title})?(?:{Person}|{UnreadName}))+(?:等[\\d一二兩三四五六七八九十]*人)?"
-        + $"(?:(?:因為?|涉嫌?|犯|違反)(?:(?!{EventWords.OtherCaseWords})[^\uE000-\uE003，,]){{1,40}})?[，,]?[都均皆](?:[一二三更]{{1,2}}審)?(?:[遭被獲經]{Authority}?)?[重輕]?$");
+    private static readonly Regex Jointly = new($"^(?:[^\uE000-\uE003]*[，,])?(?<one>(?:{Title})?{Person}|{Title}{UnreadName}|(?<bare>{UnreadName}))(?:[，,]?(?:{Joined}|跟)(?<one>(?:{Title})?(?:{Person}|{UnreadName})))+(?:等[\\d一二兩三四五六七八九十]*人)?"
+        + $"(?:(?:因為?|涉嫌?|犯|違反)(?:(?!{EventWords.OtherCaseWords})[^\uE000-\uE003，,]){{1,40}})?[，,]?(?<all>[\\d一二兩三四五六七八九十名]*\uE003+人?)?[都均皆](?:[一二三更]{{1,2}}審)?(?:[遭被獲經]{Authority}?)?[重輕]?$");
 
     [GeneratedRegex($"(?:{Unnamed}|{NewsClause.SomePeopleWords})(?!\uE000)|{Pronoun}")]
     public static partial Regex Unread();
 
-    [GeneratedRegex($"{Unnamed}|{Pronoun}|[，,][另有0-9]{{0,3}}{NewsClause.SomePeopleWords}|[，,][^，,]*{EventWords.OtherCaseWords}")]
+    [GeneratedRegex($"{Unnamed}|[甲乙丙丁戊]案|{Pronoun}|[，,][另有0-9]{{0,3}}{NewsClause.SomePeopleWords}|[，,][^，,]*{EventWords.OtherCaseWords}")]
     public static partial Regex SomebodyElse();
+
+    public static bool SentencesAll(string before, string written)
+    {
+        if (Jointly.Match(before) is not { Success: true } roster) return false;
+        if (roster.Groups["all"] is not { Success: true } all) return !roster.Groups["bare"].Success;
+        return AllOfThem().Match(written.Substring(all.Index, all.Length)) is { Success: true } told
+            && (!told.Groups["count"].Success && !roster.Groups["bare"].Success || ChineseNumerals.Parse(told.Groups["count"].Value) >= roster.Groups["one"].Captures.Count);
+    }
+
+    [GeneratedRegex(@"^(?:(?<count>[\d一二兩三四五六七八九十]+)名?)?(?:被告人?|人)$")]
+    private static partial Regex AllOfThem();
 
     [GeneratedRegex(EventWords.OtherCaseWords)]
     public static partial Regex OtherCase();
@@ -65,6 +79,9 @@ internal static partial class OwnerForms
     [GeneratedRegex($"(?:求[刑處]|{NewsClause.ProposalWords}[^，,]{{0,30}}處(?![理分置]))[^，,]*[，,]\\s*$")]
     public static partial Regex Demanded();
 
+    [GeneratedRegex($"(?<!(?:依|准|因|應|駁回)[^，,。；]{{0,8}})(?:{NewsClause.ProposalWords}|聲請|上訴請|盼|希望|期待|呼籲|爭取)[^，,。；]{{0,20}}撤銷(?![^，,。；]*有理由)[^，,。；]{{0,20}}[，,]\\s*(?:並|而)?$")]
+    public static partial Regex AskedToOverturn();
+
     [GeneratedRegex(@"\G[^\S\r\n]*(?:(?:股份|無限|兩合)?(?:有限)?(?:責任)?公司|企業社|商行|工作室|診所|(?:律師|會計師|建築師)?事務所)")]
     public static partial Regex NamesFirm();
 
@@ -73,6 +90,9 @@ internal static partial class OwnerForms
 
     [GeneratedRegex($@"^(?:[\d一二兩三四五六七八九十年個月日天]|[有無]期|徒刑|拘役|緩刑|定讞|確定)*[，,]\s*\uE004{Sum}\s*$")]
     public static partial Regex BareFine();
+
+    [GeneratedRegex($"^(?:[改宣獲]判|判[決處]?|諭知|宣告)(?:原審|[一二]審)?(?:上訴人)?即?(?:被告人?)?{Listed}(?:無罪|[有無]期|死刑|拘役|罰金|[\\d一二兩三四五六七八九十])")]
+    public static partial Regex Ruled();
 
     [GeneratedRegex($"{Whom}{Rest}$")]
     public static partial Regex Subject();

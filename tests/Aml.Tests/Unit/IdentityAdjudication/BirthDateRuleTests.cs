@@ -174,18 +174,4 @@ public class BirthDateRuleTests
         Assert.Equal((Review, null, Nothing), (r.Decision, r.HardConflict, string.Join(",", r.ReasonCodes)));
         Assert.Equal(["UNPARSEABLE:publishedOn"], r.Findings);
     }
-
-    [Theory]
-    [InlineData("1989", "1990", true)]
-    [InlineData("1991", "1990", false)]
-    [InlineData("1990-04", "1990-05", true)]
-    [InlineData("1990-06", "1990-05", false)]
-    [InlineData("1990", "1990-06", false)]
-    [InlineData("1990-05-01", "1990-05-02", true)]
-    [InlineData("1990-05-02", "1990-05-01", false)]
-    [InlineData("1990-05-01", "1990-05-01", false)]
-    [InlineData("1990-05", "1990-05-03", false)]
-    [InlineData("1990-05-01", "1990-05", false)]
-    public void Before_holds_only_when_every_date_one_can_be_precedes_every_date_the_other_can(string one, string other, bool before) =>
-        Assert.Equal(before, Date(one)!.Value.IsBefore(Date(other)!.Value));
 }

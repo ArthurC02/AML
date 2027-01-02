@@ -1,4 +1,5 @@
 using Aml.Core.Cases;
+using Aml.Core.Cases.Assessment;
 using Aml.Core.Cases.Conditions;
 using Aml.Core.IdentityAdjudication;
 using Aml.Core.PartiesAndLists.Parties;
@@ -41,4 +42,7 @@ internal static class ScreenedPair
 
     public static SourceCondition Condition(ListType type, ConditionStatus status = ConditionStatus.Hit, AmlRelevance? relevance = null) =>
         new(type, status, ConditionBasis.CategoryMapping, [], LegalStage.Unknown, relevance, []);
+
+    public static Alert Alert(ScreeningAssessment result, IdentityDecision identity = IdentityDecision.Review, params string[] reasons) =>
+        new(Profile("Special Interest Person (SIP)", "Fraud"), 1, [], Identity(identity), result, null, reasons, Leaning.None, new DispositionRecommendation(null, [], []));
 }

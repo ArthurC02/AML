@@ -5,7 +5,6 @@ using Aml.Core.PartiesAndLists.Parties;
 using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.PartiesAndLists.Retrieval;
 using Aml.Core.PublicTextReading;
-using Aml.Core.PublicTextReading.Documents;
 using Aml.Core.PublicTextReading.Stages;
 using Aml.Core.SharedKernel.Dates;
 using Aml.Core.SharedKernel.Normalization;
@@ -16,10 +15,9 @@ namespace Aml.Tests.Unit.Cases;
 [Unit(typeof(CaseAnalyzer))]
 public class StageReadingRequestsTests
 {
-    private static readonly SourceProfile Fraud =
-        new(ProfileKey.Of("DJ:1"), null, ["張文華", "Chang Wen-hua"], [], ["TW"], [], [new SourceCategory("Special Interest Person (SIP)", "Fraud")], [], [], [], null, [], []);
+    private static readonly SourceProfile Fraud = PairInputs.Listed("張文華", "Chang Wen-hua");
 
-    private static readonly ScreenedSubject Subject = new(SubjectRole.Customer, null, ["張文華"], null, null, ["TW"], null, null, null, null, [], []);
+    private static readonly ScreenedSubject Subject = PairInputs.Customer();
 
     private static NewsItem Item(string text) => new(null, "標題", "某報", new PartialDate(2026, 5, 20), text);
 
@@ -142,16 +140,10 @@ public class StageReadingRequestsTests
             [new(Person, new("B"), null, none), new(Person, new("U"), null, unparseable), new(Person, new("R"), null, none with { Rca = FlagValue.Yes }), new(Person, new("T"), null)],
             profiles,
             WithNews.ToDictionary(id => new ProfileId(id), id => (IReadOnlyList<NewsItem>)[Item($"檢方今日起訴張文華（{id}）。")]),
-            [], Documents: [IndictmentNaming(Person)], Retrieved: new ListSearchSnapshot(7, [.. retrieved.Select(Found)]));
+            [], Documents: [NamedOnDocument.Document("檢方今日起訴張文華。") with { Persons = [NamedOnDocument.Person(Person)] }], Retrieved: new ListSearchSnapshot(7, [.. retrieved.Select(Found)]));
     }
 
     private const string Person = "張文華";
-
-    private static DocumentRecord IndictmentNaming(string person) =>
-        NamedOnDocument.Document("檢方今日起訴張文華。") with
-        {
-            Persons = [new(ProfileKey.Of($"WEB:{DocumentId}-1"), person, [person], [], null, [], [], null, [], null, LegalStage.Indicted, StageBasis.Keyword, [], PersonReadBy.RuleRead)],
-        };
 
     [Fact]
     public async Task A_candidate_the_list_search_gives_twice_is_read_once_and_both_alerts_take_that_reading()

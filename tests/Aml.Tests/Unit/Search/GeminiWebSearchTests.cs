@@ -1,7 +1,6 @@
 using System.Net;
 using System.Text.Json.Nodes;
 using Aml.Core.Search;
-using Aml.Infra.GoogleCloud;
 using Aml.Infra.Search.Gemini;
 using static Aml.Tests.GeminiStandIn;
 using static Aml.Tests.PlatformStub;
@@ -98,12 +97,6 @@ public class GeminiWebSearchTests
         Assert.DoesNotContain("falsQZ", e.ToString(), StringComparison.Ordinal);
     }
 
-    private sealed class Tokens : IGoogleTokens
-    {
-        public Task<string> AccessAsync(CancellationToken ct) => Task.FromResult("ya29.x");
-        public Task<string> IdentityAsync(string audience, CancellationToken ct) => throw new NotSupportedException();
-    }
-
     [Theory]
     [InlineData("asia-east1", "https://asia-east1-aiplatform.googleapis.com/v1/projects/p-1/locations/asia-east1/publishers/google/models/m-1.5:generateContent")]
     [InlineData("global", "https://aiplatform.googleapis.com/v1/projects/p-1/locations/global/publishers/google/models/m-1.5:generateContent")]
@@ -113,7 +106,7 @@ public class GeminiWebSearchTests
     {
         var fake = new Gemini(() => new HttpResponseMessage(HttpStatusCode.OK), (asked, _) => Task.FromResult(
             asked.AbsoluteUri == url ? Json(Answer([(Redirect + "a", "news.example.test")])) : Moved("https://news.example.test/a")));
-        var search = new GeminiWebSearch(new HttpClient(fake), GeminiSettings.ReadVertex("p-1", location, "m-1.5"), WebStub.Dns(), TimeProvider.System, new Tokens());
+        var search = new GeminiWebSearch(new HttpClient(fake), GeminiSettings.ReadVertex("p-1", location, "m-1.5"), WebStub.Dns(), TimeProvider.System, new FakeGoogleTokens("ya29.x"));
 
         var answer = await search.SearchAsync(Query, 10, TestContext.Current.CancellationToken);
 

@@ -1,7 +1,6 @@
 using System.Text.Json;
 using Aml.Core.Cases;
 using Aml.Core.Cases.Conditions;
-using Aml.Core.PartiesAndLists.Parties;
 using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.PublicTextReading;
 using Aml.Core.PublicTextReading.Stages;
@@ -22,8 +21,7 @@ public class NewsStageReadingCaseTests
 
     private static StageAnswer? AsRules(string text) => new(text.Contains("判處", StringComparison.Ordinal) ? Convicted : Indicted);
 
-    private static readonly SourceProfile Fraud =
-        new(ProfileKey.Of("DJ:1"), null, ["張文華", "Chang Wen-hua"], [], ["TW"], [], [new SourceCategory("Special Interest Person (SIP)", "Fraud")], [], [], [], null, [], []);
+    private static readonly SourceProfile Fraud = PairInputs.Listed("張文華", "Chang Wen-hua");
 
     [Fact]
     public void Conditions_from_a_reading_carried_as_json_are_the_conditions_from_the_reading()
@@ -40,9 +38,8 @@ public class NewsStageReadingCaseTests
     private static CaseInput TwoProfiles()
     {
         static NewsItem Item(string text) => new(null, "標題", "某報", new PartialDate(2026, 5, 20), text);
-        var subject = new ScreenedSubject(SubjectRole.Customer, null, ["張文華"], null, null, ["TW"], null, null, null, null, [], []);
         var sanction = Fraud with { ProfileKey = ProfileKey.Of("DJ:2"), Categories = [new SourceCategory("Sanctions Lists", "")], OfficialList = new("OFAC", "SDN List", "Active", null) };
-        return new(subject, [new("張文華", new("1"), null), new("張文華", new("2"), null, new ListFlags(FlagValue.Missing, FlagValue.Missing, FlagValue.Yes))],
+        return new(PairInputs.Customer(), [new("張文華", new("1"), null), new("張文華", new("2"), null, new ListFlags(FlagValue.Missing, FlagValue.Missing, FlagValue.Yes))],
             new Dictionary<ProfileId, SourceProfile> { [new("1")] = Fraud, [new("2")] = sanction },
             new Dictionary<ProfileId, IReadOnlyList<NewsItem>> { [new("1")] = [Item(Indicts), Item(Convicts)], [new("2")] = [Item(Indicts)] }, []);
     }

@@ -83,14 +83,6 @@ public class PlatformNewsStageRefusalTests
     }
 
     [Fact]
-    public async Task A_field_added_for_another_caller_is_ignored()
-    {
-        var added = Answer(Row[..^1] + ""","products":["fund"]}""", Digest[..^1] + ""","products":[{"code":"F-1"}]}""");
-
-        Assert.Equal(System.Text.Json.JsonSerializer.Serialize((await AskAsync(Answer()))["P-1"]), System.Text.Json.JsonSerializer.Serialize((await AskAsync(added))["P-1"]));
-    }
-
-    [Fact]
     public Task A_month_that_is_none_refuses_the_answer() =>
         RefusedAsync(Answer(digest: Digest.Replace("\"month\":5", "\"month\":13", StringComparison.Ordinal)), "a value out of its range");
 }

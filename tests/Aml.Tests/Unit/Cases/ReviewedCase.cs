@@ -10,7 +10,6 @@ namespace Aml.Tests.Unit.Cases;
 
 internal static class ReviewedCase
 {
-    public static readonly PartialDate Born = new(1980, 5, 20);
     public static readonly PartyIdentification Passport = new("PASSPORT", "P12345678", "TW");
 
     public static ScreenedSubject Customer(PartyIdentification? identification = null) => PairInputs.Customer() with { Identification = identification };

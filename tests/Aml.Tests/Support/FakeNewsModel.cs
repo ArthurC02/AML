@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Aml.Core.PublicTextReading.NewsModels.Asking;
 
 namespace Aml.Tests;
@@ -10,8 +11,11 @@ internal sealed class FakeNewsModel(IReadOnlyDictionary<string, string> roles, p
 
     public List<(string Mention, string Sentence)> Asked { get; } = [];
 
+    public ConcurrentQueue<string> Tagged { get; } = [];
+
     public IReadOnlyList<TaggedSpan> Tag(string text)
     {
+        Tagged.Enqueue(text);
         var kept = new List<TaggedSpan>();
         foreach (var s in roles.SelectMany(r => Occurrences(text, r.Key).Select(at => new TaggedSpan(at, r.Key.Length, r.Value)))
                      .OrderBy(s => s.Start).ThenByDescending(s => s.Length))

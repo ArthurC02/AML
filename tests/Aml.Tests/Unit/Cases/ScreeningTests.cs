@@ -3,7 +3,6 @@ using Aml.Core.Cases.Assessment;
 using Aml.Core.Cases.Conditions;
 using Aml.Core.IdentityAdjudication;
 using Aml.Core.PartiesAndLists.Profiles;
-using Aml.Core.PublicTextReading.Stages;
 using Aml.Core.SharedKernel;
 using static Aml.Tests.Unit.Cases.ScreenedPair;
 
@@ -82,8 +81,7 @@ public class ScreeningTests
     [InlineData(ListType.Pep, ConditionStatus.Unknown, IdentityDecision.Match, ScreeningAssessment.Review, ReviewPriority.High)]
     public void Pair_result_per_list_type(ListType type, ConditionStatus status, IdentityDecision decision, ScreeningAssessment result, ReviewPriority? priority)
     {
-        var condition = new SourceCondition(type, status, ConditionBasis.CategoryMapping, [], LegalStage.Unknown, null, []);
-        var pair = AssessmentPolicy.Assess([condition], Identity(decision));
+        var pair = AssessmentPolicy.Assess([Condition(type, status)], Identity(decision));
         Assert.Equal((result, priority), (pair.Result, pair.Priority));
         Assert.Equal(status == ConditionStatus.Unknown ? new[] { AssessmentPolicy.SourceConditionUnknown } : [], pair.ReasonCodes);
     }
@@ -98,9 +96,6 @@ public class ScreeningTests
         Assert.Equal(["DJ:2"], a.NotEvaluatedProfiles.Select(k => k.ToString()));
         Assert.Equal(ScreeningAssessment.NotEvaluated, a.CaseResult());
     }
-
-    private static Alert Alert(ScreeningAssessment result, IdentityDecision identity, params string[] reasons) =>
-        new(Profile("Special Interest Person (SIP)", "Fraud"), 1, [], Identity(identity), result, null, reasons, Leaning.None, new DispositionRecommendation(null, [], []));
 
     private static CaseAnalysis Analysis(params Alert[] alerts) => new(alerts, [], []);
 

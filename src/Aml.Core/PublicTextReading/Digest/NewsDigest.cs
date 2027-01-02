@@ -54,6 +54,8 @@ public sealed partial record NewsEvent(
 
     internal string? SuggestedOwner { get; init; }
 
+    internal bool Overturned { get; init; }
+
     internal string QuoteWithoutDateline => Dateline().Replace(Quote, "");
 
     [GeneratedRegex("^(?:〔[^〕]*〕|【[^】]*】|（[^）]*電）)")]
@@ -77,7 +79,7 @@ public sealed partial record NewsEvent(
     }
 
     internal bool Covers(NewsEvent narrow) =>
-        (Type, Certainty, Actor) == (narrow.Type, narrow.Certainty, narrow.Actor) && narrow.Details().IsSubsetOf(Details())
+        (Type, Certainty, Actor, Overturned) == (narrow.Type, narrow.Certainty, narrow.Actor, narrow.Overturned) && narrow.Details().IsSubsetOf(Details())
         && narrow.StatesTold.All(StatesTold.Contains) && (!narrow.IsUnstated || IsUnstated || StatesTold.Contains(ProcedureState.Executed));
 
     internal bool IsUnstated => ProcedureStates is [ProcedureState.Unstated] && Certainty == NewsCertainty.Stated;
@@ -101,6 +103,7 @@ public sealed partial record NewsEvent(
         if (RequestedPenalty is { } asked) extra.Add(NewsSummaryWords.RequestedPenalty(asked));
         if (Final) extra.Add(NewsSummaryWords.Final);
         if (NewsSummaryWords.Source(Source) is { } source) extra.Add(source);
+        if (Overturned) extra.Add(NewsSummaryWords.Overturned);
         if (SuggestedOwner is { } owner) extra.Add(NewsSummaryWords.MayBe(owner));
         return NewsSummaryWords.Phrase(this, extra);
     }

@@ -4,13 +4,13 @@ using Aml.Core.Cases.Conditions;
 using Aml.Core.Cases.JudgmentLookups;
 using Aml.Core.Cases.State;
 using Aml.Core.IdentityAdjudication;
-using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.PublicTextReading.Lookups;
 using Aml.Core.PublicTextReading.Stages;
 using Aml.Core.PublicTextReading.Stages.Vote;
 using Aml.Core.Search;
 using Aml.Core.SharedKernel;
 using static Aml.Tests.CaseRevisions;
+using static Aml.Tests.Unit.Cases.ScreenedPair;
 
 namespace Aml.Tests.Unit.Cases;
 
@@ -72,11 +72,7 @@ public sealed class CaseRecordTests
         Assert.Equal(accepted, Record.Exception(() => At(CaseStatus.InReview, 2, 2).Accept(analysis)) is not ArgumentException);
     }
 
-    private static Alert Pair(ScreeningAssessment result, IdentityResult? identity = null) =>
-        new(new SourceProfile(ProfileKey.Of("DJ:1"), null, ["王大明"], [], [], [], [], [], [], [], null, [], []), 1, [],
-            identity ?? IdentityResults.Undecided(), result, null, [], Leaning.None, new DispositionRecommendation(null, [], []));
-
-    private static Alert Validated() => Pair(ScreeningAssessment.NoHit, IdentityResult.ExcludedByGate(IdentityResults.NoEvidence, ReasonCodes.GenderConflict));
+    private static Alert Validated() => Alert(ScreeningAssessment.NoHit) with { Identity = IdentityResult.ExcludedByGate(IdentityResults.NoEvidence, ReasonCodes.GenderConflict) };
 
     [Theory]
     [InlineData("no alerts", "OPEN", "CLOSED")]
@@ -93,12 +89,12 @@ public sealed class CaseRecordTests
         Alert[] alerts = scenario switch
         {
             "no alerts" => [],
-            "all not applicable" => [Pair(ScreeningAssessment.NotApplicable), Pair(ScreeningAssessment.NotApplicable)],
-            "review" => [Validated(), Pair(ScreeningAssessment.Review)],
-            "hit" => [Pair(ScreeningAssessment.Hit)],
-            "validated no hit" => [Validated(), Pair(ScreeningAssessment.NotApplicable)],
-            "match weight no hit" => [Pair(ScreeningAssessment.NoHit, IdentityResults.Of(IdentityDecision.NoMatch))],
-            "no hit by no automatic rule" => [Validated(), Pair(ScreeningAssessment.NoHit)],
+            "all not applicable" => [Alert(ScreeningAssessment.NotApplicable), Alert(ScreeningAssessment.NotApplicable)],
+            "review" => [Validated(), Alert(ScreeningAssessment.Review)],
+            "hit" => [Alert(ScreeningAssessment.Hit)],
+            "validated no hit" => [Validated(), Alert(ScreeningAssessment.NotApplicable)],
+            "match weight no hit" => [Alert(ScreeningAssessment.NoHit, IdentityDecision.NoMatch)],
+            "no hit by no automatic rule" => [Validated(), Alert(ScreeningAssessment.NoHit)],
             _ => [Validated()],
         };
         var analysis = new CaseAnalysis(alerts, scenario == "not evaluated" ? [ProfileKey.Of("DJ:9")] : [], []);
@@ -113,7 +109,7 @@ public sealed class CaseRecordTests
     [InlineData(new[] { ScreeningAssessment.NoHit, ScreeningAssessment.Review, ScreeningAssessment.NotApplicable }, ScreeningAssessment.Review)]
     [InlineData(new[] { ScreeningAssessment.NotApplicable, ScreeningAssessment.NoHit, ScreeningAssessment.NotApplicable }, ScreeningAssessment.NoHit)]
     public void The_case_result_is_the_highest_pair_result(ScreeningAssessment[] pairs, ScreeningAssessment expected) =>
-        Assert.Equal(expected, new CaseAnalysis([.. pairs.Select(pair => Pair(pair))], [], []).CaseResult());
+        Assert.Equal(expected, new CaseAnalysis([.. pairs.Select(pair => Alert(pair))], [], []).CaseResult());
 
     [Theory]
     [InlineData(new[] { 8 }, ScreeningAssessment.NotEvaluated, CaseStatus.Open)]
@@ -150,7 +146,7 @@ public sealed class CaseRecordTests
         static SourceCondition Condition(ConditionStatus status, ConditionBasis basis, string code) =>
             new(ListType.AdverseMedia, status, basis, [], LegalStage.Unknown, null, [code]);
         var answered = Condition(ConditionStatus.Hit, ConditionBasis.CategoryMapping, SourceConditions.UnmappedCategory);
-        var alert = Pair(ScreeningAssessment.Review) with { Conditions = [answered, Condition(status, basis, code)] };
+        var alert = Alert(ScreeningAssessment.Review) with { Conditions = [answered, Condition(status, basis, code)] };
 
         Assert.Equal(missing, new CaseAnalysis([Validated(), alert], [], []).StageAnswerMissing());
     }

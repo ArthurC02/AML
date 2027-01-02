@@ -169,7 +169,7 @@ public class StatedValueNameTests
     [InlineData("王志傑", "王志杰", Review)]
     [InlineData("張文臺", "张文台", Review)]
     [InlineData("鍾大明", "钟大明", NoMatch)]
-    public void A_simplified_writing_of_the_same_characters_stays_the_same_person(string name, string other, IdentityDecision decision)
+    public void Beside_the_name_itself_a_simplified_writing_is_somebody_else_unless_it_reads_as_that_very_name(string name, string other, IdentityDecision decision)
     {
         Assert.Equal(decision, Decide(name, $"被告{other}（60歲）涉嫌詐欺。另案被告{name}遭起訴。").Decision);
         Assert.Equal(decision, Decide(name, $"被告{name}遭起訴。另案被告{other}（60歲）涉嫌詐欺。").Decision);

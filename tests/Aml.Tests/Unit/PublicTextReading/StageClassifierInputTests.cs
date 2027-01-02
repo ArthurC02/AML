@@ -33,6 +33,13 @@ public class StageClassifierInputTests
     }
 
     [Theory]
+    [InlineData(new[] { 10, 5, 5, 5, 5 }, 20, new[] { 0, 3, 4 })]
+    [InlineData(new[] { 2, 3, 3, 3, 3 }, 12, new[] { 0, 1, 3, 4 })]
+    [InlineData(new[] { 30, 1 }, 20, new[] { 0 })]
+    public void Over_the_budget_the_head_the_pieces_up_to_60_percent_and_the_last_that_fit_are_kept(int[] lengths, int budget, int[] kept) =>
+        Assert.Equal(kept, StageEvidence.WithinBudget([.. lengths], budget));
+
+    [Theory]
     [InlineData("被告王大同坦承犯行。", true)]
     [InlineData("嫌犯林男遭羈押。", true)]
     [InlineData("檢方起訴張文華。", true)]

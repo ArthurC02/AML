@@ -49,11 +49,14 @@ internal static partial class AnonymisedForms
         var before = start > 0 ? text[start - 1] : ' ';
         var after = end < text.Length ? text[end] : ' ';
         return (!TextCharacters.IsCjk(before) || NameCandidates.BeforeAnonymisedName.Contains(before, StringComparison.Ordinal))
-            && (!TextCharacters.IsCjk(after) || NameCandidates.AfterName.Contains(after, StringComparison.Ordinal));
+            && (!TextCharacters.IsCjk(after) || NameCandidates.AfterName.Contains(after, StringComparison.Ordinal) || Counted().IsMatch(text, end));
     }
 
     [GeneratedRegex(@"\G(?<=某)[甲乙丙丁戊己庚辛1-9１-９](?![0-9０-９歲人日月年時點名度次天週萬千百元個件公成審號分小])")]
     private static partial Regex Ordinal();
+
+    [GeneratedRegex(@"\G[二兩三四五六七八九十]+人(?!民)")]
+    private static partial Regex Counted();
 
     private sealed class SameSurname(List<Mention> mentions)
     {

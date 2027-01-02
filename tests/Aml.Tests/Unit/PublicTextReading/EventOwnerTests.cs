@@ -122,7 +122,7 @@ public class EventOwnerTests
     [InlineData("被告A遭羈押、隨後以十萬元交保。", "A Detention Stated |A Bail Stated 十萬元")]
     public void A_step_of_its_own_after_a_list_mark_opens_a_clause(string news, string expected) => AssertForBoth(news, expected);
 
-    private static void AssertForBoth(string news, string expected)
+    internal static void AssertForBoth(string news, string expected)
     {
         foreach (var named in Named([("王大明", "李小華"), ("李小華", "王大明")], news, expected))
             Assert.Equal(named.Expected, string.Join("|", Ruled(named.News, named.Profile)));

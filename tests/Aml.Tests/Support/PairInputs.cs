@@ -31,6 +31,8 @@ internal static class PairInputs
 
     internal static NewsItem News(string text, PartialDate? on = null) => new("DOC1", "標題", "某報", on ?? new PartialDate(2026, 3, 1), text);
 
+    internal static NewsItem Item(string text, string? itemId = null) => News(text, new(2026, 11, 20)) with { ItemId = itemId };
+
     internal static PartialDate? Date(string? written) => PartialDate.Parse(written);
 
     internal static PartialDate[] Dates(string written) =>

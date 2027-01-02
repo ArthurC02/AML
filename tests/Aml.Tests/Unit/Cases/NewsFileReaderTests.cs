@@ -2,7 +2,6 @@ using Aml.Core.Cases;
 using Aml.Core.Cases.Conditions;
 using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.PublicTextReading.Stages;
-using Aml.Core.SharedKernel.Dates;
 using Aml.Infra.Cases.Txt;
 using static Aml.Tests.RealShapeFiles;
 
@@ -85,7 +84,6 @@ public class NewsFileReaderTests
         var n = News(Release.Replace(ReleaseDate, dateLine, StringComparison.Ordinal));
         Assert.Equal(("臺灣高等法院", ReleaseTitle, null, date), (n.Publisher, n.Title, n.ItemId, n.PublishedOn?.ToString()));
         Assert.Equal($"{ReleaseTitle}\n{ReleaseBody}", n.Text);
-        Assert.Null(PartialDate.Parse("106.05.09"));
     }
 
     [Fact]

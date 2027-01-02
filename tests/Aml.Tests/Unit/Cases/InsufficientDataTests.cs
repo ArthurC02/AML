@@ -6,7 +6,6 @@ using Aml.Core.IdentityAdjudication.DecisionOrder;
 using Aml.Core.PartiesAndLists;
 using Aml.Core.PartiesAndLists.Parties;
 using Aml.Core.PartiesAndLists.Profiles;
-using Aml.Core.PublicTextReading.Stages;
 using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Dates;
 
@@ -67,8 +66,7 @@ public class InsufficientDataTests
         ReviewPriority? priority, Leaning leaning, bool told)
     {
         var (s, p) = Pair(input);
-        var pair = AssessmentPolicy.Assess([new(ListType.Pep, status, ConditionBasis.CategoryMapping, [], LegalStage.Unknown, null, [])],
-            IdentityDecisionPolicy.Decide(s, p, []));
+        var pair = AssessmentPolicy.Assess([ScreenedPair.Condition(ListType.Pep, status)], IdentityDecisionPolicy.Decide(s, p, []));
 
         Assert.Equal((result, priority, leaning), (pair.Result, pair.Priority, pair.Leaning));
         Assert.Equal(told, pair.ReasonCodes.Contains("SUBJECT_KEY_DATA_MISSING"));

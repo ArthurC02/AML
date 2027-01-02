@@ -32,14 +32,11 @@ public class JudgmentCaseTests
     [Fact]
     public void A_judgment_s_person_is_a_candidate_keyed_by_the_court_s_id()
     {
-        var judgment = Judgment();
-
-        var analysis = CaseAnalyzer.Analyze(Input(judgment), TestDates.AsOf);
+        var analysis = CaseAnalyzer.Analyze(Input(Judgment()), TestDates.AsOf);
 
         var person = Assert.Single(Assert.Single(analysis.Documents!).Persons);
         Assert.Equal((Name, true, RetrievalMode.SourceJudgment), (person.Name, person.Candidate, person.Mode));
         Assert.Equal(Key, Assert.Single(analysis.Alerts).Profile.ProfileKey.ToString());
-        Assert.Equal($"裁判書_{judgment.DocumentId}.json", DocumentSnapshots.JudgmentFileName(judgment.DocumentId));
     }
 
     [Fact]

@@ -13,8 +13,6 @@ public class StatedSourcesTests
 {
     private static SourceProfile Profile(string name = "張文華") => Listed(name) with { Gender = null };
 
-    private static NewsItem Item(string text, string? itemId = null) => News(text, new(2026, 11, 20)) with { ItemId = itemId };
-
     [Theory]
     [InlineData("STATED_GENDER", "NEWS_GENDER_DIFFERENCE", "DJ:1#news", "張文華（女）涉嫌詐欺。")]
     [InlineData("STATED_GENDER", "NEWS_GENDER_DIFFERENCE", "DOC-7", "DOC-7=張文華（女）涉嫌詐欺。")]

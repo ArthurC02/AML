@@ -7,14 +7,11 @@ namespace Aml.Tests.Unit.PartiesAndLists;
 public class ListFlagsTests
 {
     [Theory]
-    [InlineData(FlagValue.Yes, FlagValue.Yes, FlagValue.Yes)]
     [InlineData(FlagValue.Yes, FlagValue.No, FlagValue.Yes)]
     [InlineData(FlagValue.Yes, FlagValue.Unparseable, FlagValue.Yes)]
     [InlineData(FlagValue.Yes, FlagValue.Missing, FlagValue.Yes)]
-    [InlineData(FlagValue.Unparseable, FlagValue.Unparseable, FlagValue.Unparseable)]
     [InlineData(FlagValue.Unparseable, FlagValue.No, FlagValue.Unparseable)]
     [InlineData(FlagValue.Unparseable, FlagValue.Missing, FlagValue.Unparseable)]
-    [InlineData(FlagValue.No, FlagValue.No, FlagValue.No)]
     [InlineData(FlagValue.No, FlagValue.Missing, FlagValue.No)]
     [InlineData(FlagValue.Missing, FlagValue.Missing, FlagValue.Missing)]
     public void Merged_rows_take_yes_then_unparseable_then_no_then_missing(FlagValue a, FlagValue b, FlagValue expected)

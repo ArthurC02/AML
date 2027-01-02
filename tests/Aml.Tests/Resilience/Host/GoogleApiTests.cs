@@ -6,12 +6,6 @@ namespace Aml.Tests.Resilience.Host;
 [Resilience(typeof(GoogleApi))]
 public class GoogleApiTests
 {
-    private sealed class Tokens : IGoogleTokens
-    {
-        public Task<string> AccessAsync(CancellationToken ct) => Task.FromResult("access");
-        public Task<string> IdentityAsync(string audience, CancellationToken ct) => throw new NotSupportedException();
-    }
-
     private sealed class Server(params HttpStatusCode?[] answers) : HttpMessageHandler
     {
         public List<string?> Authorizations { get; } = [];
@@ -29,7 +23,7 @@ public class GoogleApiTests
     {
         var clock = new ManualTimeProvider(new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero));
         using var http = new HttpClient(server, disposeHandler: false);
-        var call = new GoogleApi(http, new Tokens(), clock).SendAsync(() => new HttpRequestMessage(HttpMethod.Get, "https://storage.example.test/o"), CancellationToken.None, expects);
+        var call = new GoogleApi(http, new FakeGoogleTokens("access"), clock).SendAsync(() => new HttpRequestMessage(HttpMethod.Get, "https://storage.example.test/o"), CancellationToken.None, expects);
         clock.Advance(TimeSpan.FromMilliseconds(200));
         clock.Advance(TimeSpan.FromSeconds(1));
         using var answer = await call;

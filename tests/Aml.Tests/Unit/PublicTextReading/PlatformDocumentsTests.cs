@@ -72,19 +72,4 @@ public class PlatformDocumentsTests
 
         Assert.Equal(message, e.Message);
     }
-
-    [Fact]
-    public async Task A_read_document_is_asked_for_with_its_text_by_getDocuments()
-    {
-        var observed = new List<(string, int?)>();
-        var platform = PlatformStub.Document(Id, ReadDocuments.Rich().ToJsonString());
-
-        var document = await Client(platform, observe: (operation, status, _) => observed.Add((operation, status))).GetAsync(Id, TestContext.Current.CancellationToken);
-
-        Assert.Equal([(HttpMethod.Post, "http://platform.test/v1/documents/lookup", $$"""{"documentIds":["{{Id}}"],"includeText":true}""")],
-            platform.Sent.Select(s => (s.Request.Method, s.Request.RequestUri!.AbsoluteUri, s.Body)));
-        Assert.All(platform.Sent, s => Assert.Equal(["Accept"], s.Request.Headers.Select(h => h.Key)));
-        Assert.Equal((DocumentStatus.Read, ReadDocuments.Text), (document!.Status, document.Text));
-        Assert.Equal([("getDocuments", (int?)200)], observed);
-    }
 }

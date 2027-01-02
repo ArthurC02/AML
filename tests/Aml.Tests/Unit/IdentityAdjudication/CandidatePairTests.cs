@@ -15,8 +15,6 @@ public class CandidatePairTests
     private static readonly PartialDate After = new(2027, 1, 1);
     private const string StatedAfter = "張文華（男，民國130年1月1日生）遭通緝。";
 
-    private static SourceProfile Profile(params PartialDate[] dobs) => Listed("張文華", "Chang Wen-hua") with { DatesOfBirth = dobs };
-
     private static NewsItem StatedOn(PartialDate? on) => News(StatedAfter) with { PublishedOn = on };
 
     private static CandidatePair Of(ScreenedSubject s, SourceProfile p, IReadOnlyList<NewsItem> news) =>
@@ -27,7 +25,7 @@ public class CandidatePairTests
     {
         var s = Customer() with { AccountOpenedOn = After };
         var raw = "Profile: Chang Wen-hua was charged in 2005. ".PadRight(ProfileNotes.MaxCharacters + 1, 'x');
-        var p = Profile(After) with { Notes = new ProfileNotes(raw, "名單資料_1.txt:20", [new ProfileNotePart("Profile", raw)]) };
+        var p = ListedBorn(After) with { Names = ["張文華", "Chang Wen-hua"], Notes = new ProfileNotes(raw, "名單資料_1.txt:20", [new ProfileNotePart("Profile", raw)]) };
 
         var pair = Of(s, p, [StatedOn(After)]);
 
@@ -47,7 +45,7 @@ public class CandidatePairTests
     public void A_suspect_death_chronology_comes_after_the_dates_and_before_the_texts_and_the_supplied_birth_dates_are_the_originals()
     {
         var born = new PartialDate(1990, 1, 1);
-        var p = Profile(After, born) with { DateOfDeath = new PartialDate(1985, 1, 1) };
+        var p = ListedBorn(After, born) with { DateOfDeath = new PartialDate(1985, 1, 1) };
 
         var pair = Of(Customer() with { DateOfBirth = After }, p, [StatedOn(null)]);
 
@@ -66,7 +64,7 @@ public class CandidatePairTests
     [Fact]
     public void A_pair_without_a_date_to_drop_has_no_findings()
     {
-        var pair = Of(Customer(), Profile(Born), []);
+        var pair = Of(Customer(), ListedBorn(Born), []);
         Assert.Empty(pair.Findings);
         Assert.Empty(pair.Texts.News);
     }
@@ -78,7 +76,7 @@ public class CandidatePairTests
     public void Only_a_person_against_a_person_record_compares_national_ids(string? partyType, string recordType, bool conflict)
     {
         var s = Customer() with { Identification = NationalId, PartyType = partyType };
-        var p = Profile() with { Identifications = [NationalId with { Number = "A124556788" }], RecordType = recordType };
+        var p = ListedBorn() with { Identifications = [NationalId with { Number = "A124556788" }], RecordType = recordType };
 
         var pair = Of(s, p, []);
 

@@ -13,6 +13,7 @@ public class ScreenedSubjectTests
 
     [Theory]
     [InlineData(null)]
+    [InlineData("   ")]
     [InlineData("個人")]
     [InlineData(" natural person ")]
     [InlineData("本行個人戶")]
@@ -42,13 +43,6 @@ public class ScreenedSubjectTests
     [InlineData("Individual Non")]
     [InlineData("¬Company")]
     public void A_party_type_neither_vocabulary_reads_is_no_person_and_no_legal_person(string partyType) => Assert.Equal((true, false), Read(partyType));
-
-    [Theory]
-    [InlineData("   ", false)]
-    [InlineData("個人", false)]
-    [InlineData("法人", true)]
-    public void A_party_type_makes_an_entity_when_it_is_not_a_natural_persons(string? type, bool entity) =>
-        Assert.Equal(entity, ScreenedSubject.IsEntityType(type));
 
     [Theory]
     [InlineData("法人", "統一編號", true)]

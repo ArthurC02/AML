@@ -16,7 +16,8 @@ public class PlatformReadDocumentTests
     {
         var read = await GetAsync(ReadDocuments.Rich().With("persons/0/profileKey", "\"DJ:99999\""));
 
-        var person = Assert.Single(read!.Persons!);
+        Assert.Equal((DocumentStatus.Read, ReadDocuments.Text), (read!.Status, read.Text));
+        var person = Assert.Single(read.Persons!);
         Assert.Equal(($"WEB:{Id}-1", "STAGE_KEYWORD", 2, "v1"), (person.ProfileKey.ToString(), person.StageBasis, person.Mentions[0].At, read.Model!.Version));
     }
 

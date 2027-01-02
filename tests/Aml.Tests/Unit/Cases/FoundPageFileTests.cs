@@ -15,10 +15,6 @@ public class FoundPageFileTests
     public void A_found_file_names_the_run_only_by_a_string_searchId(string json, string? expected) =>
         Assert.Equal(expected, DocumentSnapshots.SearchId(json)?.ToString());
 
-    [Fact]
-    public void A_found_page_in_a_folder_is_a_page_file() =>
-        Assert.Equal((true, true), (DocumentSnapshots.IsFile("in/搜尋網頁_ab.json"), DocumentSnapshots.IsFound("in/搜尋網頁_ab.json")));
-
     [Theory]
     [InlineData("裁判書_ab.json", "裁判書_ab.json", "網頁_ab.json")]
     [InlineData("in/網頁_ab.json", "in/搜尋網頁_ab.json", "in/網頁_ab.json")]

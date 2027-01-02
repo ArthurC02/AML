@@ -43,12 +43,8 @@ public class NewsIdentifiersTests
     [InlineData("王大明（住院治療）", "王大明", "")]
     [InlineData("被告王大明與李小華共犯，李小華現擔任店員。", "王大明", "")]
     [InlineData("王大明之妻擔任教師。", "王大明", "")]
-    public void Reads_what_is_written_next_to_the_name(string text, string form, string expected)
-    {
-        var found = NewsIdentifiers.Read(text, [form]).Select(i => $"{Code(i.Kind)}:{i.Text ?? i.Number}");
-
-        Assert.Equal(expected, string.Join("|", found));
-    }
+    public void Reads_what_is_written_next_to_the_name(string text, string form, string expected) =>
+        Assert.Equal(expected, Shown(NewsIdentifiers.Read(text, [form])));
 
     [Theory]
     [InlineData("被告王大明（A1234ＯＯＯ78）涉嫌詐欺。", "ID_NUMBER:A12*****78")]
@@ -59,13 +55,13 @@ public class NewsIdentifiersTests
     [InlineData("被告王大明（居住OOO Ltd）涉嫌詐欺。", "")]
     [InlineData("警方至王大明位於臺北市中山區ＯＯ路之住處搜索。", "RESIDENCE:臺北市中山區OO路")]
     public void A_mask_letter_is_read_in_either_width(string text, string expected) =>
-        Assert.Equal(expected, string.Join("|", NewsIdentifiers.Read(text, ["王大明"]).Select(i => $"{Code(i.Kind)}:{i.Text ?? i.Number}")));
+        Assert.Equal(expected, Shown(NewsIdentifiers.Read(text, ["王大明"])));
 
     [Theory]
     [InlineData("李小四（男，45歲）涉嫌詐欺。", "\U0000F9E1小四", "GENDER:男|AGE:45歲")]
     [InlineData("Chang Wen-hua（男，45歲）涉嫌詐欺。", "Ｃｈａｎｇ Ｗｅｎ-ｈｕａ", "GENDER:男|AGE:45歲")]
     public void A_name_form_is_searched_in_its_reading_fold(string text, string form, string expected) =>
-        Assert.Equal(expected, string.Join("|", NewsIdentifiers.Read(text, [form]).Select(i => $"{Code(i.Kind)}:{i.Text ?? i.Number}")));
+        Assert.Equal(expected, Shown(NewsIdentifiers.Read(text, [form])));
 
     [Theory]
     [InlineData("歐陽張文華（1995年3月1日生）涉嫌詐欺。", "", "BIRTH_DATE:1995年3月1日生")]
@@ -75,12 +71,8 @@ public class NewsIdentifiersTests
     [InlineData("張文華（1995年生，下稱張男）涉嫌詐欺。", "BIRTH_DATE:1995年生", "BIRTH_DATE:1995年生")]
     [InlineData("１張文華，84年次。", "BIRTH_DATE:84年次", "BIRTH_DATE:84年次")]
     [InlineData("歐陽張文華（1995年3月1日生）。張文華（1996年生）。", "BIRTH_DATE:1996年生", "BIRTH_DATE:1995年3月1日生|BIRTH_DATE:1996年生")]
-    public void Whole_mentions_only_skips_a_name_that_may_end_another(string text, string with, string without)
-    {
-        static string Shown(IEnumerable<NewsIdentifier> found) => string.Join("|", found.Select(i => $"{Code(i.Kind)}:{i.Text}"));
-
+    public void Whole_mentions_only_skips_a_name_that_may_end_another(string text, string with, string without) =>
         Assert.Equal((with, without), (Shown(NewsIdentifiers.Read(text, ["張文華"], wholeMentionsAmong: ["張文華"])), Shown(NewsIdentifiers.Read(text, ["張文華"]))));
-    }
 
     [Theory]
     [InlineData("complete", false)]
@@ -116,6 +108,8 @@ public class NewsIdentifiersTests
     {
         Assert.Empty(NewsIdentifiers.Read("王（男，45歲）", ["王"]));
     }
+
+    private static string Shown(IEnumerable<NewsIdentifier> found) => string.Join("|", found.Select(i => $"{Code(i.Kind)}:{i.Text ?? i.Number}"));
 
     private static string Code(NewsIdentifierKind k) => k switch
     {

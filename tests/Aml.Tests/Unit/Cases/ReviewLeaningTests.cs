@@ -2,8 +2,8 @@ using Aml.Core.Cases.Assessment;
 using Aml.Core.Cases.Conditions;
 using Aml.Core.IdentityAdjudication;
 using Aml.Core.IdentityAdjudication.DecisionOrder;
-using Aml.Core.PublicTextReading.Stages;
 using static Aml.Tests.Unit.Cases.LeaningPair;
+using static Aml.Tests.Unit.Cases.ScreenedPair;
 
 namespace Aml.Tests.Unit.Cases;
 
@@ -14,9 +14,6 @@ public class ReviewLeaningTests
 
     private static IdentityResult Identity(IdentityDecision decision, Note note) =>
         IdentityResults.Of(decision).Noting(note == Note.AgainstWithoutSupport ? [ReasonCodes.EvidenceAgainstWithoutSupport] : []).WithNothingAgainst();
-
-    private static SourceCondition Condition(ListType type, ConditionStatus status) =>
-        new(type, status, ConditionBasis.CategoryMapping, [], LegalStage.Unknown, null, []);
 
     [Theory]
     [InlineData("row 2", IdentityDecision.ProbableMatch, "符合（待審核）")]
@@ -80,7 +77,7 @@ public class ReviewLeaningTests
         ScreeningAssessment result, ReviewPriority? priority, Leaning leaning)
     {
         Assert.Equal(types.Length, statuses.Length);
-        var pair = AssessmentPolicy.Assess([.. types.Zip(statuses, Condition)], Identity(decision, note));
+        var pair = AssessmentPolicy.Assess([.. types.Zip(statuses, (type, status) => Condition(type, status))], Identity(decision, note));
 
         Assert.Equal((result, priority, leaning), (pair.Result, pair.Priority, pair.Leaning));
         Assert.Equal((leaning == Leaning.TowardNoMatch, leaning == Leaning.TowardMatch),

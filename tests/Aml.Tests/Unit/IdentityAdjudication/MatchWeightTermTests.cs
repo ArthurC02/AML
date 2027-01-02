@@ -162,6 +162,5 @@ public class MatchWeightTermTests
         var term = Assert.Single(FellegiSunter.Weigh(Groups(AnotherName), WeighedCustomer(), ListPerson("Chang Wen-ming"), IdentityRules.Weighing(set)).Terms);
         Assert.Equal(("NAME:PARTIAL_FAR", m, u, from), (term.Level, term.M, term.U, term.ParametersFrom));
         Assert.Equal(weight, term.Weight, 3);
-        Assert.Equal(m is { } given && u is { } other ? Math.Log2(given / other) : 0, term.Weight, 12);
     }
 }

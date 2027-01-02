@@ -15,7 +15,7 @@ public class LlmPageAssessorTests
         var server = new Server(reply);
         var failures = new List<string>();
         using var http = new HttpClient(server) { BaseAddress = new Uri("http://ollama.test:11434/v1"), Timeout = TimeSpan.FromSeconds(120) };
-        var answer = await new LlmPageAssessor(new LlmChat(http, "gemma4:12b-it-q4_K_M"), failures.Add)
+        var answer = await new LlmPageAssessor(new LlmChat(http, "gemma4:12b-it-q4_K_M", "none"), failures.Add)
             .AssessAsync(text, TimeSpan.FromSeconds(120), TestContext.Current.CancellationToken);
         return (answer, server, failures);
     }
@@ -57,7 +57,7 @@ public class LlmPageAssessorTests
         Assert.Equal(("gemma4:12b-it-q4_K_M", false, 0, 1024),
             ((string?)body["model"], (bool)body["stream"]!, (int)body["temperature"]!, (int)body["max_tokens"]!));
         Assert.Null(body["seed"]);
-        Assert.Null(body["reasoning_effort"]);
+        Assert.Equal("none", (string?)body["reasoning_effort"]);
         Assert.Equal("""{"type":"json_schema","json_schema":{"name":"page_judgment","strict":true,"schema":{"type":"object","additionalProperties":false,"required":["category","organised","parties"],"properties":{"category":{"type":"string","enum":["CRIME","REGULATORY","CIVIL","OTHER_CRIME","SCAM_CLAIM","PRODUCT_COMPLAINT","NONE"]},"organised":{"type":"boolean"},"parties":{"type":"array","maxItems":30,"items":{"type":"object","additionalProperties":false,"required":["name","kind"],"properties":{"name":{"type":"string"},"kind":{"type":"string","enum":["PERSON","FIRM","PRODUCT"]}}}}}}}}""",
             body["response_format"]!.ToJsonString());
         var prompt = (string)body["messages"]![0]!["content"]!;
@@ -85,25 +85,5 @@ public class LlmPageAssessorTests
         using var http = new HttpClient();
 
         Assert.Equal("gemma4:12b-it-q4_K_M:a066d22f38d9", new LlmPageAssessor(new LlmChat(http, "gemma4:12b-it-q4_K_M")).Version);
-    }
-
-    [Theory]
-    [InlineData(null)]
-    [InlineData(2000)]
-    public async Task A_long_page_with_missing_or_too_few_prompt_tokens_is_reported_as_invalid_data(int? promptTokens)
-    {
-        var failures = new List<string>();
-        object payload = promptTokens is { } tokens
-            ? new { choices = new[] { new { message = new { content = """{"category":"NONE","organised":false,"parties":[]}""" } } }, usage = new { prompt_tokens = tokens } }
-            : new { choices = new[] { new { message = new { content = """{"category":"NONE","organised":false,"parties":[]}""" } } } };
-        var json = System.Text.Json.JsonSerializer.Serialize(payload);
-        var server = new Server((_, _) => new(System.Net.HttpStatusCode.OK) { Content = new StringContent(json) });
-        using var http = new HttpClient(server) { BaseAddress = new Uri("http://ollama.test:11434") };
-        var answer = await new LlmPageAssessor(new LlmChat(http, "gemma4", "none"), failures.Add)
-            .AssessAsync(new string('甲', 12000), TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
-
-        Assert.Null(answer);
-        Assert.Equal(["InvalidDataException"], failures);
-        Assert.Equal("none", (string?)server.Body!["reasoning_effort"]);
     }
 }

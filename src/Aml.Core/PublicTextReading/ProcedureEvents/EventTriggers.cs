@@ -75,7 +75,7 @@ internal static partial class EventTriggers
     [GeneratedRegex("提起公訴|聲請簡易判決處刑")]
     private static partial Regex IndictmentPattern();
 
-    [GeneratedRegex("獲判無罪|判無罪|無罪確定|無罪定讞")]
+    [GeneratedRegex("獲判無罪|判無罪|無罪確定|無罪定讞|(?<!(?:[請求應未不得當盼望待籲爭]|主張)[^，,。；]{0,12})(?:諭知|宣告)[^，,。、]{0,14}?無罪(?!判決|部|之|與|或)")]
     private static partial Regex AcquittalPattern();
 
     [GeneratedRegex("非常上訴|(?<!可|(?<!不)得|可提起|(?<!不)得提起)(?:提起)?上訴(?<![線路晚網]上訴(?=[說苦求]))|(?<!可|(?<!不)得)抗告|聲請再審|發回更審|(?<!變)更[一二三四五]審")]

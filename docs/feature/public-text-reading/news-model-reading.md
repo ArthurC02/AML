@@ -83,7 +83,11 @@ The rules find most events of an article but seldom say whose they are; the mode
 
 **Firms named after people.** In 20 invented Cases no conviction and no search of such a firm is given to the person or suggested as theirs, and all five supported convictions stay. The guard covers the whole sentence, so it can withhold a useful suggestion for another step.
 
-**Joint sentences and fines.** In 13 pseudonymised regression excerpts the rules recover one shared conviction and one personal fine, finding all eight convictions and five fines without a false link. Passages to check fall from five to three. In 24 further excerpts from 13 domains in both scripts there is no gain. Two blind readings left 66 of 78 Profile and procedure pairs scorable against the latest ruling. Of 49 supported links the model finds all 49 with one false link and the digest keeps 38 with two false links, unchanged. Both false links concern an overturned judgment. There are still 24 passages to check across 39 Profile readings. These selected excerpts measure neither prevalence nor reviewer time.
+**Joint sentences and fines.** In 13 pseudonymised regression excerpts the rules recover one shared conviction and one personal fine, finding all eight convictions and five fines without a false link. Passages to check fall from five to three.
+
+**Coverage and review work.** Two blind readings of 24 selected excerpts from 13 domains in both scripts left 66 of 78 Profile and procedure pairs scorable against the latest ruling. On this development set the model finds all 49 supported links with one false link. The digest improves from 38 to 41 of 49 without losing a link. Scoring the stored events alone still counts two false links. Both are historical steps in one overturned judgment. The summary, P12 and P13 now show the later acquittal beside both.
+
+Unresolved events fall from 41 to 37, but the target of fewer than 24 passages is unmet. Across 39 Profile readings the same 24 passages remain. In one excerpt a party label before an officer leaves a two-person list open. Changing only the label to a firm name or contractor in a separate check takes those two Profile readings from two passages to zero. The original score stands. Published uses of 甲方 or 乙方 in this position still need review. Neither prevalence nor reviewer time was measured.
 
 ## Article facts
 

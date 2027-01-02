@@ -18,7 +18,7 @@ public class DocumentCandidateTests
 
     private static DocumentPerson Person(string name, string[] forms, NewsPartyRole? party = null, LegalStage stage = LegalStage.Alleged,
         PersonReadBy readBy = PersonReadBy.RuleRead) =>
-        new(ProfileKey.Of($"WEB:{DocumentId}-1"), name, forms, [], party, [], [], null, [], null, stage, stage == LegalStage.Unknown ? null : StageBasis.Keyword, [], readBy);
+        NamedOnDocument.Person(name, stage) with { Forms = forms, Party = party, ReadBy = readBy };
 
     [Theory]
     [InlineData("王大明", "王大明|王男", "EXACT", null, true)]

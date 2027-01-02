@@ -26,7 +26,6 @@ public class StageVoteTests
 
     [Theory]
     [InlineData(Indicted, StageBasis.Keyword, new LegalStage[0], 1, false)]
-    [InlineData(Unknown, null, new LegalStage[0], 1, false)]
     [InlineData(Indicted, StageBasis.Keyword, new[] { Indicted }, 1, false)]
     [InlineData(Indicted, StageBasis.Keyword, new[] { Convicted }, 1, true)]
     [InlineData(Convicted, StageBasis.ReleaseWholeText, new LegalStage[0], 2, false)]

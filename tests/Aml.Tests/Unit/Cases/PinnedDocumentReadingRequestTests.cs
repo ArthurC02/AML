@@ -1,9 +1,7 @@
 using System.Net;
 using Aml.Core.Cases;
-using Aml.Core.PartiesAndLists.Parties;
 using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.PublicTextReading.Documents;
-using Aml.Core.PublicTextReading.Stages;
 using Aml.Core.SharedKernel;
 using Aml.Infra.PublicTextReading.Platform;
 
@@ -20,9 +18,11 @@ public class PinnedDocumentReadingRequestTests
         new(new(PlatformStub.Client(platform), Timeout, new ManualTimeProvider(T0)), PlatformStub.KnownCode);
 
     private static DocumentRecord Pinned(char id, string text, params string[] names) =>
-        new(DocumentId.Parse(new string(id, 64)), $"https://news.example.test/a/{id}", DocumentStatus.Read, T0, null, $"https://news.example.test/a/{id}", "text/html", "詐欺案起訴",
-            T0, "C0FFEE", text, [.. names.Select((name, i) => new DocumentPerson(ProfileKey.Of($"WEB:{new string(id, 64)}-{i + 1}"), name, [name], [], null, [], [], null, [], null,
-                LegalStage.Indicted, StageBasis.Keyword, [], PersonReadBy.RuleRead))], []);
+        NamedOnDocument.Document(text) with
+        {
+            DocumentId = DocumentId.Parse(new string(id, 64)),
+            Persons = [.. names.Select((name, i) => NamedOnDocument.Person(name, key: $"WEB:{new string(id, 64)}-{i + 1}"))],
+        };
 
     private static string Named(char id)
     {
@@ -37,8 +37,7 @@ public class PinnedDocumentReadingRequestTests
 
     private static async Task<string> DocumentsBody(IReadOnlyList<DocumentRecord> documents, params string[] names)
     {
-        var input = new CaseInput(new ScreenedSubject(SubjectRole.Customer, null, names, null, null, ["TW"], null, null, null, null, [], []),
-            [], new Dictionary<ProfileId, SourceProfile>(), new Dictionary<ProfileId, IReadOnlyList<NewsItem>>(), [], Documents: documents);
+        var input = new CaseInput(PairInputs.Customer(names), [], new Dictionary<ProfileId, SourceProfile>(), new Dictionary<ProfileId, IReadOnlyList<NewsItem>>(), [], Documents: documents);
         var platform = PlatformStub.Replying(HttpStatusCode.ServiceUnavailable);
         await Assert.ThrowsAsync<PlatformUnavailableException>(() =>
             Client(platform).ReadAsync(CaseAnalyzer.NewsReadingRequests(input), AsOf, TestContext.Current.CancellationToken).AllAsync());

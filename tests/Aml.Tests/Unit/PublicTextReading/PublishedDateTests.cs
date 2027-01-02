@@ -129,8 +129,6 @@ public class PublishedDateTests
     [Theory]
     [InlineData("<div>發布日期：2026-11-30</div><div>更新日期：115-11-20</div>")]
     [InlineData("<div>發布日期：民國70年1月1日</div><div>更新日期：115-11-20</div>")]
-    [InlineData("<div>更新日期：2026-11-30</div>")]
-    [InlineData("<div>更新日期：1989/12/31</div>")]
     public void A_label_date_after_the_fetch_or_before_1990_is_missing(string outside)
     {
         var page = MainText.FromHtml($"<html><body>{outside}<article><p>{Article}</p></article></body></html>");

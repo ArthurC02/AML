@@ -28,6 +28,7 @@ internal sealed class EventOwners(NewsText news, List<Mention> mentions)
     {
         var told = new Telling(clause, trigger, Owners(clause, trigger, last), clause.Certainty(trigger));
         if (told.Certainty == NewsCertainty.Stated && FineAdded(clause, trigger) is { Success: true } added) told = told with { Certainty = OfTheSentence(clause, last, added.Groups["anew"].Success) };
+        if (IsAskedFor(told)) told = told with { Certainty = NewsCertainty.Requested };
         if (told.Owners.Count == 0 && !IsDoneToSomebody(trigger.Type)) return told with { LastPerson = last?.LastPerson, AfterAnothers = last is { AfterAnothers: true } };
         var refused = (trigger.Type, told.Certainty) == (NewsEventType.Detention, NewsCertainty.Negated);
         return told with
@@ -36,6 +37,9 @@ internal sealed class EventOwners(NewsText news, List<Mention> mentions)
             AfterAnothers = !refused && last is { LastPerson: { } person } && (last.AfterAnothers || person.Whose != told.Whose),
         };
     }
+
+    private bool IsAskedFor(Telling told) => told is { Certainty: NewsCertainty.Stated, Trigger.Type: NewsEventType.Acquittal } && !told.Trigger.Word.StartsWith('獲')
+        && OwnerForms.AskedToOverturn().IsMatch(news.Blanked.AsSpan(told.Clause.Sentence.Start, told.At - told.Clause.Sentence.Start));
 
     public string Marked(NewsClause clause) => _marked[clause.Start..clause.End];
 
@@ -51,7 +55,9 @@ internal sealed class EventOwners(NewsText news, List<Mention> mentions)
     private List<Mention> Owners(NewsClause clause, EventTrigger trigger, Telling? last)
     {
         var (at, end) = (clause.Start + trigger.At, clause.Start + trigger.End);
-        if (trigger.Type == NewsEventType.Conviction && OwnerForms.Jointly.IsMatch(_marked[clause.Sentence.Start..at])) return People(clause.Sentence.Start, at).FindAll(CanOwn);
+        if (trigger.Type == NewsEventType.Conviction && OwnerForms.SentencesAll(_marked[clause.Sentence.Start..at], news.Blanked[clause.Sentence.Start..at])) return People(clause.Sentence.Start, at).FindAll(CanOwn);
+        if (Whose(OwnerForms.Ruled(), at, end) is { Count: > 0 } ruled) return ruled;
+        if (_marked.AsSpan(at, end - at).ContainsAnyInRange(OwnerForms.Named, OwnerForms.Unsettled)) return [];
         var nobodys = trigger.Type == NewsEventType.Bail && !IsNamedFor(clause, at, last) && (last is { AfterAnothers: true } || !StaysWithTheMatter(clause, at, last));
         if (_marked.AsSpan(clause.Start, trigger.At).Contains(OwnerForms.Named)) return nobodys ? [] : Whose(Before(trigger.Type), clause.Start, at);
         var after = After(trigger.Type) is { } form && _marked.AsSpan(end, clause.End - end).Contains(OwnerForms.Named) ? Whose(form, end, clause.End) : [];
